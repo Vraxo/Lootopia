@@ -154,7 +154,7 @@ export class IslandGame {
       }
       actor.targetX = peer.x;
       actor.targetZ = peer.z;
-      actor.targetYaw = peer.yaw;
+      actor.targetYaw = peer.yaw + Math.PI;
       actor.health = peer.health;
       actor.alive = peer.alive;
       actor.root.visible = peer.alive;
@@ -196,9 +196,9 @@ export class IslandGame {
     this.player.alive = true;
     this.player.root.position.set(0, 0, 0);
     this.yaw = 0;
-    this.cameraPitch = 0.18;
+    this.cameraPitch = -0.08;
     this.paused = false;
-    this.player.root.rotation.y = this.yaw;
+    this.player.root.rotation.y = this.yaw + Math.PI;
     this.actors.push(this.player);
     const count = config.online
       ? 0
@@ -236,10 +236,7 @@ export class IslandGame {
     this.matchMode = `${config.playlist.toUpperCase()} · ZERO BUILD`;
     this.selectWeapon(0);
     this.scene.fog = new THREE.FogExp2(0x91a99b, 0.007);
-    const cp = Math.cos(this.cameraPitch),
-      sp = Math.sin(this.cameraPitch);
-    this.camera.position.set(0, 2.15, -this.cameraDistance);
-    this.camera.lookAt(0, 2.15 + sp * 20, -this.cameraDistance + cp * 20);
+    this.updateFollowCamera(1);
     this.syncHUD();
   }
   getMode() {
@@ -323,9 +320,9 @@ export class IslandGame {
   private onKeyUp = (e: KeyboardEvent) => this.keys.delete(e.code);
   private onMouseMove = (e: MouseEvent) => {
     if (document.pointerLockElement === this.renderer.domElement && this.active) {
-      this.yaw -= e.movementX * this.lookSensitivity;
+      this.yaw += e.movementX * this.lookSensitivity;
       this.yaw = THREE.MathUtils.euclideanModulo(this.yaw + Math.PI, Math.PI * 2) - Math.PI;
-      this.cameraPitch = clamp(this.cameraPitch - e.movementY * this.lookSensitivity, -0.55, 0.72);
+      this.cameraPitch = clamp(this.cameraPitch - e.movementY * this.lookSensitivity, -0.55, 0.55);
     }
   };
   private onMouseDown = (e: MouseEvent) => {
@@ -574,7 +571,7 @@ export class IslandGame {
         this.jumpVelocity = 0;
       }
     }
-    this.player.root.rotation.y = this.yaw;
+    this.player.root.rotation.y = this.yaw + Math.PI;
   }
   private isBlocked(x: number, z: number) {
     for (const obj of this.obstacles) {
@@ -598,7 +595,7 @@ export class IslandGame {
         const strafe = Math.sin(this.elapsed * 1.4 + bot.id.charCodeAt(0)) * 0.4;
         p.x += (-dx * 0.76 + Math.cos(Math.atan2(dz, dx)) * strafe) * dt * 3.1;
         p.z += (-dz * 0.76 + Math.sin(Math.atan2(dz, dx)) * strafe) * dt * 3.1;
-        bot.root.rotation.y = Math.atan2(dx, dz);
+        bot.root.rotation.y = Math.atan2(dx, dz) + Math.PI;
         bot.walk = true;
       } else bot.walk = false;
       if (d < 31 && bot.cooldown <= 0) {
@@ -682,6 +679,24 @@ export class IslandGame {
     document.exitPointerLock?.();
     this.onFinish(won);
   }
+  private updateFollowCamera(dt: number) {
+    if (!this.player) return;
+    const position = this.player.root.position;
+    const direction = new THREE.Vector3(
+      Math.sin(this.yaw) * Math.cos(this.cameraPitch),
+      Math.sin(this.cameraPitch),
+      Math.cos(this.yaw) * Math.cos(this.cameraPitch),
+    );
+    const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    const focus = new THREE.Vector3(position.x, position.y + 1.52, position.z);
+    const cameraPosition = focus
+      .clone()
+      .addScaledVector(direction, -this.cameraDistance)
+      .addScaledVector(right, 0.48);
+    const lookTarget = focus.clone().addScaledVector(direction, 12);
+    this.camera.position.lerp(cameraPosition, 1 - Math.exp(-12 * dt));
+    this.camera.lookAt(lookTarget);
+  }
   private animate = () => {
     if (this.disposed) return;
     requestAnimationFrame(this.animate);
@@ -725,23 +740,9 @@ export class IslandGame {
         this.characters.tickActor(a, dt);
       });
       if (this.player) {
-        const p = this.player.root.position,
-          forwardX = Math.sin(this.yaw),
-          forwardZ = Math.cos(this.yaw);
-        const cp = Math.cos(this.cameraPitch),
-          sp = Math.sin(this.cameraPitch),
-          target = new THREE.Vector3(
-            p.x - forwardX * this.cameraDistance,
-            p.y + 2.15,
-            p.z - forwardZ * this.cameraDistance,
-          );
-        this.camera.position.lerp(target, 1 - Math.exp(-8 * dt));
-        this.camera.lookAt(
-          this.camera.position.x + forwardX * cp * 20,
-          this.camera.position.y + sp * 20,
-          this.camera.position.z + forwardZ * cp * 20,
-        );
-        this.player.root.rotation.y = this.yaw;
+        const p = this.player.root.position;
+        this.updateFollowCamera(dt);
+        this.player.root.rotation.y = this.yaw + Math.PI;
         if (performance.now() - this.lastNetwork > 90) {
           this.lastNetwork = performance.now();
           this.networkSend?.({
