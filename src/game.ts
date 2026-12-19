@@ -10,7 +10,7 @@ const distance = (a: THREE.Vector3, b: THREE.Vector3) => Math.hypot(a.x - b.x, a
 
 export class IslandGame {
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.1, 500);
+  readonly camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 500);
   readonly renderer: THREE.WebGLRenderer;
   private readonly clock = new THREE.Clock();
   private readonly characters: CharacterFactory;
@@ -19,6 +19,8 @@ export class IslandGame {
   private readonly pickups: Pickup[] = [];
   private readonly keys = new Set<string>();
   private readonly aim = new THREE.Vector3(0, 0, 1);
+  private readonly cameraLookTarget = new THREE.Vector3();
+  private cameraInitialized = false;
   private player: Actor | null = null;
   private active = false;
   private lobby = true;
@@ -154,7 +156,7 @@ export class IslandGame {
       }
       actor.targetX = peer.x;
       actor.targetZ = peer.z;
-      actor.targetYaw = peer.yaw + Math.PI;
+      actor.targetYaw = peer.yaw;
       actor.health = peer.health;
       actor.alive = peer.alive;
       actor.root.visible = peer.alive;
@@ -198,7 +200,7 @@ export class IslandGame {
     this.yaw = 0;
     this.cameraPitch = -0.08;
     this.paused = false;
-    this.player.root.rotation.y = this.yaw + Math.PI;
+    this.player.root.rotation.y = this.yaw;
     this.actors.push(this.player);
     const count = config.online
       ? 0
@@ -571,7 +573,7 @@ export class IslandGame {
         this.jumpVelocity = 0;
       }
     }
-    this.player.root.rotation.y = this.yaw + Math.PI;
+    this.player.root.rotation.y = this.yaw;
   }
   private isBlocked(x: number, z: number) {
     for (const obj of this.obstacles) {
@@ -595,7 +597,7 @@ export class IslandGame {
         const strafe = Math.sin(this.elapsed * 1.4 + bot.id.charCodeAt(0)) * 0.4;
         p.x += (-dx * 0.76 + Math.cos(Math.atan2(dz, dx)) * strafe) * dt * 3.1;
         p.z += (-dz * 0.76 + Math.sin(Math.atan2(dz, dx)) * strafe) * dt * 3.1;
-        bot.root.rotation.y = Math.atan2(dx, dz) + Math.PI;
+        bot.root.rotation.y = Math.atan2(dx, dz);
         bot.walk = true;
       } else bot.walk = false;
       if (d < 31 && bot.cooldown <= 0) {
@@ -694,8 +696,16 @@ export class IslandGame {
       .addScaledVector(direction, -this.cameraDistance)
       .addScaledVector(right, 0.48);
     const lookTarget = focus.clone().addScaledVector(direction, 12);
-    this.camera.position.lerp(cameraPosition, 1 - Math.exp(-12 * dt));
-    this.camera.lookAt(lookTarget);
+    if (!this.cameraInitialized) {
+      this.camera.position.copy(cameraPosition);
+      this.cameraLookTarget.copy(lookTarget);
+      this.cameraInitialized = true;
+    } else {
+      const follow = 1 - Math.exp(-10 * dt);
+      this.camera.position.lerp(cameraPosition, follow);
+      this.cameraLookTarget.lerp(lookTarget, follow);
+    }
+    this.camera.lookAt(this.cameraLookTarget);
   }
   private animate = () => {
     if (this.disposed) return;
@@ -742,7 +752,7 @@ export class IslandGame {
       if (this.player) {
         const p = this.player.root.position;
         this.updateFollowCamera(dt);
-        this.player.root.rotation.y = this.yaw + Math.PI;
+        this.player.root.rotation.y = this.yaw;
         if (performance.now() - this.lastNetwork > 90) {
           this.lastNetwork = performance.now();
           this.networkSend?.({
