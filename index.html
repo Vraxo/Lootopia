@@ -13,51 +13,262 @@
       <canvas id="world" aria-label="3D game world"></canvas>
       <div id="screen-tint"></div>
       <header class="topbar">
-        <a class="brand" href="#home" aria-label="Lootopia home"><span class="brand-mark">L</span><span>LOOTOPIA</span></a>
+        <a class="brand" href="#home" aria-label="Lootopia home"
+          ><span class="brand-mark">L</span><span>LOOTOPIA</span></a
+        >
         <nav class="main-nav" aria-label="Main navigation">
-          <button class="nav-item active" data-tab="play">PLAY</button><button class="nav-item" data-tab="quests">QUESTS <i class="new-dot"></i></button><button class="nav-item" data-tab="locker">LOCKER</button><button class="nav-item" data-tab="shop">SHOP</button>
+          <button class="nav-item active" data-tab="play">PLAY</button
+          ><button class="nav-item" data-tab="quests">QUESTS <i class="new-dot"></i></button
+          ><button class="nav-item" data-tab="locker">LOCKER</button
+          ><button class="nav-item" data-tab="shop">SHOP</button>
         </nav>
-        <div class="top-actions"><div class="currency"><span class="coin">✦</span> <b>1,250</b><button class="plus">+</button></div><button class="profile" title="Player profile"><span class="avatar">R</span><span class="profile-copy"><b>RANGER</b><small>LEVEL 12</small></span><span class="chevron">⌄</span></button></div>
+        <div class="top-actions">
+          <div class="currency">
+            <span class="coin">✦</span> <b>1,250</b><button class="plus">+</button>
+          </div>
+          <button class="profile" title="Player profile">
+            <span class="avatar">R</span
+            ><span class="profile-copy"><b>RANGER</b><small>LEVEL 12</small></span
+            ><span class="chevron">⌄</span>
+          </button>
+        </div>
       </header>
       <main id="lobby" class="lobby">
-        <div class="season-tag"><span class="season-spark">✦</span> CHAPTER 04 <span class="tag-divider"></span> SEASON ZERO</div>
+        <div class="season-tag">
+          <span class="season-spark">✦</span> CHAPTER 04 <span class="tag-divider"></span> SEASON
+          ZERO
+        </div>
         <section class="hero-copy">
           <p class="eyebrow"><span class="eyebrow-line"></span> THE ISLAND IS YOURS</p>
           <h1>DROP<br /><em>IN.</em></h1>
-          <p class="hero-description">A new island. A fresh start.<br />Make this match <strong>yours.</strong></p>
-          <div class="season-progress"><div class="progress-label"><span>SEASON 0</span><span>ENDS IN <b>12D 08H</b></span></div><div class="progress-track"><span></span></div></div>
+          <p class="hero-description">
+            A new island. A fresh start.<br />Make this match <strong>yours.</strong>
+          </p>
+          <div class="season-progress">
+            <div class="progress-label">
+              <span>SEASON 0</span><span>ENDS IN <b>12D 08H</b></span>
+            </div>
+            <div class="progress-track"><span></span></div>
+          </div>
         </section>
         <section class="lobby-bottom">
           <button id="mode-card" class="mode-card" aria-label="Choose game mode">
-            <span class="mode-icon"><svg viewBox="0 0 42 42" aria-hidden="true"><path d="M6 31.5 12.8 14l7.7 8.1L26 8l10 23.5H6Z"/><path d="M8.5 32h25"/></svg></span>
-            <span class="mode-copy"><small>PLAY</small><strong id="mode-name">BATTLE ROYALE</strong><span id="mode-detail">SOLO <i>·</i> ZERO BUILD</span></span>
+            <span class="mode-icon"
+              ><svg viewBox="0 0 42 42" aria-hidden="true">
+                <path d="M6 31.5 12.8 14l7.7 8.1L26 8l10 23.5H6Z" />
+                <path d="M8.5 32h25" /></svg
+            ></span>
+            <span class="mode-copy"
+              ><small>PLAY</small><strong id="mode-name">BATTLE ROYALE</strong
+              ><span id="mode-detail">SOLO <i>·</i> ZERO BUILD</span></span
+            >
             <span class="mode-chevron">⌃</span>
           </button>
-          <div class="party-panel"><div class="party-label">YOUR PARTY <span class="party-online"><i></i> PRIVATE</span></div><div class="party-slots"><div class="party-slot self"><span class="slot-avatar">R</span><b>RANGER</b><small>YOU</small></div><button id="invite-button" class="party-slot invite-slot"><span class="invite-plus">+</span><b>INVITE A FRIEND</b></button></div></div>
-          <div class="play-stack"><button id="play-button" class="play-button"><span>PLAY</span><span class="play-arrow">➜</span></button><div class="queue-status"><span class="queue-dot"></span><span id="queue-label">READY WHEN YOU ARE</span></div></div>
+          <div class="party-panel">
+            <div class="party-label">
+              YOUR PARTY <span class="party-online"><i></i> PRIVATE</span>
+            </div>
+            <div class="party-slots">
+              <div class="party-slot self">
+                <span class="slot-avatar">R</span><b>RANGER</b><small>YOU</small>
+              </div>
+              <button id="invite-button" class="party-slot invite-slot">
+                <span class="invite-plus">+</span><b>INVITE A FRIEND</b>
+              </button>
+            </div>
+          </div>
+          <div class="play-stack">
+            <button id="play-button" class="play-button">
+              <span>PLAY</span><span class="play-arrow">➜</span>
+            </button>
+            <div class="queue-status">
+              <span class="queue-dot"></span><span id="queue-label">READY WHEN YOU ARE</span>
+            </div>
+          </div>
         </section>
-        <aside class="lobby-right"><div class="island-card"><div class="live-pill"><i></i> ISLAND LIVE</div><div class="island-title">THE<br /><strong>WILDS</strong></div><div class="island-note">EXPLORE A NEW FRONTIER</div><div class="island-meta"><span>✦ 12 LOCATIONS</span><span>↗ 0.8.4</span></div></div><div class="event-card"><span class="event-icon">◈</span><span><small>DAILY QUEST</small><b>LAND AT THE WILDS</b></span><span class="event-reward">+500 XP</span></div></aside>
+        <aside class="lobby-right">
+          <div class="island-card">
+            <div class="live-pill"><i></i> ISLAND LIVE</div>
+            <div class="island-title">THE<br /><strong>WILDS</strong></div>
+            <div class="island-note">EXPLORE A NEW FRONTIER</div>
+            <div class="island-meta"><span>✦ 12 LOCATIONS</span><span>↗ 0.8.4</span></div>
+          </div>
+          <div class="event-card">
+            <span class="event-icon">◈</span
+            ><span><small>DAILY QUEST</small><b>LAND AT THE WILDS</b></span
+            ><span class="event-reward">+500 XP</span>
+          </div>
+        </aside>
       </main>
       <section id="mode-modal" class="modal hidden" aria-label="Select game mode">
-        <div class="modal-backdrop"></div><div class="mode-dialog"><button class="close-modal" aria-label="Close">×</button><p class="eyebrow">MAKE IT YOURS</p><h2>CHOOSE YOUR MATCH</h2><p class="modal-subtitle">Pick a playlist and build your squad.</p>
-          <div class="mode-tabs"><button class="mode-option selected" data-mode="solo"><span class="mode-option-icon">◉</span><b>SOLO</b><small>EVERY PLAYER FOR THEMSELVES</small></button><button class="mode-option" data-mode="duos"><span class="mode-option-icon">◉◉</span><b>DUOS</b><small>PAIR UP AND SURVIVE</small></button><button class="mode-option" data-mode="squads"><span class="mode-option-icon">◉◉◉</span><b>SQUADS</b><small>FOUR OF YOU. ONE ISLAND.</small></button></div>
-          <div class="match-options"><div class="match-option-title">MATCH SETTINGS <span>SOLO PRACTICE IS ALWAYS AVAILABLE</span></div><div class="setting-row"><span><b>BUILD MODE</b><small>Build cover and take the high ground</small></span><button class="toggle" id="build-toggle" aria-pressed="false"><span></span></button></div><div class="setting-row"><span><b>ONLINE PLAY</b><small id="online-description">Find real players when a game server is configured</small></span><button class="toggle" id="online-toggle" aria-pressed="false"><span></span></button></div><div id="server-row" class="server-row hidden"><label for="server-url">GAME SERVER</label><input id="server-url" type="url" placeholder="wss://your-game-server.example" autocomplete="url" /></div></div>
+        <div class="modal-backdrop"></div>
+        <div class="mode-dialog">
+          <button class="close-modal" aria-label="Close">×</button>
+          <p class="eyebrow">MAKE IT YOURS</p>
+          <h2>CHOOSE YOUR MATCH</h2>
+          <p class="modal-subtitle">Choose a playlist. Drop in solo or bring the squad.</p>
+          <div class="mode-tabs">
+            <button class="mode-option selected" data-mode="solo">
+              <span class="mode-option-icon">◉</span><b>SOLO</b
+              ><small>EVERY PLAYER FOR THEMSELVES</small></button
+            ><button class="mode-option" data-mode="duos">
+              <span class="mode-option-icon">◉◉</span><b>DUOS</b
+              ><small>PAIR UP AND SURVIVE</small></button
+            ><button class="mode-option" data-mode="squads">
+              <span class="mode-option-icon">◉◉◉</span><b>SQUADS</b
+              ><small>FOUR OF YOU. ONE ISLAND.</small>
+            </button>
+          </div>
+          <div class="match-options">
+            <div class="match-option-title">
+              MATCH SETTINGS <span>ZERO BUILD · SOLO PRACTICE AVAILABLE</span>
+            </div>
+            <div class="setting-row">
+              <span
+                ><b>ONLINE PLAY</b
+                ><small id="online-description"
+                  >Find real players when a game server is configured</small
+                ></span
+              ><button class="toggle" id="online-toggle" aria-pressed="false"><span></span></button>
+            </div>
+            <div id="server-row" class="server-row hidden">
+              <label for="server-url">GAME SERVER</label
+              ><input
+                id="server-url"
+                type="url"
+                placeholder="wss://your-game-server.example"
+                autocomplete="url"
+              />
+            </div>
+          </div>
           <button id="confirm-mode" class="confirm-button">CONFIRM MATCH <span>→</span></button>
         </div>
       </section>
       <section id="game-hud" class="game-hud hidden">
-        <div class="hud-top"><div class="match-pill"><span class="live-mini"></span><b id="match-mode">SOLO · ZERO BUILD</b><small id="match-timer">00:00</small></div><div class="remaining-pill"><span>♙</span><b id="remaining-count">11</b><small>REMAINING</small></div><button id="leave-game" class="leave-button">LEAVE MATCH</button></div>
-        <div class="storm-warning hidden" id="storm-warning"><span>⚠</span> STORM EYE SHRINKING <b id="storm-clock">00:18</b></div>
-        <div class="elimination-feed" id="feed"><span>ISLAND STATUS</span><b>YOU'RE IN. FIND A WEAPON.</b></div>
+        <div class="hud-top">
+          <div class="match-pill">
+            <span class="live-mini"></span><b id="match-mode">SOLO · ZERO BUILD</b
+            ><small id="match-timer">00:00</small>
+          </div>
+          <div class="remaining-pill">
+            <span>♙</span><b id="remaining-count">11</b><small>REMAINING</small>
+          </div>
+          <button id="leave-game" class="leave-button">LEAVE MATCH</button>
+        </div>
+        <div class="storm-warning hidden" id="storm-warning">
+          <span>⚠</span> STORM EYE SHRINKING <b id="storm-clock">00:18</b>
+        </div>
+        <div class="elimination-feed" id="feed">
+          <span>ISLAND STATUS</span><b>YOU'RE IN. FIND A WEAPON.</b>
+        </div>
         <div class="crosshair"><i></i><i></i><i></i><i></i></div>
         <div class="hit-marker hidden" id="hit-marker">✕</div>
-        <div id="build-hint" class="build-hint hidden">Q · PLACE COVER <span>10</span></div>
         <div id="pickup-hint" class="pickup-hint hidden">E · PICK UP ITEM</div>
-        <div class="minimap-wrap"><div class="minimap"><div class="map-land"></div><div class="map-grid"></div><div class="map-zone"></div><div class="map-player">▲</div><span class="map-label map-label-a">WILDS</span><span class="map-label map-label-b">OLD FORT</span></div><div class="map-caption"><span>THE WILDS</span><small>STORM EYE · 260M</small></div></div>
-        <div class="hud-bottom"><div class="player-status"><div class="bars"><div class="shield-bar"><span>◆</span><div><i id="shield-fill"></i></div><b id="shield-value">50</b></div><div class="health-bar"><span>♥</span><div><i id="health-fill"></i></div><b id="health-value">100</b></div></div><div class="materials"><span>WOOD <b id="wood-count">0</b></span><span>ELIMS <b id="elim-count">0</b></span></div></div><div class="hotbar"><div class="hotbar-label">YOUR LOADOUT</div><button class="weapon-slot active" data-slot="0"><span class="weapon-key">1</span><span class="weapon-art rifle-art">╱</span><b>STRIKER AR</b><small>COMMON</small></button><button class="weapon-slot" data-slot="1"><span class="weapon-key">2</span><span class="weapon-art shotgun-art">╱</span><b>TACTICAL</b><small>UNCOMMON</small></button><button class="weapon-slot" data-slot="2"><span class="weapon-key">3</span><span class="weapon-art potion-art">⬡</span><b>SHIELD POTION</b><small>RARE</small></button><div class="ammo-panel"><b id="ammo-count">30</b><span>/ <i id="reserve-count">90</i></span><small>AMMO</small></div></div><div class="control-legend"><span><b>W A S D</b> MOVE</span><span><b>MOUSE</b> AIM / FIRE</span><span><b>R</b> RELOAD</span><span><b>SPACE</b> DODGE</span></div></div>
+        <div class="minimap-wrap">
+          <div class="minimap">
+            <div class="map-land"></div>
+            <div class="map-grid"></div>
+            <div class="map-zone"></div>
+            <div class="map-player">▲</div>
+            <span class="map-label map-label-a">WILDS</span
+            ><span class="map-label map-label-b">OLD FORT</span>
+          </div>
+          <div class="map-caption"><span>THE WILDS</span><small>STORM EYE · 260M</small></div>
+        </div>
+        <div class="hud-bottom">
+          <div class="player-status">
+            <div class="bars">
+              <div class="shield-bar">
+                <span>◆</span>
+                <div><i id="shield-fill"></i></div>
+                <b id="shield-value">50</b>
+              </div>
+              <div class="health-bar">
+                <span>♥</span>
+                <div><i id="health-fill"></i></div>
+                <b id="health-value">100</b>
+              </div>
+            </div>
+            <div class="materials">
+              <span>ELIMS <b id="elim-count">0</b></span
+              ><span>LEVEL <b>12</b></span>
+            </div>
+          </div>
+          <div class="hotbar">
+            <div class="hotbar-label">YOUR LOADOUT</div>
+            <button class="weapon-slot active" data-slot="0">
+              <span class="weapon-key">1</span><span class="weapon-art rifle-art">╱</span
+              ><b>STRIKER AR</b><small>COMMON</small></button
+            ><button class="weapon-slot" data-slot="1">
+              <span class="weapon-key">2</span><span class="weapon-art shotgun-art">╱</span
+              ><b>TACTICAL</b><small>UNCOMMON</small></button
+            ><button class="weapon-slot" data-slot="2">
+              <span class="weapon-key">3</span><span class="weapon-art potion-art">⬡</span
+              ><b>SHIELD POTION</b><small>RARE</small>
+            </button>
+            <div class="ammo-panel">
+              <b id="ammo-count">30</b><span>/ <i id="reserve-count">90</i></span
+              ><small>AMMO</small>
+            </div>
+          </div>
+          <div class="control-legend">
+            <span><b>W A S D</b> MOVE</span><span><b>MOUSE</b> AIM / FIRE</span
+            ><span><b>R</b> RELOAD</span><span><b>SPACE</b> DODGE</span>
+          </div>
+        </div>
       </section>
-      <section id="result-screen" class="result-screen hidden"><div class="result-panel"><div class="result-kicker" id="result-kicker">MATCH COMPLETE</div><h2 id="result-title">VICTORY<br /><em>ROYale.</em></h2><p id="result-copy">The island belongs to you.</p><div class="result-stats"><div><b id="result-elims">0</b><small>ELIMINATIONS</small></div><div><b id="result-time">00:00</b><small>SURVIVAL TIME</small></div><div><b id="result-xp">+850</b><small>SEASON XP</small></div></div><button id="return-lobby" class="confirm-button">RETURN TO LOBBY <span>→</span></button></div></section>
-      <footer class="footer"><span>© 2026 LOOTOPIA STUDIOS</span><span class="server-indicator"><i></i><span id="connection-label">OFFLINE READY</span></span><span>V0.8.4 <b>·</b> CHAPTER 04</span></footer>
+      <section id="pause-menu" class="pause-menu hidden" aria-label="Pause menu">
+        <div class="pause-shade"></div>
+        <aside class="pause-panel">
+          <div class="pause-brand">
+            <span class="brand-mark">L</span><span>LOOTOPIA</span><small>ISLAND MENU</small>
+          </div>
+          <p class="pause-eyebrow">CHAPTER 04 · THE WILDS</p>
+          <h2>GAME<br /><em>MENU</em></h2>
+          <div id="pause-home" class="pause-actions">
+            <button id="resume-game" class="pause-action primary">
+              RESUME MATCH <span>ESC</span>
+            </button>
+            <button id="open-settings" class="pause-action">SETTINGS <span>›</span></button>
+            <button class="pause-action" data-pause-report>REPORT PLAYER <span>›</span></button>
+            <button id="pause-leave" class="pause-action leave">LEAVE MATCH <span>↗</span></button>
+          </div>
+          <div id="pause-settings" class="pause-settings hidden">
+            <button id="settings-back" class="settings-back">← BACK</button>
+            <h3>GAME SETTINGS</h3>
+            <label for="look-sensitivity"
+              >LOOK SENSITIVITY <b id="sensitivity-value">1.0×</b></label
+            >
+            <input id="look-sensitivity" type="range" min="0.5" max="2" step="0.1" value="1" />
+            <label for="sound-volume">SOUND EFFECTS <b id="volume-value">70%</b></label>
+            <input id="sound-volume" type="range" min="0" max="1" step="0.05" value="0.7" />
+            <p>
+              Settings apply immediately. Audio uses bundled CC0 sounds and original synthesized
+              weapon effects.
+            </p>
+          </div>
+          <div class="pause-footer"><span>ESC · RESUME</span><span>V0.8.5</span></div>
+        </aside>
+      </section>
+      <section id="result-screen" class="result-screen hidden">
+        <div class="result-panel">
+          <div class="result-kicker" id="result-kicker">MATCH COMPLETE</div>
+          <h2 id="result-title">VICTORY<br /><em>ROYale.</em></h2>
+          <p id="result-copy">The island belongs to you.</p>
+          <div class="result-stats">
+            <div><b id="result-elims">0</b><small>ELIMINATIONS</small></div>
+            <div><b id="result-time">00:00</b><small>SURVIVAL TIME</small></div>
+            <div><b id="result-xp">+850</b><small>SEASON XP</small></div>
+          </div>
+          <button id="return-lobby" class="confirm-button">RETURN TO LOBBY <span>→</span></button>
+        </div>
+      </section>
+      <footer class="footer">
+        <span>© 2026 LOOTOPIA STUDIOS</span
+        ><span class="server-indicator"
+          ><i></i><span id="connection-label">OFFLINE READY</span></span
+        ><span>V0.8.4 <b>·</b> CHAPTER 04</span>
+      </footer>
       <div id="toast" class="toast hidden"></div>
     </div>
     <script type="module" src="./src/main.ts"></script>

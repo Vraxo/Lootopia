@@ -1,0 +1,178 @@
+.hud-bottom {
+  position: absolute;
+  left: 4.3%;
+  right: 4.3%;
+  bottom: 42px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+.player-status {
+  width: 205px;
+}
+.bars {
+  display: grid;
+  gap: 5px;
+}
+.shield-bar,
+.health-bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.shield-bar > span {
+  color: #76caff;
+  font-size: 11px;
+}
+.health-bar > span {
+  color: #fd746e;
+  font-size: 11px;
+}
+.shield-bar > div,
+.health-bar > div {
+  height: 6px;
+  width: 145px;
+  background: #141d1fdd;
+  border: 1px solid #ffffff35;
+}
+.shield-bar i,
+.health-bar i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: #65c8fc;
+  transition: width 0.25s;
+}
+.health-bar i {
+  background: #7bdb73;
+}
+.shield-bar b,
+.health-bar b {
+  font-size: 8px;
+}
+.materials {
+  margin-top: 9px;
+  display: flex;
+  gap: 12px;
+  font-size: 7px;
+  letter-spacing: 1px;
+  color: #d4dbd2;
+}
+.materials b {
+  color: white;
+  margin-left: 4px;
+}
+.hotbar {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 3px;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+}
+.hotbar-label {
+  position: absolute;
+  top: -17px;
+  left: 2px;
+  font-size: 7px;
+  letter-spacing: 1.3px;
+  color: #d9e0d5;
+}
+.weapon-slot {
+  position: relative;
+  width: 85px;
+  height: 69px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: 5px 7px;
+  background: #10191dcc;
+  border: 1px solid #ffffff3b;
+  text-align: left;
+  pointer-events: auto;
+}
+.weapon-slot.active {
+  height: 79px;
+  border: 2px solid var(--lime);
+  background: #202a22ef;
+}
+.weapon-key {
+  position: absolute;
+  top: 4px;
+  left: 5px;
+  font-size: 7px;
+  color: #d4decf;
+}
+.weapon-art {
+  position: absolute;
+  top: 0;
+  right: 12px;
+  font-size: 33px;
+  color: #f0e8cd;
+  transform: rotate(-18deg);
+  font-family: 'Barlow Condensed';
+  text-shadow: 2px 2px #32352c;
+}
+.shotgun-art {
+  color: #edc77a;
+}
+.potion-art {
+  color: #71caff;
+  right: 14px;
+  font-size: 24px;
+}
+.weapon-slot b {
+  font-size: 7px;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+}
+.weapon-slot small {
+  margin-top: 3px;
+  color: #a8bb9e;
+  font-size: 6px;
+  letter-spacing: 0.6px;
+}
+.ammo-panel {
+  width: 94px;
+  height: 65px;
+  padding: 14px 9px 4px;
+  background: #111a1ccc;
+  margin-left: 5px;
+  align-self: flex-end;
+}
+.ammo-panel b {
+  font-family: 'Barlow Condensed';
+  font-size: 26px;
+}
+.ammo-panel span {
+  font-size: 11px;
+  color: #bbc4b9;
+}
+.ammo-panel i {
+  font-style: normal;
+  color: #dfe5dd;
+}
+.ammo-panel small {
+  display: block;
+  font-size: 7px;
+  letter-spacing: 1px;
+  color: #bbc6b9;
+}
+.control-legend {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  gap: 13px;
+  color: #e3e9e0;
+  font-size: 7px;
+  letter-spacing: 0.5px;
+}
+.control-legend b {
+  padding: 4px 5px;
+  background: #10191dbb;
+  border: 1px solid #ffffff3b;
+  font-size: 7px;
+}
