@@ -29,7 +29,7 @@ export class IslandGame {
   private yaw = 0;
   private cameraPitch = 0.18;
   private lookSensitivity = 0.0028;
-  private readonly cameraDistance = 4.1;
+  private readonly cameraDistance = 5.6;
   private paused = false;
   private jumpVelocity = 0;
   private elapsed = 0;
@@ -322,7 +322,8 @@ export class IslandGame {
   private onKeyUp = (e: KeyboardEvent) => this.keys.delete(e.code);
   private onMouseMove = (e: MouseEvent) => {
     if (document.pointerLockElement === this.renderer.domElement && this.active) {
-      this.yaw += e.movementX * this.lookSensitivity;
+      // Mouse movement describes camera motion, opposite the direction the world moves.
+      this.yaw -= e.movementX * this.lookSensitivity;
       this.yaw = THREE.MathUtils.euclideanModulo(this.yaw + Math.PI, Math.PI * 2) - Math.PI;
       this.cameraPitch = clamp(this.cameraPitch - e.movementY * this.lookSensitivity, -0.55, 0.55);
     }
@@ -701,7 +702,7 @@ export class IslandGame {
       this.cameraLookTarget.copy(lookTarget);
       this.cameraInitialized = true;
     } else {
-      const follow = 1 - Math.exp(-10 * dt);
+      const follow = 1 - Math.exp(-16 * dt);
       this.camera.position.lerp(cameraPosition, follow);
       this.cameraLookTarget.lerp(lookTarget, follow);
     }
