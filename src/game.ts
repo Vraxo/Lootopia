@@ -29,7 +29,7 @@ export class IslandGame {
   private yaw = 0;
   private cameraPitch = 0.18;
   private lookSensitivity = 0.0028;
-  private readonly cameraDistance = 4.6;
+  private readonly cameraDistance = 4.1;
   private paused = false;
   private jumpVelocity = 0;
   private elapsed = 0;
