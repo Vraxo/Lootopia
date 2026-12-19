@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: lootopia-game-server
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    dockerfilePath: ./Dockerfile

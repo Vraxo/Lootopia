@@ -1,0 +1,53 @@
+# Lootopia
+
+A self-contained, Fortnite Chapter 4-era-inspired browser battle royale slice: a real animated skinned character, an explorable island, third-person movement and aim, weapons, bots, a storm circle, loadout/match settings, and opt-in WebSocket multiplayer. The lobby and all match rules are original Lootopia work; the interface takes broad visual cues from the era without using Fortnite branding or game files.
+
+## Play it
+
+### Fast local play (offline after the first load)
+
+Requires Node.js 20.19+.
+
+```sh
+npm ci
+npm start
+```
+
+Open <http://localhost:4173>. `npm start` builds the static client and starts a tiny combined HTTP + WebSocket game server. Solo practice works without accounts, a cloud service, or a network connection once the page and bundled assets have been cached by the browser. The app's service worker caches the app shell and character model for future offline visits.
+
+### Development
+
+```sh
+npm ci
+npm run dev
+```
+
+Use the Vite URL for UI development. Solo matches are available immediately. To test online locally, run `npm run build && npm run server` in a second terminal; Vite proxies `/play` to that local WebSocket server. Or use `npm start` and test both the built client and server together.
+
+### GitHub Pages
+
+A Pages workflow is included. Push this branch or merge it to the repository's default branch, enable **Settings → Pages → GitHub Actions**, and the workflow publishes the static game. Pages supports the solo, bot, and offline paths; it does **not** provide a WebSocket server.
+
+Online play is an explicit lobby option. To enable real players on the Pages build, deploy the included Node server to any public host that supports persistent WebSockets (the included `render.yaml` is a Render Blueprint), then in the match picker turn on **Online Play** and enter the server's secure WebSocket address, such as `wss://your-service.example/play`. Set the address once; it is kept in local storage. For a self-hosted local game, `npm start` already hosts the WebSocket endpoint and the lobby fills the local address automatically. Friends enter the same server address and choose the same playlist/build setting to share a room. No account is needed.
+
+The server is intentionally small and stateless: room membership is the playlist/build combination, and it relays player positions while validating player-vs-player hit checks. The deployment machine must stay online for remote matches; free hosting tiers may sleep while idle. Browser-only GitHub Pages cannot host the online endpoint itself.
+
+## Controls
+
+- **W A S D** move; **mouse** aim and fire; **Shift** sprint.
+- **E** collect nearby loot; **Space** dodge/jump; **R** reload; **1 / 2 / 3** switch weapons.
+- **Q** places a build-mode cover wall (costs 10 wood); **right mouse** uses the shield consumable.
+- Choose Solo, Duos, or Squads and Build / Zero Build from the main lobby. Online is off by default. Duos and Squads currently change the playlist/room sizing and bot count; team revives and party matchmaking are not part of this slice.
+
+## Architecture and checks
+
+- **Client:** TypeScript, Vite, Three.js; static output in `dist/` can be hosted by GitHub Pages or any static host.
+- **Character:** bundled, textured, skinned and animated glTF; all game assets needed at runtime ship locally, including the fonts.
+- **Server:** small Node HTTP + `ws` service at `/play`; no third-party account, analytics, or game API.
+- `npm run build` — type-check and production build.
+- `npm run test:multiplayer` — spins up the server and checks room matching, roster replication, and authoritative player damage.
+- `npm run check` — type-check, multiplayer smoke test, and production build.
+
+## Third-party asset attribution
+
+The bundled `public/assets/soldier.glb` is the **Soldier** Mixamo character in the Three.js skeletal-animation-blending sample. The Three.js example credits [Mixamo](https://www.mixamo.com/) as the source; the GLB includes Idle, Walk, Run, and T-Pose clips. Use and redistribution are subject to the applicable Mixamo/Adobe terms. See [`public/assets/SOLDIER-ATTRIBUTION.md`](public/assets/SOLDIER-ATTRIBUTION.md). Font packages carry their respective SIL Open Font Licenses in `node_modules`.
