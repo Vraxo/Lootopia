@@ -1,0 +1,152 @@
+/* Chapter-four-inspired combat layout: chunky tactical panels and readable, anchored vitals. */
+.hud-bottom {
+  bottom: 30px;
+  left: 3.3%;
+  right: 3.3%;
+  align-items: flex-end;
+}
+.player-status {
+  width: 330px;
+  padding: 15px 18px 12px;
+  background: linear-gradient(100deg, rgba(9, 18, 28, 0.92), rgba(15, 28, 39, 0.76));
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-left: 4px solid #65d8ef;
+  clip-path: polygon(0 0, 96% 0, 100% 18%, 100% 100%, 0 100%);
+  filter: drop-shadow(0 7px 12px #0008);
+  margin-bottom: 8px;
+}
+.bars {
+  gap: 9px;
+}
+.shield-bar,
+.health-bar {
+  gap: 10px;
+}
+.shield-bar > span,
+.health-bar > span {
+  font-size: 19px;
+  width: 20px;
+  text-align: center;
+}
+.shield-bar > div,
+.health-bar > div {
+  height: 13px;
+  width: 238px;
+  background: rgba(4, 9, 16, 0.85);
+  border: 1px solid #ffffff70;
+  transform: skewX(-8deg);
+}
+.shield-bar i,
+.health-bar i {
+  box-shadow: 0 0 10px currentColor;
+}
+.shield-bar i {
+  background: #32b9ee;
+  color: #68d5ff;
+}
+.health-bar i {
+  background: #76d943;
+  color: #9cff60;
+}
+.shield-bar b,
+.health-bar b {
+  font-family: 'Barlow Condensed';
+  font-size: 16px;
+  font-weight: 800;
+}
+.materials {
+  margin-top: 9px;
+  font-size: 9px;
+  letter-spacing: 1.3px;
+}
+.hotbar {
+  left: auto;
+  right: 0;
+  transform: none;
+  bottom: 0;
+  gap: 7px;
+  align-items: flex-end;
+  padding: 7px;
+  background: linear-gradient(180deg, rgba(7, 13, 20, 0.18), rgba(7, 13, 20, 0.83));
+  border-bottom: 2px solid rgba(232, 245, 255, 0.7);
+}
+.hotbar-label {
+  top: -21px;
+  left: 1px;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 1.8px;
+  text-shadow: 0 1px 5px #000;
+}
+.weapon-slot {
+  width: 105px;
+  height: 94px;
+  padding: 7px 8px;
+  background: linear-gradient(145deg, rgba(23, 36, 48, 0.94), rgba(9, 15, 23, 0.94));
+  border: 1px solid #f2f4ed88;
+  clip-path: polygon(0 0, 90% 0, 100% 12%, 100% 100%, 0 100%);
+  transition: 0.12s;
+}
+.weapon-slot:hover {
+  border-color: #fff;
+  transform: translateY(-4px);
+}
+.weapon-slot.active {
+  height: 108px;
+  border: 2px solid #e5f4ff;
+  background: linear-gradient(145deg, #26394a, #121d29);
+  box-shadow:
+    0 0 0 2px #63c7ff88,
+    0 0 22px #50bdff5d;
+}
+.weapon-key {
+  top: 7px;
+  left: 8px;
+  font-size: 10px;
+  font-weight: 900;
+}
+.weapon-art {
+  top: 4px;
+  right: 18px;
+  font-size: 44px;
+  text-shadow: 2px 3px 0 #1a2530;
+}
+.weapon-slot b {
+  font-size: 9px;
+  letter-spacing: 0.55px;
+}
+.weapon-slot small {
+  font-size: 7px;
+  letter-spacing: 1px;
+  color: #b8d3e3;
+}
+.ammo-panel {
+  width: 104px;
+  height: 94px;
+  padding: 25px 10px 7px;
+  background: linear-gradient(145deg, rgba(23, 36, 48, 0.95), rgba(9, 15, 23, 0.96));
+  border: 1px solid #e9f1e9a3;
+  clip-path: polygon(0 0, 90% 0, 100% 12%, 100% 100%, 0 100%);
+  margin-left: 0;
+}
+.ammo-panel b {
+  font-size: 36px;
+}
+.ammo-panel span {
+  font-size: 13px;
+}
+.ammo-panel small {
+  font-size: 8px;
+  letter-spacing: 1.6px;
+}
+.control-legend {
+  left: 0;
+  right: auto;
+  bottom: 0;
+  gap: 8px;
+  font-size: 8px;
+}
+.control-legend b {
+  font-size: 8px;
+  background: rgba(7, 15, 22, 0.78);
+}

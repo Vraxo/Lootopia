@@ -1,0 +1,273 @@
+.pause-menu {
+  position: absolute;
+  inset: 0;
+  z-index: 14;
+  display: flex;
+  align-items: stretch;
+  pointer-events: auto;
+}
+.pause-shade {
+  position: absolute;
+  inset: 0;
+  background: rgba(5, 9, 15, 0.64);
+  backdrop-filter: blur(3px);
+  cursor: pointer;
+}
+.pause-panel {
+  position: relative;
+  z-index: 1;
+  width: min(408px, 88vw);
+  height: 100%;
+  padding: 31px 29px 25px;
+  background: linear-gradient(145deg, rgba(24, 42, 60, 0.98), rgba(9, 17, 29, 0.98));
+  border-right: 1px solid #d7e3ec75;
+  box-shadow: 18px 0 60px #0008;
+  clip-path: polygon(0 0, 100% 0, 100% 96%, 94% 100%, 0 100%);
+  display: flex;
+  flex-direction: column;
+}
+.pause-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 2px;
+}
+.pause-brand small {
+  margin-left: auto;
+  color: #c2d1dd;
+  font-size: 8px;
+  letter-spacing: 1.5px;
+}
+.pause-eyebrow {
+  margin: 54px 0 7px;
+  font-size: 9px;
+  color: #8fdcff;
+  font-weight: 900;
+  letter-spacing: 2px;
+}
+.pause-panel h2 {
+  font-family: 'Barlow Condensed';
+  font-size: 70px;
+  line-height: 0.78;
+  letter-spacing: -1px;
+}
+.pause-panel h2 em {
+  font-style: normal;
+  color: #d7f451;
+}
+.pause-actions {
+  display: grid;
+  gap: 7px;
+  margin-top: 32px;
+}
+.pause-action {
+  height: 47px;
+  padding: 0 15px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  text-align: left;
+  background: rgba(255, 255, 255, 0.075);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  font-family: 'Barlow Condensed';
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  transition: 0.13s;
+}
+.pause-action span {
+  color: #cad9e1;
+  font-family: Inter;
+  font-size: 11px;
+}
+.pause-action:hover {
+  background: #ffffff20;
+  border-color: #d4edff;
+}
+.pause-action.primary {
+  background: #d5f451;
+  color: #132018;
+  border-color: #eaffad;
+  box-shadow: 0 4px 20px #d5f45128;
+}
+.pause-action.primary span {
+  color: #35442b;
+}
+.pause-action.leave {
+  margin-top: 12px;
+  background: rgba(155, 45, 48, 0.28);
+  border-color: #fb7e7e55;
+  color: #ffdede;
+}
+.pause-footer {
+  margin-top: auto;
+  padding-top: 16px;
+  border-top: 1px solid #ffffff25;
+  display: flex;
+  justify-content: space-between;
+  color: #aab9c4;
+  font-size: 8px;
+  letter-spacing: 1.5px;
+  font-weight: 800;
+}
+.pause-settings {
+  margin-top: 30px;
+}
+.settings-back {
+  padding: 0;
+  background: none;
+  color: #9ce2ff;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 1.4px;
+}
+.pause-settings h3 {
+  font-family: 'Barlow Condensed';
+  font-size: 28px;
+  letter-spacing: 1px;
+  margin: 23px 0;
+}
+.pause-settings label {
+  display: flex;
+  justify-content: space-between;
+  margin: 22px 0 10px;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 1.2px;
+}
+.pause-settings label b {
+  color: #d5f451;
+}
+.pause-settings input[type='range'] {
+  width: 100%;
+  accent-color: #d5f451;
+}
+.pause-settings p {
+  font-size: 9px;
+  line-height: 1.7;
+  color: #abb9c4;
+  margin-top: 24px;
+}
+@media (max-width: 760px) {
+  .hud-bottom {
+    left: 10px;
+    right: 10px;
+    bottom: 29px;
+  }
+  .player-status {
+    width: 220px;
+    padding: 9px 10px 7px;
+    margin-bottom: 80px;
+  }
+  .shield-bar > div,
+  .health-bar > div {
+    width: 132px;
+    height: 10px;
+  }
+  .shield-bar > span,
+  .health-bar > span {
+    font-size: 15px;
+    width: 16px;
+  }
+  .shield-bar b,
+  .health-bar b {
+    font-size: 13px;
+  }
+  .materials {
+    font-size: 7px;
+  }
+  .hotbar {
+    right: 0;
+    bottom: 0;
+    gap: 3px;
+    padding: 4px;
+  }
+  .weapon-slot {
+    width: 69px;
+    height: 73px;
+    padding: 5px;
+  }
+  .weapon-slot.active {
+    height: 81px;
+  }
+  .weapon-art {
+    font-size: 31px;
+    right: 10px;
+  }
+  .weapon-slot b {
+    font-size: 6px;
+  }
+  .weapon-slot small {
+    font-size: 5px;
+  }
+  .ammo-panel {
+    width: 67px;
+    height: 73px;
+    padding: 20px 6px 4px;
+  }
+  .ammo-panel b {
+    font-size: 27px;
+  }
+  .ammo-panel span {
+    font-size: 9px;
+  }
+  .ammo-panel small {
+    font-size: 6px;
+  }
+  .control-legend {
+    display: none;
+  }
+  .hotbar-label {
+    font-size: 7px;
+    top: -16px;
+  }
+  .pause-panel {
+    padding: 24px 20px 19px;
+  }
+  .pause-eyebrow {
+    margin-top: 40px;
+  }
+}
+@media (max-width: 430px) {
+  .player-status {
+    width: 185px;
+    margin-bottom: 74px;
+  }
+  .shield-bar > div,
+  .health-bar > div {
+    width: 98px;
+  }
+  .hotbar {
+    right: 0;
+    bottom: 0;
+  }
+  .weapon-slot {
+    width: 58px;
+    height: 68px;
+  }
+  .weapon-slot.active {
+    height: 74px;
+  }
+  .ammo-panel {
+    width: 56px;
+    height: 68px;
+    padding-top: 19px;
+  }
+  .weapon-slot b {
+    font-size: 5.5px;
+  }
+  .weapon-slot small {
+    font-size: 4.5px;
+  }
+  .weapon-key {
+    font-size: 8px;
+  }
+  .weapon-art {
+    font-size: 27px;
+  }
+  .ammo-panel b {
+    font-size: 22px;
+  }
+}
