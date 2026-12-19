@@ -156,7 +156,7 @@ export class IslandGame {
       }
       actor.targetX = peer.x;
       actor.targetZ = peer.z;
-      actor.targetYaw = peer.yaw;
+      actor.targetYaw = peer.yaw + Math.PI;
       actor.health = peer.health;
       actor.alive = peer.alive;
       actor.root.visible = peer.alive;
@@ -200,7 +200,7 @@ export class IslandGame {
     this.yaw = 0;
     this.cameraPitch = -0.08;
     this.paused = false;
-    this.player.root.rotation.y = this.yaw;
+    this.player.root.rotation.y = this.yaw + Math.PI;
     this.actors.push(this.player);
     const count = config.online
       ? 0
@@ -573,7 +573,7 @@ export class IslandGame {
         this.jumpVelocity = 0;
       }
     }
-    this.player.root.rotation.y = this.yaw;
+    this.player.root.rotation.y = this.yaw + Math.PI;
   }
   private isBlocked(x: number, z: number) {
     for (const obj of this.obstacles) {
@@ -597,7 +597,7 @@ export class IslandGame {
         const strafe = Math.sin(this.elapsed * 1.4 + bot.id.charCodeAt(0)) * 0.4;
         p.x += (-dx * 0.76 + Math.cos(Math.atan2(dz, dx)) * strafe) * dt * 3.1;
         p.z += (-dz * 0.76 + Math.sin(Math.atan2(dz, dx)) * strafe) * dt * 3.1;
-        bot.root.rotation.y = Math.atan2(dx, dz);
+        bot.root.rotation.y = Math.atan2(dx, dz) + Math.PI;
         bot.walk = true;
       } else bot.walk = false;
       if (d < 31 && bot.cooldown <= 0) {
@@ -752,7 +752,7 @@ export class IslandGame {
       if (this.player) {
         const p = this.player.root.position;
         this.updateFollowCamera(dt);
-        this.player.root.rotation.y = this.yaw;
+        this.player.root.rotation.y = this.yaw + Math.PI;
         if (performance.now() - this.lastNetwork > 90) {
           this.lastNetwork = performance.now();
           this.networkSend?.({
