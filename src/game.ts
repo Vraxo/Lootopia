@@ -10,7 +10,7 @@ const distance = (a: THREE.Vector3, b: THREE.Vector3) => Math.hypot(a.x - b.x, a
 
 export class IslandGame {
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.1, 500);
+  readonly camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 500);
   readonly renderer: THREE.WebGLRenderer;
   private readonly clock = new THREE.Clock();
   private readonly characters: CharacterFactory;
@@ -19,6 +19,8 @@ export class IslandGame {
   private readonly pickups: Pickup[] = [];
   private readonly keys = new Set<string>();
   private readonly aim = new THREE.Vector3(0, 0, 1);
+  private readonly cameraLookTarget = new THREE.Vector3();
+  private cameraInitialized = false;
   private player: Actor | null = null;
   private active = false;
   private lobby = true;
@@ -27,7 +29,7 @@ export class IslandGame {
   private yaw = 0;
   private cameraPitch = 0.18;
   private lookSensitivity = 0.0028;
-  private readonly cameraDistance = 4.6;
+  private readonly cameraDistance = 4.1;
   private paused = false;
   private jumpVelocity = 0;
   private elapsed = 0;
@@ -196,7 +198,7 @@ export class IslandGame {
     this.player.alive = true;
     this.player.root.position.set(0, 0, 0);
     this.yaw = 0;
-    this.cameraPitch = 0.18;
+    this.cameraPitch = -0.08;
     this.paused = false;
     this.player.root.rotation.y = this.yaw;
     this.actors.push(this.player);
@@ -236,10 +238,7 @@ export class IslandGame {
     this.matchMode = `${config.playlist.toUpperCase()} · ZERO BUILD`;
     this.selectWeapon(0);
     this.scene.fog = new THREE.FogExp2(0x91a99b, 0.007);
-    const cp = Math.cos(this.cameraPitch),
-      sp = Math.sin(this.cameraPitch);
-    this.camera.position.set(0, 2.15, -this.cameraDistance);
-    this.camera.lookAt(0, 2.15 + sp * 20, -this.cameraDistance + cp * 20);
+    this.updateFollowCamera(1);
     this.syncHUD();
   }
   getMode() {
@@ -323,9 +322,9 @@ export class IslandGame {
   private onKeyUp = (e: KeyboardEvent) => this.keys.delete(e.code);
   private onMouseMove = (e: MouseEvent) => {
     if (document.pointerLockElement === this.renderer.domElement && this.active) {
-      this.yaw -= e.movementX * this.lookSensitivity;
+      this.yaw += e.movementX * this.lookSensitivity;
       this.yaw = THREE.MathUtils.euclideanModulo(this.yaw + Math.PI, Math.PI * 2) - Math.PI;
-      this.cameraPitch = clamp(this.cameraPitch - e.movementY * this.lookSensitivity, -0.55, 0.72);
+      this.cameraPitch = clamp(this.cameraPitch - e.movementY * this.lookSensitivity, -0.55, 0.55);
     }
   };
   private onMouseDown = (e: MouseEvent) => {
@@ -682,6 +681,32 @@ export class IslandGame {
     document.exitPointerLock?.();
     this.onFinish(won);
   }
+  private updateFollowCamera(dt: number) {
+    if (!this.player) return;
+    const position = this.player.root.position;
+    const direction = new THREE.Vector3(
+      Math.sin(this.yaw) * Math.cos(this.cameraPitch),
+      Math.sin(this.cameraPitch),
+      Math.cos(this.yaw) * Math.cos(this.cameraPitch),
+    );
+    const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    const focus = new THREE.Vector3(position.x, position.y + 1.52, position.z);
+    const cameraPosition = focus
+      .clone()
+      .addScaledVector(direction, -this.cameraDistance)
+      .addScaledVector(right, 0.48);
+    const lookTarget = focus.clone().addScaledVector(direction, 12);
+    if (!this.cameraInitialized) {
+      this.camera.position.copy(cameraPosition);
+      this.cameraLookTarget.copy(lookTarget);
+      this.cameraInitialized = true;
+    } else {
+      const follow = 1 - Math.exp(-10 * dt);
+      this.camera.position.lerp(cameraPosition, follow);
+      this.cameraLookTarget.lerp(lookTarget, follow);
+    }
+    this.camera.lookAt(this.cameraLookTarget);
+  }
   private animate = () => {
     if (this.disposed) return;
     requestAnimationFrame(this.animate);
@@ -725,22 +750,8 @@ export class IslandGame {
         this.characters.tickActor(a, dt);
       });
       if (this.player) {
-        const p = this.player.root.position,
-          forwardX = Math.sin(this.yaw),
-          forwardZ = Math.cos(this.yaw);
-        const cp = Math.cos(this.cameraPitch),
-          sp = Math.sin(this.cameraPitch),
-          target = new THREE.Vector3(
-            p.x - forwardX * this.cameraDistance,
-            p.y + 2.15,
-            p.z - forwardZ * this.cameraDistance,
-          );
-        this.camera.position.lerp(target, 1 - Math.exp(-8 * dt));
-        this.camera.lookAt(
-          this.camera.position.x + forwardX * cp * 20,
-          this.camera.position.y + sp * 20,
-          this.camera.position.z + forwardZ * cp * 20,
-        );
+        const p = this.player.root.position;
+        this.updateFollowCamera(dt);
         this.player.root.rotation.y = this.yaw;
         if (performance.now() - this.lastNetwork > 90) {
           this.lastNetwork = performance.now();
