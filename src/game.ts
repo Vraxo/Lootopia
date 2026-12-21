@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { audio } from './audio';
 import { CharacterFactory } from './game/characters';
 import { IslandWorld } from './game/world';
+import { buildLobbyStage } from './game/lobby-stage';
 import { clamp } from './game/math';
 import type { Actor, GameConfig, NetworkPeer, Pickup } from './game/types';
 export type { GameConfig, NetworkPeer, Playlist } from './game/types';
@@ -44,6 +45,7 @@ export class IslandGame {
   private stormRadius = 56;
   private stormDamageTimer = 0;
   private island: IslandWorld | null = null;
+  private lobbyStage: THREE.Group | null = null;
   private mapOpen = false;
   private lastShot = 0;
   private ammo = 30;
@@ -92,19 +94,22 @@ export class IslandGame {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NeutralToneMapping; // preserves saturation (ACES washes colors out)
     this.renderer.toneMappingExposure = 1.1;
-    this.scene.background = new THREE.Color(0x9fd4ef);
-    this.scene.fog = new THREE.FogExp2(0xaadcf2, 0.0038);
     this.island = new IslandWorld(this.scene, this.obstacles, this.pickups);
     this.island.buildIsland();
+    this.island.group.visible = false;
+    this.lobbyStage = buildLobbyStage();
+    this.scene.add(this.lobbyStage);
+    this.scene.background = new THREE.Color(0x0a0f22);
+    this.scene.fog = new THREE.FogExp2(0x0a0f22, 0.028);
     const lobbyHero = this.characters.createActor('RANGER', false, false);
     lobbyHero.id = 'lobby';
-    lobbyHero.root.position.set(0, 0, 0);
-    lobbyHero.root.rotation.y = 0;
+    lobbyHero.root.position.set(0, 0.2, -0.3);
+    lobbyHero.root.rotation.y = Math.PI; // face the lobby camera, on the center pad
     this.actors.push(lobbyHero);
     this.camera.fov = 54;
     this.camera.updateProjectionMatrix();
-    this.camera.position.set(0, 2.6, -4.8);
-    this.camera.lookAt(0, 1.05, 0);
+    this.camera.position.set(0, 1.9, -4.6);
+    this.camera.lookAt(0, 1.15, 0);
     this.characters.loadHero(this.actors, (message) => this.onEvent('damage', message));
     this.bindEvents();
     addEventListener('resize', this.onResize);
@@ -209,6 +214,10 @@ export class IslandGame {
       p.available = true;
       p.mesh.visible = true;
     });
+    if (this.lobbyStage) this.lobbyStage.visible = false;
+    if (this.island) this.island.group.visible = true;
+    this.scene.background = new THREE.Color(0x9fd4ef);
+    this.scene.fog = new THREE.FogExp2(0xaadcf2, 0.0038);
     this.lobby = false;
     this.active = true;
     this.onlineMode = config.online;
@@ -325,16 +334,19 @@ export class IslandGame {
     this.slideTime = 0;
     this.health = 100;
     this.shield = 50;
-    this.scene.fog = new THREE.FogExp2(0xaadcf2, 0.0038);
+    this.scene.background = new THREE.Color(0x0a0f22);
+    this.scene.fog = new THREE.FogExp2(0x0a0f22, 0.028);
+    if (this.lobbyStage) this.lobbyStage.visible = true;
+    if (this.island) this.island.group.visible = false;
     const hero = this.characters.createActor('RANGER', false, false);
     hero.id = 'lobby';
-    hero.root.position.set(0, 0, 0);
-    hero.root.rotation.y = 0;
+    hero.root.position.set(0, 0.2, -0.3);
+    hero.root.rotation.y = Math.PI;
     this.actors.push(hero);
     this.camera.fov = 54;
     this.camera.updateProjectionMatrix();
-    this.camera.position.set(0, 2.6, -4.8);
-    this.camera.lookAt(0, 1.05, 0);
+    this.camera.position.set(0, 1.9, -4.6);
+    this.camera.lookAt(0, 1.15, 0);
     const ring = this.scene.getObjectByName('stormRing') as THREE.Mesh | null;
     if (ring) {
       (ring.geometry as THREE.TorusGeometry).dispose();
@@ -692,11 +704,13 @@ export class IslandGame {
     this.player.aimPitch = this.cameraPitch;
     this.player.firing = this.fireHeld && this.weapon !== 2;
     // Face the aim direction while aiming, the slide direction while
-    // sliding, otherwise turn toward movement so the forward walk/run
-    // cycles always play in the direction of travel. Standing still,
-    // the body turns with the mouse once the camera orbits past a small
-    // threshold from the body's facing (Fortnite-style), so the camera
-    // never ends up looking at the character's front.
+    // sliding, and the camera direction while moving forward or
+    // sideways (A/D strafe translates without turning the body).
+    // Backward movement turns the body toward the camera so the
+    // forward cycle never moonwalks. Standing still, the body turns
+    // with the mouse once the camera orbits past a small threshold
+    // from the body's facing (Fortnite-style), so the camera never
+    // ends up looking at the character's front.
     const MOUSE_TURN_THRESHOLD = 0.6; // rad (~34 deg) of camera-vs-body deviation
     let targetRotation: number | null = null;
     let turnRate = 10;
@@ -704,7 +718,13 @@ export class IslandGame {
       targetRotation = this.yaw;
       turnRate = 20;
     } else if (sliding) targetRotation = Math.atan2(this.slideX, this.slideZ);
-    else if (this.player.walk) targetRotation = Math.atan2(moveDirX, moveDirZ);
+    else if (this.player.walk) {
+      if (z < 0) targetRotation = Math.atan2(moveDirX, moveDirZ);
+      else {
+        targetRotation = this.yaw;
+        turnRate = 20;
+      }
+    }
     else {
       const current = this.player.root.rotation.y;
       const deviation = Math.atan2(
@@ -1047,7 +1067,7 @@ export class IslandGame {
       this.elapsed += dt;
       const hero = this.actors.find((a) => !a.bot);
       if (hero) {
-        hero.root.rotation.y = Math.sin(this.elapsed * 0.3) * 0.18;
+        hero.root.rotation.y = Math.PI + Math.sin(this.elapsed * 0.3) * 0.18;
         this.characters.tickActor(hero, dt);
       }
     }

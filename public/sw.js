@@ -1,4 +1,4 @@
-const VERSION = 'lootopia-shell-v5';
+const VERSION = 'lootopia-shell-v6';
 const CORE = [
   './',
   './index.html',
@@ -9,6 +9,7 @@ const CORE = [
   './audio/footstep_grass_000.ogg',
   './audio/impact_metal_medium_000.ogg',
   './audio/impact_wood_heavy_000.ogg',
+  './audio/music/lobby.m4a',
 ];
 self.addEventListener('install', (event) =>
   event.waitUntil(

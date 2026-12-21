@@ -1,32 +1,22 @@
+/* Lobby: Fortnite-style composition over the night stage — party cards
+   above the pads, news/matchmaking column at left, play bar at bottom. */
+.topbar {
+  background: linear-gradient(180deg, rgba(4, 6, 14, 0.78), rgba(4, 6, 14, 0.1));
+  border-bottom-color: transparent;
+}
+.nav-item.active {
+  height: 34px;
+  padding: 0 16px;
+  background: #f4f6fb;
+  color: #141926;
+  border-radius: 999px;
+}
+.nav-item.active:after {
+  display: none;
+}
 .lobby {
   position: absolute;
   inset: 76px 0 39px;
-}
-.season-tag {
-  position: absolute;
-  top: 33px;
-  left: 5.1%;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 1.8px;
-  color: #e2e7dd;
-}
-.season-spark {
-  font-size: 17px;
-  color: var(--lime);
-}
-.tag-divider {
-  width: 1px;
-  height: 11px;
-  background: rgba(255, 255, 255, 0.4);
-}
-.hero-copy {
-  position: absolute;
-  left: 8.2%;
-  top: 21%;
 }
 .eyebrow {
   display: flex;
@@ -44,77 +34,258 @@
   background: var(--lime);
 }
 h1,
-h2,
-.island-title {
+h2 {
   font-family: 'Barlow Condensed', Impact, sans-serif;
   font-weight: 900;
   letter-spacing: -2px;
   margin: 0;
 }
-h1 {
-  font-size: clamp(82px, 10.5vw, 154px);
-  line-height: 0.72;
-  color: #fafbf4;
-  text-shadow: 0 8px 30px #10191988;
+
+/* Left column: news card, quest strip, matchmaking panel. */
+.lobby-left {
+  position: absolute;
+  left: 4%;
+  top: 10px;
+  width: min(300px, 30vw);
+  display: grid;
+  gap: 12px;
 }
-h1 em {
-  font-style: normal;
-  color: var(--lime);
-  font-size: 1.16em;
-  letter-spacing: -4px;
+.news-card {
+  height: 168px;
+  position: relative;
+  padding: 16px 18px;
+  background: linear-gradient(150deg, #3b2a63, #17275e 55%, #0d2b3d);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  overflow: hidden;
 }
-.hero-description {
-  font-size: 14px;
-  line-height: 1.75;
-  color: #d0d5cf;
-  margin: 25px 0 25px;
-  letter-spacing: 0.1px;
+.news-card:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, transparent 45%, rgba(89, 216, 255, 0.12));
+  pointer-events: none;
 }
-.hero-description strong {
-  color: white;
-}
-.season-progress {
-  width: 212px;
-}
-.progress-label {
-  display: flex;
-  justify-content: space-between;
-  color: #bbc3bb;
+.news-pill {
+  position: relative;
+  z-index: 1;
+  display: inline-block;
+  background: var(--lime);
+  color: #18211a;
   font-size: 8px;
-  letter-spacing: 1px;
+  font-weight: 900;
+  letter-spacing: 1.2px;
+  padding: 3px 8px;
+}
+.news-title {
+  position: relative;
+  margin-top: 14px;
+  font-family: 'Barlow Condensed', Impact, sans-serif;
+  font-weight: 900;
+  font-size: 34px;
+  line-height: 0.85;
+  color: #fff;
+  letter-spacing: -0.5px;
+}
+.news-title strong {
+  color: var(--lime);
+  font-size: 46px;
+}
+.news-note {
+  position: relative;
+  font-size: 8px;
+  letter-spacing: 1.4px;
+  color: #c7d2e8;
+  margin: 12px 0 0;
   font-weight: 700;
 }
-.progress-label b {
-  color: white;
+.news-dots {
+  position: absolute;
+  left: 18px;
+  bottom: 12px;
+  display: flex;
+  gap: 6px;
 }
-.progress-track {
-  margin-top: 9px;
+.news-dots i {
+  width: 22px;
   height: 3px;
-  background: #ffffff38;
+  background: rgba(255, 255, 255, 0.27);
 }
-.progress-track span {
-  display: block;
-  width: 37%;
-  height: 100%;
-  background: var(--lime);
+.news-dots i.active {
+  background: #fff;
 }
+.event-card {
+  height: 50px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(8, 12, 24, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  backdrop-filter: blur(6px);
+}
+.event-icon {
+  font-size: 19px;
+  color: var(--lime);
+}
+.event-card span:nth-child(2) {
+  display: grid;
+  gap: 4px;
+}
+.event-card small {
+  font-size: 7px;
+  letter-spacing: 1px;
+  color: #adb8ad;
+}
+.event-card b {
+  font-size: 8px;
+  letter-spacing: 0.5px;
+}
+.event-reward {
+  margin-left: auto;
+  font-size: 7px;
+  color: var(--lime);
+  white-space: nowrap;
+}
+.matchmaking-panel {
+  background: rgba(8, 12, 24, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  padding: 16px 18px;
+  backdrop-filter: blur(6px);
+}
+.matchmaking-panel b {
+  font-family: 'Barlow Condensed', Impact, sans-serif;
+  font-size: 24px;
+  letter-spacing: 2px;
+  color: #fff;
+}
+.matchmaking-panel p {
+  margin: 6px 0 0;
+  color: #c9d4e6;
+  font-size: 12px;
+}
+#matchmaking-elapsed {
+  color: #8fa3c8;
+  font-size: 11px;
+}
+.mm-cancel {
+  margin-top: 14px;
+  width: 100%;
+  height: 38px;
+  background: #f4f6fb;
+  color: #141926;
+  font-weight: 900;
+  letter-spacing: 1.5px;
+  font-size: 13px;
+  border-radius: 6px;
+}
+.mm-cancel:hover {
+  background: #fff;
+}
+
+/* Party cards floating over the 3D pads. */
+.party-row {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: 13%;
+  width: min(920px, 94vw);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  pointer-events: none;
+}
+.party-card {
+  width: 158px;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 12px;
+  background: rgba(6, 9, 20, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  color: #fff;
+  pointer-events: auto;
+  backdrop-filter: blur(4px);
+}
+.party-card.empty {
+  justify-content: center;
+  border-style: dashed;
+  cursor: pointer;
+}
+.party-card.empty:hover {
+  border-color: var(--lime);
+}
+.party-plus-ring {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  color: #fff;
+}
+.slot-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: linear-gradient(145deg, #d4fc58, #6fae3f);
+  color: #18211a;
+  display: grid;
+  place-items: center;
+  font-weight: 900;
+  font-size: 18px;
+  flex: none;
+}
+.party-copy {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+}
+.party-copy b {
+  font-family: 'Barlow Condensed', Impact, sans-serif;
+  font-size: 17px;
+  letter-spacing: 0.5px;
+  line-height: 1;
+}
+.party-copy small {
+  font-size: 8px;
+  letter-spacing: 1px;
+  color: #63f58a;
+  font-weight: 800;
+}
+.party-dot {
+  margin-left: auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #3dff7a;
+  box-shadow: 0 0 8px #3dff7a;
+  flex: none;
+}
+
+/* Bottom bar: mode card left, play stack center, level badge right. */
 .lobby-bottom {
   position: absolute;
-  left: 5.2%;
-  bottom: 35px;
+  left: 4%;
+  right: 4%;
+  bottom: 24px;
   display: flex;
   align-items: flex-end;
-  gap: 22px;
+  justify-content: space-between;
+  gap: 20px;
 }
 .mode-card {
-  height: 76px;
-  width: 270px;
+  height: 68px;
+  width: 264px;
   display: flex;
   align-items: center;
   text-align: left;
-  background: rgba(10, 18, 19, 0.83);
+  background: rgba(8, 12, 24, 0.78);
   border: 1px solid rgba(255, 255, 255, 0.17);
   padding: 12px 14px;
+  backdrop-filter: blur(6px);
   transition: 0.18s;
 }
 .mode-card:hover {
@@ -168,92 +339,8 @@ h1 em {
   color: var(--lime);
   font-size: 21px;
 }
-.party-panel {
-  width: 240px;
-  height: 76px;
-  padding: 7px 0;
-}
-.party-label {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 8px;
-  font-weight: 800;
-  letter-spacing: 1.4px;
-  color: #d4dad2;
-  margin-bottom: 9px;
-}
-.party-online {
-  color: #c8d5c5;
-  font-size: 7px;
-}
-.party-online i,
-.live-pill i,
-.server-indicator i {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  background: var(--lime);
-  border-radius: 50%;
-  margin-right: 5px;
-  box-shadow: 0 0 9px var(--lime);
-}
-.party-slots {
-  display: flex;
-  gap: 7px;
-}
-.party-slot {
-  height: 43px;
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 4px 6px;
-  background: rgba(13, 21, 23, 0.68);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  text-align: left;
-  position: relative;
-}
-.self .slot-avatar {
-  width: 29px;
-  height: 29px;
-  font-size: 16px;
-}
-.party-slot b {
-  font-family: 'Barlow Condensed';
-  font-size: 12px;
-  letter-spacing: 0.5px;
-}
-.party-slot small {
-  position: absolute;
-  right: 6px;
-  top: 5px;
-  font-size: 6px;
-  color: var(--lime);
-  letter-spacing: 1px;
-}
-.invite-slot {
-  border-style: dashed;
-  color: #c4cec4;
-}
-.invite-slot:hover {
-  border-color: var(--lime);
-  color: white;
-}
-.invite-plus {
-  width: 25px;
-  height: 25px;
-  border: 1px solid #ffffff55;
-  display: grid;
-  place-items: center;
-  color: var(--lime);
-  font-size: 18px;
-}
-.invite-slot b {
-  font-size: 10px;
-}
 .play-stack {
-  width: 220px;
+  width: 248px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -271,12 +358,16 @@ h1 em {
   font-weight: 900;
   letter-spacing: 2px;
   clip-path: polygon(0 0, 100% 0, 100% 77%, 94% 100%, 0 100%);
-  box-shadow: 0 5px 25px #d4fc5830;
+  box-shadow: 0 5px 25px rgba(212, 252, 88, 0.19);
   transition: 0.16s;
 }
 .play-button:hover {
   background: #e2ff7d;
   transform: translateY(-2px);
+}
+.play-button:disabled {
+  opacity: 0.65;
+  transform: none;
 }
 .play-arrow {
   font-family: Inter;
@@ -298,94 +389,40 @@ h1 em {
   border-radius: 50%;
   vertical-align: 1px;
 }
-.lobby-right {
-  position: absolute;
-  right: 4.1%;
-  bottom: 38px;
-  width: 223px;
-}
-.island-card {
-  height: 190px;
-  position: relative;
-  padding: 16px;
-  background: linear-gradient(140deg, rgba(11, 21, 22, 0.81), rgba(23, 35, 30, 0.65));
-  border: 1px solid rgba(255, 255, 255, 0.17);
-  overflow: hidden;
-}
-.island-card:after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(135deg, transparent 46%, rgba(212, 252, 88, 0.08));
-  pointer-events: none;
-}
-.live-pill {
-  position: relative;
-  z-index: 1;
-  font-size: 7px;
-  letter-spacing: 1.2px;
-  font-weight: 800;
-}
-.island-title {
-  position: relative;
-  margin-top: 18px;
-  font-size: 43px;
-  line-height: 0.72;
-  letter-spacing: -1px;
-}
-.island-title strong {
-  color: var(--lime);
-  font-size: 57px;
-}
-.island-note {
-  font-size: 7px;
-  letter-spacing: 1.5px;
-  color: #cad0c6;
-  margin-top: 15px;
-}
-.island-meta {
-  position: absolute;
-  bottom: 12px;
-  left: 16px;
-  right: 16px;
-  display: flex;
-  justify-content: space-between;
-  color: #c2ccc2;
-  font-size: 7px;
-  letter-spacing: 0.8px;
-}
-.event-card {
-  height: 50px;
-  margin-top: 9px;
-  padding: 0 10px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: rgba(12, 20, 21, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.11);
-}
-.event-icon {
-  font-size: 19px;
-  color: var(--lime);
-}
-.event-card span:nth-child(2) {
+.level-badge {
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  border: 4px solid #93a5bd;
+  background: rgba(6, 9, 20, 0.55);
+  color: #fff;
   display: grid;
-  gap: 4px;
+  place-content: center;
+  text-align: center;
+  position: relative;
+  flex: none;
 }
-.event-card small {
-  font-size: 7px;
-  letter-spacing: 1px;
-  color: #adb8ad;
+.level-badge small {
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 1.5px;
+  color: #c9d4e6;
+  line-height: 1;
 }
-.event-card b {
-  font-size: 8px;
-  letter-spacing: 0.5px;
+.level-badge b {
+  font-family: 'Barlow Condensed', Impact, sans-serif;
+  font-size: 32px;
+  line-height: 1;
 }
-.event-reward {
-  margin-left: auto;
-  font-size: 7px;
-  color: var(--lime);
-  white-space: nowrap;
+.level-badge i {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--lime);
+  box-shadow: 0 0 8px var(--lime);
 }
 .footer {
   position: absolute;
@@ -410,6 +447,11 @@ h1 em {
   padding: 0 4px;
 }
 .server-indicator i {
+  display: inline-block;
   width: 5px;
   height: 5px;
+  background: var(--lime);
+  border-radius: 50%;
+  margin-right: 5px;
+  box-shadow: 0 0 9px var(--lime);
 }
