@@ -58,6 +58,8 @@ export interface Actor {
   aiming: boolean;
   /** Movement direction sector relative to facing (0 fwd, clockwise in 45 deg steps). */
   moveSector: number;
+  /** Angular velocity state for smooth-damped facing (remote actors). */
+  yawVelocity?: number;
   /** Standing still while the body turns to follow the camera (shuffle-step). */
   turnInPlace?: boolean;
   emoting?: boolean;
