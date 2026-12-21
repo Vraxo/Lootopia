@@ -4,12 +4,15 @@
  * cleanup when an older dev worker is still controlling the tab.
  */
 export function registerServiceWorkers() {
-  // No service worker in local dev: it would cache unhashed dev modules
-  // and fight Vite's HMR. Production (and any non-localhost host) gets
-  // the offline worker.
-  const isLocalDev = ['localhost', '127.0.0.1', '::1'].includes(location.hostname);
+  // No service worker in dev builds (any host — proxied previews
+  // included): the worker stale-while-revalidates unhashed dev
+  // modules, so preview sessions silently run outdated cached code
+  // and HMR fights the cache. Production builds register the offline
+  // worker (except on localhost, where it only caused dev traps).
+  const isLocalhost = ['localhost', '127.0.0.1', '::1'].includes(location.hostname);
+  const skipWorker = import.meta.env.DEV || isLocalhost;
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-    if (isLocalDev) {
+    if (skipWorker) {
       // Remove any worker an earlier dev run installed (one shipped a
       // buggy stale-while-revalidate branch that rejects fetches with
       // "network is not a function"). Unregistering alone does not free
@@ -38,9 +41,9 @@ export function registerServiceWorkers() {
     } else {
       const hadController = !!navigator.serviceWorker.controller;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
-        // An updated worker took control mid-session (e.g. v10 replacing
-        // a buggy v9): reload once so this tab runs under the new worker
-        // instead of limping on the old one's broken fetch handling.
+        // An updated worker took control mid-session: reload once so
+        // this tab runs under the new worker instead of limping on
+        // the old one's fetch handling.
         if (!hadController) return;
         try {
           if (sessionStorage.getItem('lootopia-sw-update-reload')) return;
@@ -52,7 +55,7 @@ export function registerServiceWorkers() {
       });
       window.addEventListener('load', () =>
         navigator.serviceWorker
-          .register(`${import.meta.env.BASE_URL}sw.js?v=10`)
+          .register(`${import.meta.env.BASE_URL}sw.js?v=11`)
           .then((registration) => registration.update())
           .catch((error) =>
             console.info('Offline cache is unavailable in this browser session.', error),

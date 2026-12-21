@@ -1,4 +1,4 @@
-const VERSION = 'lootopia-shell-v10';
+const VERSION = 'lootopia-shell-v11';
 const CORE = [
   './index.html',
   './assets/ual-armed.glb',
@@ -35,6 +35,12 @@ self.addEventListener('activate', (event) =>
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
+  // Dev-server module graphs (Vite dev / proxied previews) must never
+  // be intercepted: stale-while-revalidate on unhashed modules serves
+  // outdated game code indefinitely. Production bundles are hashed
+  // assets and unaffected.
+  const pathname = new URL(request.url).pathname;
+  if (/^\/(src|node_modules)\//.test(pathname) || pathname.includes('/.vite/')) return;
   // Let media range requests stream straight from the network; partial
   // responses must not go through the Cache API.
   if (request.headers.has('range')) return;
