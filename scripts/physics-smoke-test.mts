@@ -146,6 +146,16 @@ runFlat('backpedal', 0, -8, { x: 0, y: 0, z: -16 });
   check('under terrain slab: ejected back on surface', approx(pos2.y, 0.01, 0.02) && st2.grounded, `y=${pos2.y.toFixed(3)}`);
 }
 
+// Overhead poke is NOT entrapment: feet in free space under the
+// lintel (cast origin inside it while jumping) must not teleport
+// the capsule on top of the lintel — it grounds on the terrain.
+{
+  const pos = { x: 20, y: 0.9, z: 20 };
+  const st = { velY: 2, grounded: false };
+  for (let i = 0; i < 90; i++) step(pos, st, 0, 0, 1 / 60, 1.3);
+  check('overhead poke: falls past lintel to terrain', approx(pos.y, 0.01, 0.02) && st.grounded, `y=${pos.y.toFixed(3)}`);
+}
+
 // Wall block + slide (horizontal collision unaffected by Y ownership)
 {
   const pos = { x: 0, y: 0, z: 0 };

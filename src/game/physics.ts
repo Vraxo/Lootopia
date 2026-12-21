@@ -268,6 +268,15 @@ export class PhysicsWorld {
     return top;
   }
 
+  /** True when the point (x, y, z) is inside the terrain slab or any collider. */
+  private pointInAnySolid(x: number, y: number, z: number): boolean {
+    if (y < 0) return true;
+    for (const c of this.colliders) {
+      if (y >= c.minY && y <= c.maxY && this.containsXZ(c, x, z)) return true;
+    }
+    return false;
+  }
+
   /** Analytic equivalent of castUp for the no-Rapier fallback. */
   private analyticCeiling(x: number, z: number, fromY: number, maxDist: number): number | null {
     let room: number | null = null;
@@ -366,15 +375,25 @@ export class PhysicsWorld {
     // origin is inside geometry (Rapier reports TOI 0 there), not a
     // real ledge — clamping onto the raw reading would launch the
     // capsule by the lookahead amount every frame, while ignoring it
-    // freezes the capsule inside the geometry. Instead, eject: treat
-    // the top of whatever contains the cast origin as the support, so
-    // the clamp below lands the feet on top of the stack in one
-    // frame. (Climbable ledges top out at autostep height 0.6 < 0.62
+    // freezes the capsule inside the geometry. Two sub-cases:
+    // - the feet probe (lower capsule) is inside solid geometry:
+    //   eject — support becomes the top of whatever contains it, so
+    //   the clamp below lands the feet on top of the stack in one
+    //   frame instead of trapping the capsule inside.
+    // - only the lookahead origin pokes into overhead cover (jump
+    //   under a lintel/canopy with the feet in free space): ejecting
+    //   would teleport the capsule on top of the overhead collider
+    //   every jump. Ground analytically on the surface below the
+    //   feet instead — no pop, no freeze.
+    // (Climbable ledges top out at autostep height 0.6 < 0.62
     // lookahead, so real supports never saturate.)
     const supportSaturated = rawSupport >= feetBefore + 0.62 - 1e-9;
     let support = rawSupport;
     if (supportSaturated) {
-      support = this.ejectHeight(nx, nz, feetBefore + 0.62) ?? feetBefore;
+      const probeY = feetBefore + 0.31;
+      support = this.pointInAnySolid(nx, probeY, nz)
+        ? (this.ejectHeight(nx, nz, probeY) ?? feetBefore)
+        : this.analyticSupport(nx, nz, feetBefore + 0.62);
     }
     const stepUp = support > feetBefore + 1e-9;
     let grounded = false;
