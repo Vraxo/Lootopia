@@ -577,10 +577,13 @@ export class CharacterFactory {
     // sliding the planted feet around.
     if (!actor.walk) return actor.turnInPlace ? 'Walk' : 'Idle';
     if (actor.sprinting && !actor.firing) return 'Sprint'; // hands-free sprint cycle
-    // Walk-speed movement uses the directional walk set (8-way sector
-    // relative to facing) so strafing/backpedaling step properly
-    // instead of moonwalking. Jog uses the forward Run cycle.
-    if (actor.moveSpeed < 6.5) return DIRECTIONAL_WALK[actor.moveSector & 7] ?? 'Walk';
+    // Directional walk set (8-way sector relative to facing) for
+    // walk speeds and for sideways/backward sectors at jog speed, so
+    // strafing and backpedaling step properly instead of moonwalking
+    // with the forward cycle. Forward/diagonal-forward jog uses Run.
+    const sector = actor.moveSector & 7;
+    if (actor.moveSpeed < 6.5 || (sector >= 2 && sector <= 6))
+      return DIRECTIONAL_WALK[sector] ?? 'Walk';
     return 'Run';
   }
 
