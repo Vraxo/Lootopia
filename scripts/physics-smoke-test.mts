@@ -1,0 +1,131 @@
+// Physics smoke test: Rapier-backed capsule movement regression checks.
+//
+// The critical one is #1: while walking on flat ground the feet height
+// must not pop frame-to-frame. (The controller's own snap-to-ground /
+// contact nudges used to limit-cycle ±30mm several times a second —
+// visible as constant character jitter. Vertical motion is therefore
+// resolved analytically in PhysicsWorld.moveBody; this test guards it.)
+import { PhysicsWorld } from '../src/game/physics.ts';
+
+let failures = 0;
+const check = (name: string, cond: boolean, extra = '') => {
+  console.log(`${cond ? 'PASS' : 'FAIL'} ${name} ${extra}`);
+  if (!cond) failures++;
+};
+const approx = (a: number, b: number, eps = 0.02) => Math.abs(a - b) <= eps;
+
+// World: wall box at x in [4.5,5.5], platform cylinder top 0.35 at (0,-8),
+// rock cylinder top 1.2 at (-6,0), rotated box at (8,12) yaw 45deg.
+const world = PhysicsWorld.create([
+  { kind: 'box', x: 5, z: 0, halfX: 0.5, halfZ: 10, yaw: 0, minY: 0, maxY: 3 },
+  { kind: 'cylinder', x: 0, z: -8, r: 4, minY: -0.4, maxY: 0.35 },
+  { kind: 'cylinder', x: -6, z: 0, r: 1.2, minY: 0, maxY: 1.2 },
+  { kind: 'box', x: 8, z: 12, halfX: 1.5, halfZ: 1.5, yaw: Math.PI / 4, minY: 0, maxY: 2 },
+]);
+await world.ready;
+
+const step = (pos: any, st: any, vx: number, vz: number, dt = 1 / 60, height = 1.8) =>
+  world.moveBody(pos, st, { x: vx, z: vz }, dt, { height, worldRadius: 78 });
+
+/** Run at constant velocity; track the largest per-frame feet-height
+ *  change after the settle window. Returns final pos/state. */
+function runFlat(name: string, vx: number, vz: number, start = { x: 0, y: 0, z: 0 }, secs = 3) {
+  const pos = { ...start };
+  const st = { velY: 0, grounded: true };
+  let prevY = pos.y;
+  let maxDy = 0;
+  const frames = Math.round(secs * 60);
+  for (let i = 0; i < frames; i++) {
+    step(pos, st, vx, vz);
+    if (i >= 30) maxDy = Math.max(maxDy, Math.abs(pos.y - prevY));
+    prevY = pos.y;
+  }
+  check(
+    `${name}: no vertical popping while moving`,
+    maxDy <= 0.002 && approx(pos.y, 0.01, 0.015) && st.grounded,
+    `max|dy|=${(maxDy * 1000).toFixed(2)}mm endY=${(pos.y * 1000).toFixed(1)}mm`,
+  );
+}
+
+runFlat('walk forward', 0, 8);
+runFlat('sprint forward', 0, 12.5);
+// Clear-ground starts so obstacle step-ups don't pollute the dy metric.
+runFlat('strafe left', -8, 0, { x: 10, y: 0, z: -20 });
+runFlat('backpedal', 0, -8, { x: 0, y: 0, z: -16 });
+
+// Step up onto the 0.35 platform (autostep traversal at walking speed)
+{
+  const pos = { x: 0, y: 0, z: -13 };
+  const st = { velY: 0, grounded: true };
+  for (let t = 0; t < 1.6; t += 1 / 60) step(pos, st, 0, 4);
+  check('steps onto 0.35 platform', approx(pos.y, 0.36, 0.03) && st.grounded, `y=${pos.y.toFixed(3)}`);
+}
+
+// Walk off the platform edge: falls, lands grounded, stable afterwards
+{
+  const pos = { x: 0, y: 0.35, z: -8 };
+  const st = { velY: 0, grounded: true };
+  let prevY = pos.y;
+  let maxDyAfterLand = 0;
+  let landedFrame = -1;
+  for (let i = 0; i < 120; i++) {
+    step(pos, st, 0, -4);
+    if (landedFrame < 0 && st.grounded && pos.y < 0.05) landedFrame = i;
+    else if (landedFrame >= 0) maxDyAfterLand = Math.max(maxDyAfterLand, Math.abs(pos.y - prevY));
+    prevY = pos.y;
+  }
+  check(
+    'walks off platform, lands stable',
+    approx(pos.y, 0.01, 0.015) && st.grounded && maxDyAfterLand <= 0.002,
+    `y=${pos.y.toFixed(3)} max|dy|after=${(maxDyAfterLand * 1000).toFixed(2)}mm`,
+  );
+}
+
+// Jump apex and landing
+{
+  const pos = { x: 0, y: 0, z: 0 };
+  const st = { velY: 8.8, grounded: false };
+  let apex = 0;
+  for (let t = 0; t < 1.2; t += 1 / 60) {
+    step(pos, st, 0, 0);
+    apex = Math.max(apex, pos.y);
+  }
+  check('jump apex ~1.76m and lands', approx(apex, 1.76, 0.1) && approx(pos.y, 0.01, 0.015), `apex=${apex.toFixed(2)} y=${pos.y.toFixed(3)}`);
+}
+
+// Wall block + slide (horizontal collision unaffected by Y ownership)
+{
+  const pos = { x: 0, y: 0, z: 0 };
+  const st = { velY: 0, grounded: true };
+  for (let t = 0; t < 1.5; t += 1 / 60) step(pos, st, 8, 0);
+  check('wall blocks at radius', approx(pos.x, 4.5 - 0.42, 0.02), `x=${pos.x.toFixed(3)}`);
+  const pos2 = { x: 3, y: 0, z: -5 };
+  const st2 = { velY: 0, grounded: true };
+  for (let t = 0; t < 1.2; t += 1 / 60) step(pos2, st2, 8, 8);
+  check('wall slide preserves tangent', approx(pos2.x, 4.5 - 0.42, 0.05) && pos2.z > 1, `x=${pos2.x.toFixed(2)} z=${pos2.z.toFixed(2)}`);
+}
+
+// Rotated box: capsule must never penetrate; sliding around the corner
+// tip is legitimate, so assert the invariant rather than an exact stop.
+{
+  const pos = { x: 4, y: 0, z: 12 };
+  const st = { velY: 0, grounded: true };
+  const distToBox = (x: number, z: number) => {
+    const dx = x - 8, dz = z - 12;
+    const c = Math.cos(-Math.PI / 4), s = Math.sin(-Math.PI / 4);
+    const lx = dx * c - dz * s, lz = dx * s + dz * c;
+    return Math.hypot(Math.max(Math.abs(lx) - 1.5, 0), Math.max(Math.abs(lz) - 1.5, 0));
+  };
+  let minD = Infinity;
+  for (let t = 0; t < 1.2; t += 1 / 60) {
+    step(pos, st, 6, 0);
+    minD = Math.min(minD, distToBox(pos.x, pos.z));
+  }
+  check('rotated box: no penetration', minD >= 0.4 && pos.x < 7, `minDist=${minD.toFixed(3)} endX=${pos.x.toFixed(2)}`);
+}
+
+if (failures) {
+  console.error(`\n${failures} physics check(s) FAILED`);
+  process.exit(1);
+}
+console.log('\nAll physics checks passed.');
