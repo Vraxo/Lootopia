@@ -743,13 +743,13 @@ export class IslandGame {
     this.player.aimPitch = this.cameraPitch;
     this.player.firing = this.fireHeld && this.weapon !== 2;
     // Face the aim direction while aiming, the slide direction while
-    // sliding, and the camera direction while moving forward or
-    // sideways (A/D strafe translates without turning the body).
-    // Backward input turns the body into the direction of travel and
-    // the normal forward gait plays. Standing still, the body turns
-    // with the mouse once the camera orbits past a small threshold
-    // from the body's facing (Fortnite-style), so the camera never
-    // ends up looking at the character's front.
+    // sliding, and the camera direction while moving in any direction
+    // (forward, strafe, and backward all translate without turning
+    // the body; backward movement simply moonwalks with the normal
+    // gait). Standing still, the body turns with the mouse once the
+    // camera orbits past a small threshold from the body's facing
+    // (Fortnite-style), so the camera never ends up looking at the
+    // character's front.
     const MOUSE_TURN_THRESHOLD = 0.6; // rad (~34 deg) of camera-vs-body deviation
     let targetRotation: number | null = null;
     let turnRate = 10;
@@ -760,12 +760,12 @@ export class IslandGame {
     } else if (sliding) targetRotation = Math.atan2(this.slideX, this.slideZ);
     else if (this.player.walk) {
       // Turn at a gait-friendly rate so the stepping feet visibly
-      // re-step around the turn instead of snapping rigidly. Backward
-      // input faces the travel direction; with no input held we are
+      // re-step around the turn instead of snapping rigidly. S does
+      // not turn the body at all: it keeps facing the camera
+      // direction and moonwalks backward. With no input held we are
       // only decelerating, so keep the current facing.
       turnRate = 7;
-      if (z < 0) targetRotation = Math.atan2(moveDirX, moveDirZ);
-      else if (x !== 0 || z !== 0) targetRotation = this.yaw;
+      if (x !== 0 || z !== 0) targetRotation = this.yaw;
     } else {
       const current = this.player.root.rotation.y;
       const deviation = Math.atan2(

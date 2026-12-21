@@ -1,12 +1,10 @@
-const VERSION = 'lootopia-shell-v6';
+const VERSION = 'lootopia-shell-v7';
 const CORE = [
-  './',
   './index.html',
   './assets/ual-armed.glb',
   './audio/click_001.wav',
   './audio/confirmation_001.wav',
   './audio/back_001.wav',
-  './audio/footstep_grass_000.ogg',
   './audio/impact_metal_medium_000.ogg',
   './audio/impact_wood_heavy_000.ogg',
   './audio/music/lobby.m4a',
@@ -32,22 +30,61 @@ self.addEventListener('activate', (event) =>
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
+  // Let media range requests stream straight from the network; partial
+  // responses must not go through the Cache API.
+  if (request.headers.has('range')) return;
+
+  const url = new URL(request.url);
+  const isNavigation = request.mode === 'navigate';
+  // Vite content-hashed bundles/fonts are immutable per filename, so
+  // they are safe to serve cache-first forever.
+  const isHashedAsset = /-[A-Za-z0-9_-]{8,}\.[^/]+$/.test(url.pathname);
+
   event.respondWith(
-    caches.match(request).then(
-      (cached) =>
-        cached ||
-        fetch(request)
-          .then((response) => {
-            if (response.ok) {
-              const copy = response.clone();
-              caches.open(VERSION).then((cache) => cache.put(request, copy));
-            }
-            return response;
-          })
-          .catch(() => {
-            if (request.mode === 'navigate') return caches.match('./index.html');
-            throw new Error('Offline asset not cached');
-          }),
-    ),
+    (async () => {
+      const cache = await caches.open(VERSION);
+
+      if (isNavigation) {
+        // Network-first for HTML: a cached page from a previous deploy
+        // references hashed JS bundles that no longer exist on the
+        // server, which breaks the load entirely. Fall back to the
+        // cached shell only when offline.
+        try {
+          const response = await fetch(request);
+          if (response.ok) cache.put('./index.html', response.clone());
+          return response;
+        } catch {
+          const cached = await caches.match('./index.html');
+          if (cached) return cached;
+          throw new Error('Offline and no cached shell available');
+        }
+      }
+
+      if (isHashedAsset) {
+        const cached = await cache.match(request);
+        if (cached) return cached;
+        const response = await fetch(request);
+        if (response.ok) cache.put(request, response.clone());
+        return response;
+      }
+
+      // Unhashed assets (model, audio): stale-while-revalidate so
+      // updates land on the next load without blocking this one.
+      const cached = await cache.match(request);
+      const network = fetch(request)
+        .then((response) => {
+          if (response.ok && response.status === 200)
+            cache.put(request, response.clone());
+          return response;
+        })
+        .catch(() => null);
+      if (cached) {
+        network(); // refresh the cache in the background
+        return cached;
+      }
+      const response = await network;
+      if (response) return response;
+      return new Response('Offline asset not cached', { status: 504 });
+    })(),
   );
 });
