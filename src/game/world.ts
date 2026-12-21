@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Collider } from './physics';
 import type { Pickup } from './types';
 
 export class IslandWorld {
@@ -9,7 +10,7 @@ export class IslandWorld {
 
   constructor(
     private readonly scene: THREE.Scene,
-    private readonly obstacles: THREE.Object3D[],
+    private readonly colliders: Collider[],
     private readonly pickups: Pickup[],
   ) {
     this.scene.add(this.group);
@@ -87,8 +88,18 @@ export class IslandWorld {
           roughness: 0.98,
         }),
       );
-      rock.scale.set(0.8 + Math.random() * 0.7, h / 10, 0.9 + Math.random());
+      const sx = 0.8 + Math.random() * 0.7,
+        sz = 0.9 + Math.random();
+      rock.scale.set(sx, h / 10, sz);
       rock.position.set(Math.cos(a) * r, h * 0.45, Math.sin(a) * r);
+      this.colliders.push({
+        kind: 'cylinder',
+        x: rock.position.x,
+        z: rock.position.z,
+        r: 10 * ((sx + sz) / 2) * 0.92,
+        minY: -h,
+        maxY: h * 1.45,
+      });
       rock.castShadow = true;
       rock.receiveShadow = true;
       this.group.add(rock);
@@ -110,12 +121,21 @@ export class IslandWorld {
       const x = (Math.random() - 0.5) * 140,
         z = (Math.random() - 0.5) * 140;
       if (Math.hypot(x, z) < 12) continue;
+      const rockR = 0.7 + Math.random() * 1.5;
       const rock = new THREE.Mesh(
-        new THREE.DodecahedronGeometry(0.7 + Math.random() * 1.5, 0),
+        new THREE.DodecahedronGeometry(rockR, 0),
         new THREE.MeshStandardMaterial({ color: 0x9c8f7a, roughness: 1 }),
       );
       rock.position.set(x, 0.45, z);
       rock.scale.y = 0.6;
+      this.colliders.push({
+        kind: 'cylinder',
+        x,
+        z,
+        r: rockR * 0.95,
+        minY: 0,
+        maxY: 0.45 + rockR * 0.6,
+      });
       rock.castShadow = true;
       this.group.add(rock);
     }
@@ -183,8 +203,19 @@ export class IslandWorld {
       const drift = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), snowMat);
       const a = (i / 7) * Math.PI * 2 + 0.4;
       const r = 8 + (i % 3) * 2.4;
-      drift.scale.set(2 + (i % 3), 0.45 + (i % 2) * 0.2, 1.4 + (i % 4) * 0.4);
+      const dsx = 2 + (i % 3),
+        dsy = 0.45 + (i % 2) * 0.2,
+        dsz = 1.4 + (i % 4) * 0.4;
+      drift.scale.set(dsx, dsy, dsz);
       drift.position.set(cx + Math.cos(a) * r, 0.05, cz + Math.sin(a) * r);
+      this.colliders.push({
+        kind: 'cylinder',
+        x: drift.position.x,
+        z: drift.position.z,
+        r: Math.max(dsx, dsz) * 0.8,
+        minY: -0.3,
+        maxY: 0.05 + dsy,
+      });
       drift.rotation.y = a;
       drift.receiveShadow = true;
       drift.castShadow = true;
@@ -204,6 +235,14 @@ export class IslandWorld {
       );
       ice.scale.y = 0.65;
       ice.rotation.y = a * 2;
+      this.colliders.push({
+        kind: 'cylinder',
+        x: ice.position.x,
+        z: ice.position.z,
+        r: (0.7 + (i % 3) * 0.45) * 0.95,
+        minY: 0,
+        maxY: 0.4 + (0.7 + (i % 3) * 0.45) * 0.65,
+      });
       ice.castShadow = true;
       ice.receiveShadow = true;
       this.group.add(ice);
@@ -241,7 +280,10 @@ export class IslandWorld {
     cabin.position.set(cx + 5, 0, cz - 4);
     cabin.rotation.y = 0.5;
     this.group.add(cabin);
-    this.obstacles.push(cabin);
+    this.colliders.push(
+      { kind: 'box', x: cx + 5, z: cz - 4, halfX: 2.5, halfZ: 2, yaw: 0.5, minY: 0, maxY: 2.8 },
+      { kind: 'cylinder', x: cx + 5, z: cz - 4, r: 3.2, minY: 2.8, maxY: 5 },
+    );
     // Snowman
     const snowman = new THREE.Group();
     const baseBall = new THREE.Mesh(new THREE.SphereGeometry(0.55, 14, 10), snowMat);
@@ -266,6 +308,14 @@ export class IslandWorld {
     snowman.position.set(cx - 2.5, 0, cz + 2.5);
     snowman.rotation.y = 0.7;
     this.group.add(snowman);
+    this.colliders.push({
+      kind: 'cylinder',
+      x: cx - 2.5,
+      z: cz + 2.5,
+      r: 0.6,
+      minY: 0,
+      maxY: 1.6,
+    });
     const label = this.makeWorldLabel('FROSTY PEAKS');
     label.position.set(cx, 8, cz);
     this.group.add(label);
@@ -313,6 +363,10 @@ export class IslandWorld {
       cone.castShadow = true;
       this.group.add(cone);
     }
+    this.colliders.push(
+      { kind: 'cylinder', x, z, r: 0.3 * s, minY: 0, maxY: 2.2 * s },
+      { kind: 'cylinder', x, z, r: 1.15 * s, minY: 1.9 * s, maxY: 4.8 * s },
+    );
     // Snow cap matched to the top tier's slope
     const cap = new THREE.Mesh(
       new THREE.ConeGeometry(0.6 * s, 1.5 * s, 7),
@@ -361,6 +415,10 @@ export class IslandWorld {
       cone.castShadow = true;
       this.group.add(cone);
     }
+    this.colliders.push(
+      { kind: 'cylinder', x, z, r: 0.3 * s, minY: 0, maxY: 2.2 * s },
+      { kind: 'cylinder', x, z, r: 1.25 * s, minY: 1.9 * s, maxY: 4.8 * s },
+    );
   }
   private makePOI(x: number, z: number, name: string, color: number) {
     const base = new THREE.Mesh(
@@ -370,6 +428,14 @@ export class IslandWorld {
     base.position.set(x, 0.15, z);
     base.receiveShadow = true;
     this.group.add(base);
+    // The 8-sided frustum (r=12 top, r=15 bottom, top y=0.325) as
+    // concentric support rings approximating its slope.
+    for (const ring of [
+      { r: 12.2, top: 0.325 },
+      { r: 13.4, top: 0.24 },
+      { r: 14.6, top: 0.12 },
+    ])
+      this.colliders.push({ kind: 'cylinder', x, z, r: ring.r, minY: -0.4, maxY: ring.top });
     const path = new THREE.Mesh(
       new THREE.BoxGeometry(1.4, 0.06, 23),
       new THREE.MeshStandardMaterial({ color: 0xcaa66b, roughness: 1 }),
@@ -400,10 +466,21 @@ export class IslandWorld {
       building.add(roof);
       const bx = x + (Math.random() - 0.5) * 12,
         bz = z + (Math.random() - 0.5) * 12;
+      const yaw = Math.random() * Math.PI;
       building.position.set(bx, 0, bz);
-      building.rotation.y = Math.random() * Math.PI;
+      building.rotation.y = yaw;
       this.group.add(building);
-      this.obstacles.push(building);
+      this.colliders.push(
+        { kind: 'box', x: bx, z: bz, halfX: w / 2, halfZ: d / 2, yaw, minY: 0, maxY: h },
+        {
+          kind: 'cylinder',
+          x: bx,
+          z: bz,
+          r: Math.max(w, d) * 0.62,
+          minY: h,
+          maxY: h + 1.4,
+        },
+      );
     }
     const label = this.makeWorldLabel(name);
     label.position.set(x, 8, z);
@@ -455,6 +532,16 @@ export class IslandWorld {
     chest.add(glow);
     chest.position.set(x, 0.05, z);
     this.group.add(chest);
+    this.colliders.push({
+      kind: 'box',
+      x,
+      z,
+      halfX: 0.62,
+      halfZ: 0.42,
+      yaw: 0,
+      minY: 0,
+      maxY: 1.05,
+    });
   }
   private makePickup(x: number, z: number, kind: 'ammo' | 'shield') {
     const mesh = new THREE.Group();

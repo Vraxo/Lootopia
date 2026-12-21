@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { audio } from './audio';
 import { CharacterFactory } from './game/characters';
 import { IslandWorld } from './game/world';
+import { PhysicsWorld, type Collider } from './game/physics';
 import { buildLobbyStage } from './game/lobby-stage';
 import { clamp, smoothDampAngle, wrapAngle } from './game/math';
 import type { Actor, GameConfig, NetworkPeer, Pickup } from './game/types';
@@ -16,7 +17,8 @@ export class IslandGame {
   private readonly clock = new THREE.Clock();
   private readonly characters: CharacterFactory;
   private readonly actors: Actor[] = [];
-  private readonly obstacles: THREE.Object3D[] = [];
+  private readonly colliders: Collider[] = [];
+  private physics: PhysicsWorld | null = null;
   private readonly pickups: Pickup[] = [];
   private readonly keys = new Set<string>();
   private readonly aim = new THREE.Vector3(0, 0, 1);
@@ -47,7 +49,6 @@ export class IslandGame {
   private moveVelocityX = 0;
   private moveVelocityZ = 0;
   private paused = false;
-  private jumpVelocity = 0;
   private elapsed = 0;
   private nextStorm = 65;
   private stormRadius = 56;
@@ -102,8 +103,9 @@ export class IslandGame {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NeutralToneMapping; // preserves saturation (ACES washes colors out)
     this.renderer.toneMappingExposure = 1.1;
-    this.island = new IslandWorld(this.scene, this.obstacles, this.pickups);
+    this.island = new IslandWorld(this.scene, this.colliders, this.pickups);
     this.island.buildIsland();
+    this.physics = new PhysicsWorld(this.colliders);
     this.island.group.visible = false;
     this.lobbyStage = buildLobbyStage();
     this.scene.add(this.lobbyStage);
@@ -403,9 +405,9 @@ export class IslandGame {
     if (e.code === 'Digit1') this.selectWeapon(0);
     if (e.code === 'Digit2') this.selectWeapon(1);
     if (e.code === 'Digit3') this.selectWeapon(2);
-    if (e.code === 'Space' && this.active && this.player) {
-      this.jumpVelocity = 8.8;
-      this.player.root.position.y += 0.05;
+    if (e.code === 'Space' && this.active && this.player && this.player.grounded) {
+      this.player.velY = 8.8;
+      this.player.grounded = false;
     }
     if (e.code === 'KeyE' && this.active) this.collectPickup();
     if (e.code === 'KeyM' && this.active) this.setMapOpen(!this.mapOpen);
@@ -416,7 +418,7 @@ export class IslandGame {
         this.active &&
         this.player &&
         this.slideTime <= 0 &&
-        this.player.root.position.y < 0.05
+        this.player.grounded
       ) {
         const forwardX = Math.sin(this.yaw),
           forwardZ = Math.cos(this.yaw);
@@ -564,6 +566,13 @@ export class IslandGame {
         target = actor;
       }
     }
+    // Cover blocks shots: world geometry hit before the candidate
+    // actor turns the shot into an impact on the obstacle.
+    let wallDist: number | null = null;
+    if (target) {
+      wallDist = this.physics!.raycast(eye, this.aim, best);
+      if (wallDist !== null) target = null;
+    }
     const muzzlePos = new THREE.Vector3();
     const flashPos = this.characters.getMuzzleWorld(this.player, muzzlePos)
       ? muzzlePos
@@ -573,7 +582,12 @@ export class IslandGame {
           origin.z + this.aim.z * 1.2,
         );
     this.characters.kickWeapon(this.player);
-    this.makeMuzzle(flashPos, this.aim, true, this.weapon === 1);
+    const beamLen = target
+      ? Math.min(best, 12)
+      : wallDist !== null
+        ? Math.min(Math.max(wallDist - 0.4, 1.5), 12)
+        : 12;
+    this.makeMuzzle(flashPos, this.aim, true, this.weapon === 1, 1, beamLen);
     if (target) {
       audio.play('impact', 0.42);
       const damage = this.weapon === 0 ? 26 : 70;
@@ -598,6 +612,7 @@ export class IslandGame {
     audible = true,
     shotgun = false,
     volume = 1,
+    length = 12,
   ) {
     if (audible) audio.playGunshot(shotgun, volume);
     const flash = new THREE.Mesh(
@@ -611,7 +626,7 @@ export class IslandGame {
       flash.geometry.dispose();
       (flash.material as THREE.Material).dispose();
     }, 70);
-    const end = pos.clone().addScaledVector(dir, 12);
+    const end = pos.clone().addScaledVector(dir, length);
     const geom = new THREE.BufferGeometry().setFromPoints([pos, end]);
     const beam = new THREE.Line(
       geom,
@@ -715,7 +730,7 @@ export class IslandGame {
     this.player.crouched = crouched;
     this.player.sliding = sliding;
     this.player.aiming = this.aiming;
-    if (x !== 0 || z !== 0 || sliding || this.aiming || this.fireHeld || p.y > 0.02) {
+    if (x !== 0 || z !== 0 || sliding || this.aiming || this.fireHeld || !this.player.grounded) {
       if (this.player.emoting) {
         this.player.emoting = false;
         this.player.emoteTimer = 0;
@@ -748,20 +763,32 @@ export class IslandGame {
     const accelBlend = 1 - Math.exp(-(sliding ? 14 : 9) * dt);
     this.moveVelocityX += (desiredVelX - this.moveVelocityX) * accelBlend;
     this.moveVelocityZ += (desiredVelZ - this.moveVelocityZ) * accelBlend;
-    let actualSpeed = Math.hypot(this.moveVelocityX, this.moveVelocityZ);
-    if (!x && !z && !sliding && actualSpeed < 0.35) {
+    if (
+      !x &&
+      !z &&
+      !sliding &&
+      Math.hypot(this.moveVelocityX, this.moveVelocityZ) < 0.35
+    ) {
       this.moveVelocityX = 0;
       this.moveVelocityZ = 0;
-      actualSpeed = 0;
     }
-    const nx = p.x + this.moveVelocityX * dt,
-      nz = p.z + this.moveVelocityZ * dt;
-    if (Math.hypot(nx, nz) < 78 && !this.isBlocked(nx, nz)) {
-      p.x = nx;
-      p.z = nz;
-    }
+    // Capsule physics: substepped integration with wall sliding,
+    // step-up/ground support, gravity, and the island radius bound.
+    // The gait below follows the ACTUAL velocity achieved, so
+    // pushing into a wall no longer plays a walk cycle in place.
+    const res = this.physics!.moveBody(
+      p,
+      this.player,
+      { x: this.moveVelocityX, z: this.moveVelocityZ },
+      dt,
+      { height: sliding ? 1.05 : crouched ? 1.3 : 1.8, worldRadius: 78 },
+    );
+    this.moveVelocityX = res.velX;
+    this.moveVelocityZ = res.velZ;
+    const actualSpeed = Math.hypot(res.actualVelX, res.actualVelZ);
     this.player.moveSpeed = actualSpeed;
     this.player.walk = actualSpeed > 0.35;
+    this.player.airborne = !this.player.grounded;
     if (actualSpeed > 0.35) {
       // Directional-walk sector relative to the camera facing (0 =
       // forward, clockwise in 45 deg steps), from the smoothed
@@ -771,20 +798,12 @@ export class IslandGame {
         rgtX = -Math.cos(this.yaw),
         rgtZ = Math.sin(this.yaw);
       const rel = Math.atan2(
-        this.moveVelocityX * rgtX + this.moveVelocityZ * rgtZ,
-        this.moveVelocityX * fwdX + this.moveVelocityZ * fwdZ,
+        res.actualVelX * rgtX + res.actualVelZ * rgtZ,
+        res.actualVelX * fwdX + res.actualVelZ * fwdZ,
       );
       this.player.moveSector = ((Math.round(rel / (Math.PI / 4)) % 8) + 8) % 8;
     }
-    if (this.jumpVelocity !== 0) {
-      p.y += this.jumpVelocity * dt;
-      this.jumpVelocity -= 22 * dt;
-      if (p.y < 0) {
-        p.y = 0;
-        this.jumpVelocity = 0;
-      }
-    }
-    this.player.airborne = p.y > 0.02;
+
     // The gun tracks the exact crosshair direction (camera yaw/pitch)
     // whenever aiming or firing; the character's aim layer accommodates.
     this.player.aimWorldYaw = this.yaw;
@@ -848,13 +867,31 @@ export class IslandGame {
     this.player.root.rotation.y = smoothed.angle;
     this.yawVelocity = smoothed.velocity;
   }
-  private isBlocked(x: number, z: number) {
-    for (const obj of this.obstacles) {
-      const b = new THREE.Box3().setFromObject(obj);
-      if (x > b.min.x - 0.7 && x < b.max.x + 0.7 && z > b.min.z - 0.7 && z < b.max.z + 0.7)
-        return true;
-    }
-    return false;
+  /** Capsule-vs-capsule separation for locally simulated actors. */
+  private separateActors() {
+    const locals = this.actors.filter((a) => a.alive && !a.remote && !a.isLobbyHero);
+    for (let i = 0; i < locals.length; i++)
+      for (let j = i + 1; j < locals.length; j++) {
+        const pa = locals[i].root.position,
+          pb = locals[j].root.position;
+        if (Math.abs(pa.y - pb.y) > 1.4) continue;
+        let dx = pb.x - pa.x,
+          dz = pb.z - pa.z;
+        let d = Math.hypot(dx, dz);
+        const minD = 0.84;
+        if (d >= minD) continue;
+        if (d < 1e-6) {
+          dx = 1;
+          dz = 0;
+          d = 1;
+        }
+        const push = ((minD - d) / 2) * (dx / d),
+          pushZ = ((minD - d) / 2) * (dz / d);
+        pa.x -= push;
+        pa.z -= pushZ;
+        pb.x += push;
+        pb.z += pushZ;
+      }
   }
   private updateBots(dt: number) {
     if (!this.player) return;
@@ -870,23 +907,51 @@ export class IslandGame {
         bot.aimWorldYaw = Math.atan2(pp.x - p.x, pp.z - p.z);
         bot.aimPitch = clamp(Math.atan2(pp.y + 1.02 - (p.y + 1.3), d), -0.5, 0.5);
       }
+      // Bots run through the same capsule physics as the player:
+      // they collide with trees/buildings, step onto POI platforms,
+      // and slide around corners instead of ghosting through.
+      let desiredX = 0,
+        desiredZ = 0;
       if (d < 43 && d > 7) {
         const dx = (pp.x - p.x) / d,
           dz = (pp.z - p.z) / d;
         const strafe = Math.sin(this.elapsed * 1.4 + bot.id.charCodeAt(0)) * 0.4;
-        p.x += (-dx * 0.76 + Math.cos(Math.atan2(dz, dx)) * strafe) * dt * 3.1;
-        p.z += (-dz * 0.76 + Math.sin(Math.atan2(dz, dx)) * strafe) * dt * 3.1;
+        desiredX = (-dx * 0.76 + Math.cos(Math.atan2(dz, dx)) * strafe) * 3.1;
+        desiredZ = (-dz * 0.76 + Math.sin(Math.atan2(dz, dx)) * strafe) * 3.1;
         bot.root.rotation.y = Math.atan2(dx, dz);
-        bot.walk = true;
-        bot.moveSpeed = 3.1;
-      } else {
-        bot.walk = false;
-        bot.moveSpeed = 0;
       }
+      const wantSpeed = Math.hypot(desiredX, desiredZ);
+      if (wantSpeed > 1 && (bot.stuckTime ?? 0) > 0.6) {
+        // Pushing against an obstacle without progress: sidestep
+        // around it for a moment instead of grinding forever.
+        bot.stuckTime = 0;
+        const side = bot.id.charCodeAt(0) % 2 === 0 ? 1 : -1;
+        const a = side * 2.1,
+          cos = Math.cos(a),
+          sin = Math.sin(a);
+        const rx = desiredX * cos - desiredZ * sin;
+        desiredZ = desiredX * sin + desiredZ * cos;
+        desiredX = rx;
+      }
+      const res = this.physics!.moveBody(p, bot, { x: desiredX, z: desiredZ }, dt, {
+        height: 1.8,
+        worldRadius: 78,
+      });
+      const botSpeed = Math.hypot(res.actualVelX, res.actualVelZ);
+      bot.walk = botSpeed > 0.35;
+      bot.moveSpeed = botSpeed;
+      bot.airborne = !bot.grounded;
+      if (wantSpeed > 1 && botSpeed < 0.4) bot.stuckTime = (bot.stuckTime ?? 0) + dt;
+      else bot.stuckTime = 0;
       if (d < 31 && bot.cooldown <= 0) {
         bot.cooldown = 1.4 + Math.random() * 1.9;
+        // Cover blocks bot fire exactly like it blocks movement.
+        const eye = new THREE.Vector3(p.x, p.y + 1.3, p.z);
+        const toPlayer = new THREE.Vector3(pp.x, pp.y + 1.02, pp.z).sub(eye);
+        const dist3d = toPlayer.length();
+        const wallDist = this.physics!.raycast(eye, toPlayer.normalize(), dist3d);
         const accuracy = clamp((32 - d) / 36, 0.12, 0.56);
-        if (Math.random() < accuracy) {
+        if (wallDist === null && Math.random() < accuracy) {
           const damage = 8 + Math.floor(Math.random() * 8);
           if (this.shield > 0) {
             const absorbed = Math.min(this.shield, damage);
@@ -1178,6 +1243,7 @@ export class IslandGame {
       this.elapsed += dt;
       this.movePlayer(dt);
       this.updateBots(dt);
+      this.separateActors();
       this.updateStorm(dt);
       if (this.fireHeld) this.shoot();
       this.actors.forEach((a) => {
