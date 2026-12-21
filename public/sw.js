@@ -1,8 +1,8 @@
-const VERSION = 'lootopia-shell-v4';
+const VERSION = 'lootopia-shell-v5';
 const CORE = [
   './',
   './index.html',
-  './assets/soldier-armed.glb',
+  './assets/ual-armed.glb',
   './audio/click_001.wav',
   './audio/confirmation_001.wav',
   './audio/back_001.wav',

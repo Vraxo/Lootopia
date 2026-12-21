@@ -99,7 +99,7 @@ export class IslandGame {
     const lobbyHero = this.characters.createActor('RANGER', false, false);
     lobbyHero.id = 'lobby';
     lobbyHero.root.position.set(0, 0, 0);
-    lobbyHero.root.rotation.y = Math.PI;
+    lobbyHero.root.rotation.y = 0;
     this.actors.push(lobbyHero);
     this.camera.fov = 54;
     this.camera.updateProjectionMatrix();
@@ -182,7 +182,7 @@ export class IslandGame {
       }
       actor.targetX = peer.x;
       actor.targetZ = peer.z;
-      actor.targetYaw = peer.face ?? peer.yaw + Math.PI;
+      actor.targetYaw = peer.face ?? peer.yaw;
       actor.health = peer.health;
       actor.alive = peer.alive;
       actor.root.visible = peer.alive;
@@ -240,7 +240,7 @@ export class IslandGame {
     this.yaw = 0;
     this.cameraPitch = -0.08;
     this.paused = false;
-    this.player.root.rotation.y = this.yaw + Math.PI;
+    this.player.root.rotation.y = this.yaw; // UAL model faces +Z: no PI offset
     this.actors.push(this.player);
     const count = config.online
       ? 0
@@ -329,7 +329,7 @@ export class IslandGame {
     const hero = this.characters.createActor('RANGER', false, false);
     hero.id = 'lobby';
     hero.root.position.set(0, 0, 0);
-    hero.root.rotation.y = Math.PI;
+    hero.root.rotation.y = 0;
     this.actors.push(hero);
     this.camera.fov = 54;
     this.camera.updateProjectionMatrix();
@@ -694,9 +694,9 @@ export class IslandGame {
     // sliding, otherwise turn toward movement so the forward walk/run
     // cycles always play in the direction of travel.
     let targetRotation: number | null = null;
-    if (this.aiming || this.fireHeld) targetRotation = this.yaw + Math.PI;
-    else if (sliding) targetRotation = Math.atan2(-this.slideX, -this.slideZ);
-    else if (this.player.walk) targetRotation = Math.atan2(-moveDirX, -moveDirZ);
+    if (this.aiming || this.fireHeld) targetRotation = this.yaw;
+    else if (sliding) targetRotation = Math.atan2(this.slideX, this.slideZ);
+    else if (this.player.walk) targetRotation = Math.atan2(moveDirX, moveDirZ);
     if (targetRotation !== null) {
       const current = this.player.root.rotation.y;
       const turn = Math.atan2(
@@ -735,7 +735,7 @@ export class IslandGame {
         const strafe = Math.sin(this.elapsed * 1.4 + bot.id.charCodeAt(0)) * 0.4;
         p.x += (-dx * 0.76 + Math.cos(Math.atan2(dz, dx)) * strafe) * dt * 3.1;
         p.z += (-dz * 0.76 + Math.sin(Math.atan2(dz, dx)) * strafe) * dt * 3.1;
-        bot.root.rotation.y = Math.atan2(dx, dz) + Math.PI;
+        bot.root.rotation.y = Math.atan2(dx, dz);
         bot.walk = true;
         bot.moveSpeed = 3.1;
       } else {
@@ -1029,7 +1029,7 @@ export class IslandGame {
       this.elapsed += dt;
       const hero = this.actors.find((a) => !a.bot);
       if (hero) {
-        hero.root.rotation.y = Math.PI + Math.sin(this.elapsed * 0.3) * 0.18;
+        hero.root.rotation.y = Math.sin(this.elapsed * 0.3) * 0.18;
         this.characters.tickActor(hero, dt);
       }
     }
