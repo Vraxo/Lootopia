@@ -137,10 +137,23 @@ export class IslandGame {
   endOnlineMatch(won: boolean) {
     this.finish(won);
   }
-  playRemoteShot(x: number, z: number, yaw: number, pitch = 0) {
+  playRemoteShot(x: number, z: number, yaw: number, pitch = 0, id = '') {
     const c = Math.cos(pitch),
       dir = new THREE.Vector3(Math.sin(yaw) * c, Math.sin(pitch), Math.cos(yaw) * c);
-    this.makeMuzzle(new THREE.Vector3(x, 0, z), dir, true, false, 0.35);
+    const peer = this.peerActors.get(id);
+    const muzzlePos = new THREE.Vector3();
+    if (peer && this.characters.getMuzzleWorld(peer, muzzlePos)) {
+      this.characters.kickWeapon(peer);
+      this.makeMuzzle(muzzlePos, dir, true, false, 0.35);
+    } else {
+      this.makeMuzzle(
+        new THREE.Vector3(x + dir.x * 0.7, 1.3 + dir.y * 0.7, z + dir.z * 0.7),
+        dir,
+        true,
+        false,
+        0.35,
+      );
+    }
   }
   applyRemoteDamage(damage: number, health: number, shield: number, eliminated: boolean) {
     this.health = health;
@@ -163,10 +176,17 @@ export class IslandGame {
       }
       actor.targetX = peer.x;
       actor.targetZ = peer.z;
-      actor.targetYaw = peer.yaw + Math.PI;
+      actor.targetYaw = peer.face ?? peer.yaw + Math.PI;
       actor.health = peer.health;
       actor.alive = peer.alive;
       actor.root.visible = peer.alive;
+      actor.crouched = peer.crouched ?? false;
+      actor.sliding = peer.sliding ?? false;
+      actor.aiming = peer.aiming ?? false;
+      actor.airborne = peer.airborne ?? false;
+      actor.netSpeed = peer.speed ?? null;
+      if (peer.speed !== undefined) actor.moveSpeed = peer.speed;
+      if (peer.weapon !== undefined) this.characters.setWeaponVisual(actor, peer.weapon);
     }
     for (const [id, actor] of this.peerActors) {
       if (!found.has(id)) {
@@ -329,7 +349,13 @@ export class IslandGame {
     if (e.code === 'KeyE' && this.active) this.collectPickup();
     if (e.code === 'ControlLeft' || e.code === 'ControlRight') {
       const sprinting = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
-      if (sprinting && this.active && this.player && this.slideTime <= 0) {
+      if (
+        sprinting &&
+        this.active &&
+        this.player &&
+        this.slideTime <= 0 &&
+        this.player.root.position.y < 0.05
+      ) {
         const forwardX = Math.sin(this.yaw),
           forwardZ = Math.cos(this.yaw);
         this.slideX = forwardX;
@@ -380,6 +406,7 @@ export class IslandGame {
   };
   private selectWeapon(slot: number) {
     this.weapon = slot;
+    if (this.player) this.characters.setWeaponVisual(this.player, slot);
     document
       .querySelectorAll('.weapon-slot')
       .forEach((el, i) => el.classList.toggle('active', i === slot));
@@ -403,6 +430,7 @@ export class IslandGame {
       this.shotgunAmmo += amount;
       this.shotgunReserve -= amount;
     } else return;
+    if (this.player) this.characters.dipWeapon(this.player);
     this.onEvent('reload', 'RELOADED');
     this.selectWeapon(this.weapon);
   }
@@ -457,7 +485,16 @@ export class IslandGame {
         target = actor;
       }
     }
-    this.makeMuzzle(origin, this.aim, true, this.weapon === 1);
+    const muzzlePos = new THREE.Vector3();
+    const flashPos = this.characters.getMuzzleWorld(this.player, muzzlePos)
+      ? muzzlePos
+      : new THREE.Vector3(
+          origin.x + this.aim.x * 1.2,
+          origin.y + 1.25 + this.aim.y * 1.2,
+          origin.z + this.aim.z * 1.2,
+        );
+    this.characters.kickWeapon(this.player);
+    this.makeMuzzle(flashPos, this.aim, true, this.weapon === 1);
     if (target) {
       audio.play('impact', 0.42);
       const damage = this.weapon === 0 ? 26 : 70;
@@ -477,18 +514,13 @@ export class IslandGame {
     this.syncHUD();
   }
   private makeMuzzle(
-    origin: THREE.Vector3,
+    pos: THREE.Vector3,
     dir: THREE.Vector3,
     audible = true,
     shotgun = false,
     volume = 1,
   ) {
     if (audible) audio.playGunshot(shotgun, volume);
-    const pos = new THREE.Vector3(
-      origin.x + dir.x * 1.2,
-      origin.y + 1.05 + dir.y * 1.2,
-      origin.z + dir.z * 1.2,
-    );
     const flash = new THREE.Mesh(
       new THREE.SphereGeometry(0.12, 6, 6),
       new THREE.MeshBasicMaterial({ color: 0xffeab0 }),
@@ -595,6 +627,8 @@ export class IslandGame {
     this.player.aiming = this.aiming;
     this.player.moveSpeed = sliding ? 11.5 : this.crouched ? 3.8 : sprinting ? 9.2 : 6.8;
     if (this.slideTime > 0) this.slideTime = Math.max(0, this.slideTime - dt);
+    let moveDirX = 0,
+      moveDirZ = 0;
     if (x || z || sliding) {
       const len = Math.hypot(x, z) || 1;
       x /= len;
@@ -604,10 +638,10 @@ export class IslandGame {
         forwardZ = Math.cos(this.yaw),
         rightX = Math.cos(this.yaw),
         rightZ = -Math.sin(this.yaw);
-      const moveX = sliding ? this.slideX : rightX * x + forwardX * z;
-      const moveZ = sliding ? this.slideZ : rightZ * x + forwardZ * z;
-      const nx = p.x + moveX * speed * dt,
-        nz = p.z + moveZ * speed * dt;
+      moveDirX = sliding ? this.slideX : rightX * x + forwardX * z;
+      moveDirZ = sliding ? this.slideZ : rightZ * x + forwardZ * z;
+      const nx = p.x + moveDirX * speed * dt,
+        nz = p.z + moveDirZ * speed * dt;
       if (Math.hypot(nx, nz) < 78 && !this.isBlocked(nx, nz)) {
         p.x = nx;
         p.z = nz;
@@ -622,7 +656,23 @@ export class IslandGame {
         this.jumpVelocity = 0;
       }
     }
-    this.player.root.rotation.y = this.yaw + Math.PI;
+    this.player.airborne = p.y > 0.02;
+    // Face the aim direction while aiming, the slide direction while
+    // sliding, otherwise turn toward movement so the forward walk/run
+    // cycles always play in the direction of travel.
+    let targetRotation: number | null = null;
+    if (this.aiming) targetRotation = this.yaw + Math.PI;
+    else if (sliding) targetRotation = Math.atan2(-this.slideX, -this.slideZ);
+    else if (this.player.walk) targetRotation = Math.atan2(-moveDirX, -moveDirZ);
+    if (targetRotation !== null) {
+      const current = this.player.root.rotation.y;
+      const turn = Math.atan2(
+        Math.sin(targetRotation - current),
+        Math.cos(targetRotation - current),
+      );
+      const rate = this.aiming ? 20 : 10;
+      this.player.root.rotation.y = current + turn * (1 - Math.exp(-rate * dt));
+    }
   }
   private isBlocked(x: number, z: number) {
     for (const obj of this.obstacles) {
@@ -640,6 +690,7 @@ export class IslandGame {
       const p = bot.root.position,
         pp = this.player.root.position,
         d = distance(p, pp);
+      bot.aiming = d < 31;
       if (d < 43 && d > 7) {
         const dx = (pp.x - p.x) / d,
           dz = (pp.z - p.z) / d;
@@ -803,9 +854,10 @@ export class IslandGame {
           dz = a.targetZ - a.root.position.z;
         a.root.position.x += dx * blend;
         a.root.position.z += dz * blend;
-        a.moveSpeed = dt > 0 ? (Math.hypot(dx, dz) * blend) / dt : 0;
-        a.walk = Math.hypot(dx, dz) > 0.12;
-        a.sprinting = a.moveSpeed > 7.8;
+        const inferredSpeed = dt > 0 ? (Math.hypot(dx, dz) * blend) / dt : 0;
+        a.moveSpeed = a.netSpeed ?? inferredSpeed;
+        a.walk = a.netSpeed !== null ? a.netSpeed > 0.3 : Math.hypot(dx, dz) > 0.12;
+        a.sprinting = a.moveSpeed > 7.8 && !a.crouched;
         const turn = Math.atan2(
           Math.sin(a.targetYaw - a.root.rotation.y),
           Math.cos(a.targetYaw - a.root.rotation.y),
@@ -816,7 +868,6 @@ export class IslandGame {
       if (this.player) {
         const p = this.player.root.position;
         this.updateFollowCamera(dt);
-        this.player.root.rotation.y = this.yaw + Math.PI;
         if (performance.now() - this.lastNetwork > 90) {
           this.lastNetwork = performance.now();
           this.networkSend?.({
@@ -825,6 +876,15 @@ export class IslandGame {
             z: p.z,
             yaw: this.yaw,
             pitch: this.cameraPitch,
+            face:
+              THREE.MathUtils.euclideanModulo(this.player.root.rotation.y + Math.PI, Math.PI * 2) -
+              Math.PI,
+            speed: this.player.moveSpeed,
+            crouched: this.player.crouched,
+            sliding: this.player.sliding,
+            aiming: this.player.aiming,
+            airborne: this.player.airborne,
+            weapon: this.weapon,
             health: this.health,
             alive: true,
           });

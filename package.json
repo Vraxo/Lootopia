@@ -15,7 +15,9 @@
     "test:multiplayer": "node scripts/multiplayer-smoke-test.mjs",
     "format": "prettier --write \"**/*.{ts,tsx,js,mjs,json,css,html,md,yml,yaml}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,json,css,html,md,yml,yaml}\"",
-    "check": "tsc --noEmit && npm run test:multiplayer && vite build"
+    "check": "tsc --noEmit && npm run test:character && npm run test:multiplayer && vite build",
+    "build:character": "node scripts/build-character.mjs",
+    "test:character": "node scripts/build-character.mjs --check"
   },
   "dependencies": {
     "@fontsource/barlow-condensed": "^5.3.1",

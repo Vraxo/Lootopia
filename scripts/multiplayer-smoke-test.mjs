@@ -74,9 +74,36 @@ try {
     JSON.stringify({ type: 'state', x: 0, z: 0, yaw: 0, health: 100, alive: true }),
   );
   beta.socket.send(
-    JSON.stringify({ type: 'state', x: 0, z: 2, yaw: Math.PI, health: 100, alive: true }),
+    JSON.stringify({
+      type: 'state',
+      x: 0,
+      z: 2,
+      yaw: Math.PI,
+      face: 1.25,
+      speed: 11.5,
+      crouched: true,
+      sliding: true,
+      aiming: true,
+      airborne: false,
+      weapon: 1,
+      health: 100,
+      alive: true,
+    }),
   );
-  await waitMessage(alpha, 'players', (m) => m.peers.length === 2);
+  const roster = await waitMessage(
+    alpha,
+    'players',
+    (m) => m.peers.length === 2 && m.peers.find((p) => p.id === beta.id)?.sliding === true,
+  );
+  const betaPeer = roster.peers.find((p) => p.id === beta.id);
+  if (
+    betaPeer.face !== 1.25 ||
+    betaPeer.speed !== 11.5 ||
+    betaPeer.crouched !== true ||
+    betaPeer.aiming !== true ||
+    betaPeer.weapon !== 1
+  )
+    fail(`Expected stance fields in roster, got ${JSON.stringify(betaPeer)}`);
   beta.socket.send(JSON.stringify({ type: 'shoot', yaw: Math.PI, weapon: 0 }));
   const damage = await waitMessage(alpha, 'damage', (m) => m.target === alpha.id);
   if (damage.health !== 100 || damage.shield !== 24)
