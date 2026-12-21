@@ -7,7 +7,7 @@ import type { Actor, CharacterClipName } from './types';
 /**
  * The character model (public/assets/soldier-armed.glb, built by
  * scripts/build-character.mjs) ships a full weapon-ready animation set —
- * Idle, Walk, Run, CrouchIdle, CrouchWalk, Slide, Jump, Fall — plus a
+ * Idle, Walk, Run, Sprint, CrouchIdle, CrouchWalk, Slide, Jump, Fall — plus a
  * `weapon_socket` bone under the right hand. This factory only crossfades
  * those baked clips in the mixer and parents each weapon to the socket
  * once; there is no per-frame bone posing or weapon attachment code.
@@ -16,6 +16,7 @@ const CLIP_NAMES: CharacterClipName[] = [
   'Idle',
   'Walk',
   'Run',
+  'Sprint',
   'CrouchIdle',
   'CrouchWalk',
   'Slide',
@@ -26,6 +27,7 @@ const CLIP_NAMES: CharacterClipName[] = [
 const REF_SPEED: Partial<Record<CharacterClipName, number>> = {
   Walk: 6.8,
   Run: 9.2,
+  Sprint: 9.2,
   CrouchWalk: 2.46,
 };
 const RELOAD_DURATION = 0.45;
@@ -269,20 +271,19 @@ export class CharacterFactory {
     actor.mixer.update(dt);
     // Full tracking while ADS or firing; in normal hip play the joints
     // still accommodate the crosshair to a partial extent (floor of 0.5).
-    // While sprinting the weapon is carried lowered instead: the aim
-    // blend releases and the sprint-carry pose takes over.
+    // While sprinting the aim layer releases entirely: the baked Sprint
+    // clip (free arm swing) plays and the weapon is holstered.
     const aimTarget = actor.aiming || actor.firing ? 1 : actor.sprinting ? 0 : 0.5;
     const aimRate = aimTarget > actor.aimAmount ? 14 : 8;
     actor.aimAmount += (aimTarget - actor.aimAmount) * (1 - Math.exp(-aimRate * dt));
     const carryTarget = actor.sprinting && !actor.firing ? 1 : 0;
     const carryRate = carryTarget > actor.carryAmount ? 12 : 10;
     actor.carryAmount += (carryTarget - actor.carryAmount) * (1 - Math.exp(-carryRate * dt));
-    // Hands-free sprint: the weapon is holstered (hidden) while the
-    // free arm-swing carry pose is engaged.
+    // Holster timing follows carryAmount: hidden while hands-free.
     const weaponVisible = actor.carryAmount < 0.4;
     if (actor.rifle) actor.rifle.visible = weaponVisible;
     if (actor.shotgun) actor.shotgun.visible = weaponVisible;
-    if ((actor.aimAmount > 0.001 || actor.carryAmount > 0.001) && actor.socket)
+    if (actor.aimAmount > 0.001 && actor.socket && (!actor.sprinting || actor.firing))
       this.applyAim(actor, dt);
     this.updateWeaponMotion(actor, dt);
     if (!actor.bot && !actor.remote && actor.walk && !actor.sliding && !actor.airborne) {
@@ -305,8 +306,8 @@ export class CharacterFactory {
    * the support arm) so the socketed weapon points along the aim
    * direction — the crosshair: exactly while ADS or firing, and to a
    * partial extent (aimAmount floored at 0.5, yaw deviation clamped) in
-   * normal hip play. While sprinting, the weapon is holstered (hidden)
-   * and the arms swing free; near full aim, spine
+   * normal hip play. While sprinting this layer is off and the baked
+   * Sprint clip (free arm swing, weapon holstered) plays; near full aim, spine
    * sway and hip bob are damped for a steady ADS. Corrections are
    * applied after the mixer poses the baked clips and undone before the
    * next mixer update, so locomotion clips stay untouched underneath.
@@ -451,30 +452,6 @@ export class CharacterFactory {
         );
       }
     }
-    // Sprint carry (hands free): the weapon is holstered and both arms
-    // leave the grip pose to hang and swing with the run cycle, phased
-    // opposite the legs. Amounts are pitch-down rotations about the
-    // anatomical-right axis from the hold pose (negative = elbow flexion
-    // back up), blended in by carryAmount.
-    if (actor.carryAmount > 0.001) {
-      const rootQuat = actor.root.getWorldQuaternion(new THREE.Quaternion());
-      const carryAxis = new THREE.Vector3(1, 0, 0).applyQuaternion(rootQuat);
-      const a = actor.carryAmount;
-      const pitchDown = (bone: THREE.Object3D | undefined, amt: number) => {
-        if (bone) applyDelta(bone, new THREE.Quaternion().setFromAxisAngle(carryAxis, -amt * a));
-      };
-      const running = actor.activeClip === 'Run';
-      const dur = actor.actions.Run?.getClip().duration || 0.7;
-      const phase = running ? ((actor.activeAction?.time ?? 0) / dur) * Math.PI * 2 : 0;
-      const phL = phase;
-      const phR = phase + Math.PI;
-      const sw = (p: number) => (running ? Math.sin(p) : 0);
-      pitchDown(bones.LeftArm, 1.5 + 0.5 * sw(phL));
-      pitchDown(bones.LeftForeArm, -(0.75 + 0.25 * sw(phL - 0.6)));
-      pitchDown(bones.RightArm, 1.5 + 0.5 * sw(phR));
-      pitchDown(bones.RightForeArm, -(0.75 + 0.25 * sw(phR - 0.6)));
-      pitchDown(bones.RightHand, 0.15);
-    }
     for (const [bone, oldLocal] of touched) {
       bone.userData.aimUndo = bone.quaternion.clone().invert().multiply(oldLocal);
     }
@@ -544,8 +521,9 @@ export class CharacterFactory {
     if (actor.sliding) return 'Slide';
     if (actor.crouched) return actor.walk ? 'CrouchWalk' : 'CrouchIdle';
     if (!actor.walk) return 'Idle';
-    // Speed decides the gait: jog and sprint use the Run cycle (its rate
-    // follows moveSpeed), while the slow ADS-walk uses the Walk cycle.
+    if (actor.sprinting && !actor.firing) return 'Sprint'; // hands-free sprint cycle
+    // Speed decides the gait: jog uses the Run cycle (its rate follows
+    // moveSpeed), while the slow ADS-walk uses the Walk cycle.
     return actor.moveSpeed >= 6.5 ? 'Run' : 'Walk';
   }
 
