@@ -22,7 +22,9 @@ npm ci
 npm run launch
 ```
 
-`npm run launch` starts everything in one terminal: the multiplayer/WebSocket server (port 4173) and the Vite dev server (usually <http://localhost:5173>, which proxies `/play` to the WebSocket server). Ctrl+C stops both. Use the Vite URL for UI development with online play included; solo matches are available immediately.
+`npm run launch` starts everything in one terminal: the multiplayer/WebSocket server (port 4173) and the Vite dev server on <http://localhost:5173> (which proxies `/play` to the WebSocket server). Ctrl+C stops both. Use the Vite URL for UI development with online play included; solo matches are available immediately.
+
+On Windows you can also just double-click **`launch.cmd`** in the repo folder (macOS/Linux: `./launch.sh`): it checks for Node, installs dependencies on first run, starts the game, and opens your browser. Port 5173 must be free for the double-click launchers.
 
 Without the launcher, `npm run dev` starts only Vite (solo/bots only locally), and `npm run server` starts only the WebSocket server. `npm start` builds the production client and serves it together with the WebSocket server on <http://localhost:4173>.
 
