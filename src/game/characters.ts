@@ -271,7 +271,13 @@ export class CharacterFactory {
       actor.footstepTimer -= dt;
       if (actor.footstepTimer <= 0) {
         audio.playStep(actor.crouched ? 'crouch' : actor.sprinting ? 'sprint' : 'walk');
-        actor.footstepTimer = actor.crouched ? 0.64 : actor.sprinting ? 0.34 : 0.46;
+        actor.footstepTimer = actor.crouched
+          ? 0.64
+          : actor.sprinting
+            ? 0.3
+            : actor.aiming
+              ? 0.52
+              : 0.38;
       }
     } else if (!actor.walk) actor.footstepTimer = 0.16;
   }
@@ -422,7 +428,9 @@ export class CharacterFactory {
     if (actor.sliding) return 'Slide';
     if (actor.crouched) return actor.walk ? 'CrouchWalk' : 'CrouchIdle';
     if (!actor.walk) return 'Idle';
-    return actor.sprinting ? 'Run' : 'Walk';
+    // Speed decides the gait: jog and sprint use the Run cycle (its rate
+    // follows moveSpeed), while the slow ADS-walk uses the Walk cycle.
+    return actor.moveSpeed >= 6.5 ? 'Run' : 'Walk';
   }
 
   private fadeDuration(from: CharacterClipName | null, to: CharacterClipName): number {
