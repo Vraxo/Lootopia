@@ -43,12 +43,14 @@ The server is intentionally small and stateless: room membership is the playlist
 ## Architecture and checks
 
 - **Client:** TypeScript, Vite, Three.js; static output in `dist/` can be hosted by GitHub Pages or any static host.
-- **Character:** bundled, textured, skinned and animated glTF; all game assets needed at runtime ship locally, including the fonts.
+- **Character:** bundled, textured, skinned glTF (`public/assets/soldier-armed.glb`) with a baked weapon-ready clip set — Idle, Walk, Run, CrouchIdle, CrouchWalk, Slide, Jump, Fall — and a `weapon_socket` bone in the rig that the rifle/shotgun are parented to. The clips are authored by `scripts/build-character.mjs` (`npm run build:character`) from the source soldier model; the game only crossfades clips and never poses bones or positions weapons per frame. All game assets needed at runtime ship locally, including the fonts.
 - **Server:** small Node HTTP + `ws` service at `/play`; no third-party account, analytics, or game API.
 - `npm run build` — type-check and production build.
+- `npm run build:character` — rebuild `soldier-armed.glb` from `soldier.glb` with the authored crouch/slide/weapon-hold clips.
+- `npm run test:character` — verifies the shipped character model matches the generator output and passes structural/placement checks.
 - `npm run test:multiplayer` — spins up the server and checks room matching, roster replication, and authoritative player damage.
 - `npm run check` — type-check, multiplayer smoke test, and production build.
 
 ## Third-party asset attribution
 
-The bundled `public/assets/soldier.glb` is the **Soldier** Mixamo character in the Three.js skeletal-animation-blending sample. The Three.js example credits [Mixamo](https://www.mixamo.com/) as the source; the GLB includes Idle, Walk, Run, and T-Pose clips. Use and redistribution are subject to the applicable Mixamo/Adobe terms. See [`public/assets/SOLDIER-ATTRIBUTION.md`](public/assets/SOLDIER-ATTRIBUTION.md). Bundled interface, footsteps, and impact effects are Kenney CC0; weapon reports are synthesized locally because Fortnite's proprietary sound files are not redistributed. See [`public/audio/ATTRIBUTION.md`](public/audio/ATTRIBUTION.md). Font packages carry their respective SIL Open Font Licenses in `node_modules`.
+The bundled `public/assets/soldier-armed.glb` derives from `soldier.glb`, the **Soldier** Mixamo character in the Three.js skeletal-animation-blending sample (kept in the repo as the build source). The Three.js example credits [Mixamo](https://www.mixamo.com/) as the source; the source GLB includes Idle, Walk, Run, and T-Pose clips, and the Crouch/Slide/Jump/Fall clips plus weapon-hold arm poses in the armed model are authored by this project's generator. Use and redistribution are subject to the applicable Mixamo/Adobe terms. See [`public/assets/SOLDIER-ATTRIBUTION.md`](public/assets/SOLDIER-ATTRIBUTION.md). Bundled interface, footsteps, and impact effects are Kenney CC0; weapon reports are synthesized locally because Fortnite's proprietary sound files are not redistributed. See [`public/audio/ATTRIBUTION.md`](public/audio/ATTRIBUTION.md). Font packages carry their respective SIL Open Font Licenses in `node_modules`.

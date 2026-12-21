@@ -108,6 +108,7 @@ function connectOnline(config: { playlist: Playlist; build: boolean }): Promise<
           Number(data.z),
           Number(data.yaw),
           Number(data.pitch ?? 0),
+          String(data.id ?? ''),
         );
       } else if (data.type === 'damage' && data.target === data.self) {
         game.applyRemoteDamage(data.amount, data.health, data.shield, data.eliminated);

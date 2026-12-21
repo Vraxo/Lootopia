@@ -12,10 +12,22 @@ export interface NetworkPeer {
   name: string;
   x: number;
   z: number;
+  /** Camera/aim yaw. */
   yaw: number;
   health: number;
   alive: boolean;
+  /** Character facing (root rotation.y), stance and speed for animation. */
+  face?: number;
+  speed?: number;
+  crouched?: boolean;
+  sliding?: boolean;
+  aiming?: boolean;
+  airborne?: boolean;
+  weapon?: number;
 }
+
+export type CharacterClipName =
+  'Idle' | 'Walk' | 'Run' | 'CrouchIdle' | 'CrouchWalk' | 'Slide' | 'Jump' | 'Fall';
 
 export interface Pickup {
   mesh: THREE.Group;
@@ -45,12 +57,20 @@ export interface Actor {
   targetX: number;
   targetZ: number;
   targetYaw: number;
-  idleAction: THREE.AnimationAction | null;
-  walkAction: THREE.AnimationAction | null;
-  runAction: THREE.AnimationAction | null;
+  actions: Partial<Record<CharacterClipName, THREE.AnimationAction>>;
+  activeClip: CharacterClipName | null;
   activeAction: THREE.AnimationAction | null;
-  hand: THREE.Object3D | null;
-  gun: THREE.Group | null;
+  airborne: boolean;
+  airTime: number;
+  /** Sender-reported speed for remote actors (null => infer from movement). */
+  netSpeed: number | null;
+  weaponSlot: number;
+  rifle: THREE.Group | null;
+  shotgun: THREE.Group | null;
+  muzzleRifle: THREE.Object3D | null;
+  muzzleShotgun: THREE.Object3D | null;
+  weaponKick: number;
+  reloadTimer: number;
   footstepTimer: number;
 }
 

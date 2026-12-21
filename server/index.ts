@@ -57,6 +57,13 @@ type Player = {
   z: number;
   yaw: number;
   pitch: number;
+  face: number;
+  speed: number;
+  crouched: boolean;
+  sliding: boolean;
+  aiming: boolean;
+  airborne: boolean;
+  weapon: number;
   health: number;
   shield: number;
   alive: boolean;
@@ -78,6 +85,13 @@ function roster(room: string) {
     x: p.x,
     z: p.z,
     yaw: p.yaw,
+    face: p.face,
+    speed: p.speed,
+    crouched: p.crouched,
+    sliding: p.sliding,
+    aiming: p.aiming,
+    airborne: p.airborne,
+    weapon: p.weapon,
     health: p.health,
     alive: p.alive,
   }));
@@ -114,6 +128,13 @@ wss.on('connection', (socket) => {
         z: 0,
         yaw: 0,
         pitch: 0,
+        face: 0,
+        speed: 0,
+        crouched: false,
+        sliding: false,
+        aiming: false,
+        airborne: false,
+        weapon: 0,
         health: 100,
         shield: 50,
         alive: true,
@@ -159,6 +180,13 @@ wss.on('connection', (socket) => {
       player.lastStateAt = now;
       player.yaw = finite(msg.yaw, player.yaw, -Math.PI, Math.PI);
       player.pitch = finite(msg.pitch, player.pitch, -0.85, 0.85);
+      player.face = finite(msg.face, player.face, -Math.PI, Math.PI);
+      player.speed = finite(msg.speed, player.speed, 0, 16);
+      player.crouched = msg.crouched === true;
+      player.sliding = msg.sliding === true;
+      player.aiming = msg.aiming === true;
+      player.airborne = msg.airborne === true;
+      player.weapon = Math.round(finite(msg.weapon, player.weapon, 0, 2));
       player.alive = msg.alive !== false && player.health > 0;
       const stormElapsed = (now - player.joined) / 1000,
         stormRadius = Math.max(12, 56 - Math.max(0, stormElapsed - 65) * 0.18);
