@@ -692,19 +692,36 @@ export class IslandGame {
     this.player.firing = this.fireHeld && this.weapon !== 2;
     // Face the aim direction while aiming, the slide direction while
     // sliding, otherwise turn toward movement so the forward walk/run
-    // cycles always play in the direction of travel.
+    // cycles always play in the direction of travel. Standing still,
+    // the body turns with the mouse once the camera orbits past a small
+    // threshold from the body's facing (Fortnite-style), so the camera
+    // never ends up looking at the character's front.
+    const MOUSE_TURN_THRESHOLD = 0.6; // rad (~34 deg) of camera-vs-body deviation
     let targetRotation: number | null = null;
-    if (this.aiming || this.fireHeld) targetRotation = this.yaw;
-    else if (sliding) targetRotation = Math.atan2(this.slideX, this.slideZ);
+    let turnRate = 10;
+    if (this.aiming || this.fireHeld) {
+      targetRotation = this.yaw;
+      turnRate = 20;
+    } else if (sliding) targetRotation = Math.atan2(this.slideX, this.slideZ);
     else if (this.player.walk) targetRotation = Math.atan2(moveDirX, moveDirZ);
+    else {
+      const current = this.player.root.rotation.y;
+      const deviation = Math.atan2(
+        Math.sin(this.yaw - current),
+        Math.cos(this.yaw - current),
+      );
+      if (Math.abs(deviation) > MOUSE_TURN_THRESHOLD) {
+        targetRotation = this.yaw;
+        turnRate = 20;
+      }
+    }
     if (targetRotation !== null) {
       const current = this.player.root.rotation.y;
       const turn = Math.atan2(
         Math.sin(targetRotation - current),
         Math.cos(targetRotation - current),
       );
-      const rate = this.aiming || this.fireHeld ? 20 : 10;
-      this.player.root.rotation.y = current + turn * (1 - Math.exp(-rate * dt));
+      this.player.root.rotation.y = current + turn * (1 - Math.exp(-turnRate * dt));
     }
   }
   private isBlocked(x: number, z: number) {
