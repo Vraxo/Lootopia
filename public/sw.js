@@ -1,4 +1,4 @@
-const VERSION = 'lootopia-shell-v9';
+const VERSION = 'lootopia-shell-v10';
 const CORE = [
   './index.html',
   './assets/ual-armed.glb',
@@ -76,7 +76,7 @@ self.addEventListener('fetch', (event) => {
       // Unhashed assets (model, audio): stale-while-revalidate so
       // updates land on the next load without blocking this one.
       const cached = await cache.match(request);
-      const network = fetch(request)
+      const networkPromise = fetch(request)
         .then((response) => {
           if (response.ok && response.status === 200)
             cache.put(request, response.clone());
@@ -84,10 +84,12 @@ self.addEventListener('fetch', (event) => {
         })
         .catch(() => null);
       if (cached) {
-        network(); // refresh the cache in the background
+        // The fetch is already in flight; keep the worker alive until
+        // it lands so the cache refresh completes, then serve stale.
+        event.waitUntil(networkPromise);
         return cached;
       }
-      const response = await network;
+      const response = await networkPromise;
       if (response) return response;
       return new Response('Offline asset not cached', { status: 504 });
     })(),
