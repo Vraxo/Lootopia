@@ -184,3 +184,42 @@
 .confirm-button:hover {
   background: #e1ff83;
 }
+
+/* Keep the original Lootopia art direction, but use the character-first lobby composition. */
+@media (min-width: 761px) {
+  .lobby-bottom {
+    bottom: 132px;
+    left: 5.2%;
+    display: block;
+  }
+
+  .party-panel {
+    position: fixed;
+    z-index: 2;
+    top: 104px;
+    left: 50%;
+    width: 310px;
+    transform: translateX(-50%);
+    padding: 7px 0;
+  }
+
+  .party-slots {
+    justify-content: center;
+  }
+
+  .party-slot {
+    min-width: 142px;
+  }
+
+  .play-stack {
+    position: absolute;
+    left: 0;
+    bottom: -82px;
+    width: 270px;
+  }
+
+  .lobby-right {
+    bottom: auto;
+    top: 25px;
+  }
+}

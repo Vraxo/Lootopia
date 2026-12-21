@@ -95,8 +95,10 @@ export class IslandGame {
     lobbyHero.root.position.set(0, 0, 0);
     lobbyHero.root.rotation.y = Math.PI;
     this.actors.push(lobbyHero);
-    this.camera.position.set(0, 6.5, -13);
-    this.camera.lookAt(0, 1, 0);
+    this.camera.fov = 54;
+    this.camera.updateProjectionMatrix();
+    this.camera.position.set(0, 3.7, -6.6);
+    this.camera.lookAt(0, 1.12, 0);
     this.characters.loadHero(this.actors, (message) => this.onEvent('damage', message));
     this.bindEvents();
     addEventListener('resize', this.onResize);
@@ -292,8 +294,10 @@ export class IslandGame {
     hero.root.position.set(0, 0, 0);
     hero.root.rotation.y = Math.PI;
     this.actors.push(hero);
-    this.camera.position.set(0, 6.5, -13);
-    this.camera.lookAt(0, 1, 0);
+    this.camera.fov = 54;
+    this.camera.updateProjectionMatrix();
+    this.camera.position.set(0, 3.7, -6.6);
+    this.camera.lookAt(0, 1.12, 0);
     const ring = this.scene.getObjectByName('stormRing') as THREE.Mesh | null;
     if (ring) {
       (ring.geometry as THREE.TorusGeometry).dispose();
