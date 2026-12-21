@@ -260,7 +260,9 @@ export class CharacterFactory {
         : 1;
     }
     actor.mixer.update(dt);
-    const aimTarget = actor.aiming || actor.firing ? 1 : 0;
+    // Full tracking while ADS or firing; in normal hip play the joints
+    // still accommodate the crosshair to a partial extent (floor of 0.5).
+    const aimTarget = actor.aiming || actor.firing ? 1 : 0.5;
     const aimRate = aimTarget > actor.aimAmount ? 14 : 8;
     actor.aimAmount += (aimTarget - actor.aimAmount) * (1 - Math.exp(-aimRate * dt));
     if (actor.aimAmount > 0.001 && actor.socket) this.applyAim(actor);
@@ -286,13 +288,24 @@ export class CharacterFactory {
     const bones = actor.aimBones;
     const socket = actor.socket;
     if (!socket || !bones.Spine1 || !bones.Spine2 || !bones.LeftArm) return;
+    const gunDirStart = socket.getWorldDirection(new THREE.Vector3());
+    let aimYaw = actor.aimWorldYaw;
+    if (!actor.aiming && !actor.firing) {
+      // Hip play: accommodate the crosshair only partly. Clamping the yaw
+      // deviation from the ready gun direction (e.g. while backpedalling,
+      // where the crosshair is behind the body facing) keeps the torso
+      // from twisting against the movement direction.
+      const startYaw = Math.atan2(gunDirStart.x, gunDirStart.z);
+      let dy = aimYaw - startYaw;
+      dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      aimYaw = startYaw + THREE.MathUtils.clamp(dy, -1.15, 1.15);
+    }
     const cosP = Math.cos(actor.aimPitch);
     const desired = new THREE.Vector3(
-      Math.sin(actor.aimWorldYaw) * cosP,
+      Math.sin(aimYaw) * cosP,
       Math.sin(actor.aimPitch),
-      Math.cos(actor.aimWorldYaw) * cosP,
+      Math.cos(aimYaw) * cosP,
     );
-    const gunDirStart = socket.getWorldDirection(new THREE.Vector3());
     const effDir = gunDirStart.lerp(desired, actor.aimAmount).normalize();
     const touched = new Map<THREE.Object3D, THREE.Quaternion>();
     const track = (bone: THREE.Object3D) => {
