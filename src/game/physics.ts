@@ -1,9 +1,11 @@
 /**
  * Character physics on Rapier's kinematic character controller.
  *
- * This is the "solved problem" layer: capsule collision with sliding,
- * autostep, snap-to-ground, and slope handling come from Rapier
- * (@dimforge/rapier3d-compat) instead of being hand-rolled. This
+ * This is the "solved problem" layer: capsule collision with sliding
+ * and autostep come from Rapier (@dimforge/rapier3d-compat); vertical
+ * motion (gravity, ground support, ceilings) is resolved here against
+ * raycasts so it stays frame-exact instead of inheriting the
+ * controller's snap/autostep ground jitter. This
  * module owns the translation between the game's analytic collider
  * descriptions (built by world.ts) and Rapier bodies, a feet-origin
  * capsule body per moving actor, and raycasts for cover — so bullets
@@ -81,6 +83,7 @@ export class PhysicsWorld {
   readonly ready: Promise<void>;
   private world!: RAPIER.World;
   private controller!: RAPIER.KinematicCharacterController;
+  private readonly colliders: Collider[];
   private readonly bodies = new WeakMap<BodyState, CharacterBody>();
   private readonly characterHandles = new Set<number>();
 
@@ -89,41 +92,55 @@ export class PhysicsWorld {
   }
 
   private constructor(colliders: Collider[]) {
-    this.ready = RAPIER.init().then(() => {
-      this.world = new RAPIER.World({ x: 0, y: -DEFAULT_GRAVITY, z: 0 });
-      this.controller = this.world.createCharacterController(SKIN_OFFSET);
-      this.controller.setApplyImpulsesToDynamicBodies(false);
-      this.controller.enableAutostep(0.6, 0.2, false);
-      this.controller.enableSnapToGround(0.5);
-      this.controller.setMaxSlopeClimbAngle(0.9);
-      // Terrain slab (top at y=0) so characters and rays ground on it.
-      const terrain = this.world.createRigidBody(
-        RAPIER.RigidBodyDesc.fixed().setTranslation(0, -1, 0),
-      );
-      this.world.createCollider(RAPIER.ColliderDesc.cuboid(160, 1, 160), terrain);
-      for (const c of colliders) {
-        const midY = (c.minY + c.maxY) / 2;
-        const halfH = Math.max(0.01, (c.maxY - c.minY) / 2);
-        const body = this.world.createRigidBody(
-          RAPIER.RigidBodyDesc.fixed().setTranslation(c.x, midY, c.z),
+    // Kept for the analytic fallback grounding used until (or unless)
+    // Rapier's WASM world exists; see analyticSupport.
+    this.colliders = colliders;
+    this.ready = RAPIER.init()
+      .then(() => {
+        this.world = new RAPIER.World({ x: 0, y: -DEFAULT_GRAVITY, z: 0 });
+        this.controller = this.world.createCharacterController(SKIN_OFFSET);
+        this.controller.setApplyImpulsesToDynamicBodies(false);
+        this.controller.enableAutostep(0.6, 0.2, false);
+        this.controller.setMaxSlopeClimbAngle(0.9);
+        // Terrain slab (top at y=0) so characters and rays ground on it.
+        const terrain = this.world.createRigidBody(
+          RAPIER.RigidBodyDesc.fixed().setTranslation(0, -1, 0),
         );
-        if (c.kind === 'cylinder') {
-          this.world.createCollider(RAPIER.ColliderDesc.cylinder(halfH, c.r), body);
-        } else {
-          this.world.createCollider(
-            RAPIER.ColliderDesc.cuboid(c.halfX, halfH, c.halfZ).setRotation({
-              x: 0,
-              y: Math.sin(c.yaw / 2),
-              z: 0,
-              w: Math.cos(c.yaw / 2),
-            }),
-            body,
+        this.world.createCollider(RAPIER.ColliderDesc.cuboid(160, 1, 160), terrain);
+        for (const c of colliders) {
+          const midY = (c.minY + c.maxY) / 2;
+          const halfH = Math.max(0.01, (c.maxY - c.minY) / 2);
+          const body = this.world.createRigidBody(
+            RAPIER.RigidBodyDesc.fixed().setTranslation(c.x, midY, c.z),
           );
+          if (c.kind === 'cylinder') {
+            this.world.createCollider(RAPIER.ColliderDesc.cylinder(halfH, c.r), body);
+          } else {
+            this.world.createCollider(
+              RAPIER.ColliderDesc.cuboid(c.halfX, halfH, c.halfZ).setRotation({
+                x: 0,
+                y: Math.sin(c.yaw / 2),
+                z: 0,
+                w: Math.cos(c.yaw / 2),
+              }),
+              body,
+            );
+          }
         }
-      }
-      // Build the broadphase so the first controller queries are valid.
-      this.world.step();
-    });
+        // Build the broadphase so the first controller queries are valid.
+        this.world.step();
+      })
+      .catch((err) => {
+        // WASM init can fail in locked-down contexts (e.g. a CSP that
+        // forbids WebAssembly compilation). Never degrade silently:
+        // moveBody keeps characters grounded analytically (see
+        // analyticSupport) so nobody sinks through terrain/platforms,
+        // and the failure is loud in the console for diagnosis.
+        console.error(
+          '[Lootopia] Rapier physics failed to initialize; using analytic fallback grounding (wall collision degraded).',
+          err,
+        );
+      });
   }
 
   private characterBody(
@@ -178,7 +195,7 @@ export class PhysicsWorld {
    * downward raycast. (Movement itself is handled by the controller.)
    */
   groundHeightAt(x: number, z: number, maxTop: number): number {
-    if (!this.world) return 0;
+    if (!this.world) return this.analyticSupport(x, z, maxTop);
     const hit = this.world.castRay(
       new RAPIER.Ray({ x, y: maxTop, z }, { x: 0, y: -1, z: 0 }),
       maxTop + 5,
@@ -194,7 +211,7 @@ export class PhysicsWorld {
 
   /** Distance to the nearest ceiling above (x, z), or null within maxDist. */
   private castUp(x: number, z: number, fromY: number, maxDist: number): number | null {
-    if (!this.world) return null;
+    if (!this.world) return this.analyticCeiling(x, z, fromY, maxDist);
     const hit = this.world.castRay(
       new RAPIER.Ray({ x, y: fromY, z }, { x: 0, y: 1, z: 0 }),
       maxDist,
@@ -206,6 +223,45 @@ export class PhysicsWorld {
       (c) => !this.characterHandles.has(c.handle),
     );
     return hit ? hit.timeOfImpact : null;
+  }
+
+  /** Point-in-footprint test against the analytic collider list. */
+  private containsXZ(c: Collider, x: number, z: number): boolean {
+    const dx = x - c.x,
+      dz = z - c.z;
+    if (c.kind === 'cylinder') return dx * dx + dz * dz <= c.r * c.r;
+    // World → box-local for a Y rotation by c.yaw (the same convention
+    // the Rapier colliders are built with, three.js style).
+    const cos = Math.cos(c.yaw),
+      sin = Math.sin(c.yaw);
+    const lx = cos * dx - sin * dz,
+      lz = sin * dx + cos * dz;
+    return Math.abs(lx) <= c.halfX && Math.abs(lz) <= c.halfZ;
+  }
+
+  /**
+   * Analytic equivalent of the groundHeightAt raycast, used before
+   * (or without) the Rapier world: highest collider top (or the
+   * terrain plane y=0) at (x, z) that is not above maxTop.
+   */
+  private analyticSupport(x: number, z: number, maxTop: number): number {
+    let best = maxTop >= 0 && Math.abs(x) <= 160 && Math.abs(z) <= 160 ? 0 : -Infinity;
+    for (const c of this.colliders) {
+      if (c.maxY <= best || c.maxY > maxTop) continue;
+      if (this.containsXZ(c, x, z)) best = c.maxY;
+    }
+    return best === -Infinity ? 0 : best;
+  }
+
+  /** Analytic equivalent of castUp for the no-Rapier fallback. */
+  private analyticCeiling(x: number, z: number, fromY: number, maxDist: number): number | null {
+    let room: number | null = null;
+    for (const c of this.colliders) {
+      const gap = c.minY - fromY;
+      if (gap < 0 || gap > maxDist || (room !== null && gap >= room)) continue;
+      if (this.containsXZ(c, x, z)) room = gap;
+    }
+    return room;
   }
 
   /**
@@ -224,31 +280,6 @@ export class PhysicsWorld {
     const startX = pos.x,
       startZ = pos.z;
 
-    if (!this.world) {
-      // Briefly before WASM init finishes (page load only): plain
-      // integration so gameplay never stalls waiting on physics.
-      pos.x += vel.x * dt;
-      pos.z += vel.z * dt;
-      if (state.velY > 0 || !state.grounded) {
-        state.velY -= gravity * dt;
-        pos.y += state.velY * dt;
-        if (pos.y <= 0) {
-          pos.y = 0;
-          state.velY = 0;
-          state.grounded = true;
-        } else state.grounded = false;
-      }
-      return {
-        velX: vel.x,
-        velZ: vel.z,
-        actualVelX: vel.x,
-        actualVelZ: vel.z,
-        landed: false,
-        grounded: state.grounded,
-      };
-    }
-
-    const entry = this.characterBody(state, pos, opts.height, radius);
     const wasGrounded = state.grounded;
     const feetBefore = pos.y;
 
@@ -257,23 +288,38 @@ export class PhysicsWorld {
     // impulse arrives as state.velY > 0 from the game.
     state.velY -= gravity * dt;
 
-    // Sync the body to the authoritative feet position so controller
-    // queries and autostep start from the gameplay height. Spawns,
-    // teleports, and crouch/slide resizes all funnel through `pos`,
-    // so this one sync keeps the body honest every frame. Only the
-    // horizontal part of the controller's movement is used.
-    entry.body.setTranslation({ x: pos.x, y: pos.y + opts.height / 2, z: pos.z }, true);
-    this.controller.computeColliderMovement(
-      entry.collider,
-      { x: vel.x * dt, y: 0, z: vel.z * dt },
-      undefined,
-      undefined,
-      (c) => c.handle !== entry.collider.handle && !this.characterHandles.has(c.handle),
-    );
-    const movement = this.controller.computedMovement();
-    const center = entry.body.translation();
-    let nx = center.x + movement.x,
+    // Horizontal motion comes from Rapier's controller when the WASM
+    // world is available. Before init finishes — or if it failed —
+    // fall back to free integration; the vertical resolution below is
+    // shared and grounds analytically (analyticSupport/analyticCeiling
+    // stand in for the raycasts), so characters still stand on terrain
+    // and platforms instead of sinking through them. Only wall
+    // collision is lost in that degraded mode.
+    let nx = pos.x + vel.x * dt,
+      nz = pos.z + vel.z * dt;
+    let movement = { x: 0, y: 0, z: 0 };
+    let entry: CharacterBody | null = null;
+    if (this.world) {
+      const bodyEntry = this.characterBody(state, pos, opts.height, radius);
+      entry = bodyEntry;
+      // Sync the body to the authoritative feet position so controller
+      // queries and autostep start from the gameplay height. Spawns,
+      // teleports, and crouch/slide resizes all funnel through `pos`,
+      // so this one sync keeps the body honest every frame. Only the
+      // horizontal part of the controller's movement is used.
+      bodyEntry.body.setTranslation({ x: pos.x, y: pos.y + opts.height / 2, z: pos.z }, true);
+      this.controller.computeColliderMovement(
+        bodyEntry.collider,
+        { x: vel.x * dt, y: 0, z: vel.z * dt },
+        undefined,
+        undefined,
+        (c) => c.handle !== bodyEntry.collider.handle && !this.characterHandles.has(c.handle),
+      );
+      movement = this.controller.computedMovement();
+      const center = bodyEntry.body.translation();
+      nx = center.x + movement.x;
       nz = center.z + movement.z;
+    }
 
     // Island radius bound.
     if (opts.worldRadius !== undefined) {
@@ -300,7 +346,15 @@ export class PhysicsWorld {
     // so overhead cover the capsule fits under is never mistaken
     // for floor. A higher support only catches the feet when not
     // rising, so jumping up past a ledge doesn't vacuum onto it.
-    const support = this.groundHeightAt(nx, nz, feetBefore + 0.62);
+    const rawSupport = this.groundHeightAt(nx, nz, feetBefore + 0.62);
+    // A reading saturated at the lookahead ceiling means the cast
+    // origin is inside geometry (Rapier reports TOI 0 there), not a
+    // real ledge — clamping onto it would launch the capsule by the
+    // lookahead amount every frame. Climbable ledges top out at the
+    // autostep height (0.6 < 0.62 lookahead), so a saturated reading
+    // is treated as "no step": the feet stay where they are.
+    const supportSaturated = rawSupport >= feetBefore + 0.62 - 1e-9;
+    const support = supportSaturated ? feetBefore : rawSupport;
     const stepUp = support > feetBefore + 1e-9;
     let grounded = false;
     if (feetY <= support + SKIN_OFFSET && (!stepUp || state.velY <= 0)) {
@@ -323,6 +377,7 @@ export class PhysicsWorld {
     const desiredStep = Math.hypot(vel.x, vel.z) * dt;
     const achievedStep = Math.hypot(movement.x, movement.z);
     if (
+      !supportSaturated &&
       (grounded || wasGrounded) &&
       movement.y > 0 &&
       state.velY <= 0.5 &&
@@ -338,13 +393,18 @@ export class PhysicsWorld {
       state.grounded = true;
     }
 
-    entry.body.setNextKinematicTranslation({ x: nx, y: feetY + opts.height / 2, z: nz });
-    this.world.step();
-
-    const settled = entry.body.translation();
-    pos.x = settled.x;
-    pos.z = settled.z;
-    pos.y = settled.y - opts.height / 2;
+    if (entry) {
+      entry.body.setNextKinematicTranslation({ x: nx, y: feetY + opts.height / 2, z: nz });
+      this.world.step();
+      const settled = entry.body.translation();
+      pos.x = settled.x;
+      pos.z = settled.z;
+      pos.y = settled.y - opts.height / 2;
+    } else {
+      pos.x = nx;
+      pos.z = nz;
+      pos.y = feetY;
+    }
 
     return {
       velX: dt > 0 ? (pos.x - startX) / dt : 0,

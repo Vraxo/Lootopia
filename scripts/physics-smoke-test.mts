@@ -15,13 +15,52 @@ const check = (name: string, cond: boolean, extra = '') => {
 const approx = (a: number, b: number, eps = 0.02) => Math.abs(a - b) <= eps;
 
 // World: wall box at x in [4.5,5.5], platform cylinder top 0.35 at (0,-8),
-// rock cylinder top 1.2 at (-6,0), rotated box at (8,12) yaw 45deg.
+// rock cylinder top 1.2 at (-6,0), rotated box at (8,12) yaw 45deg,
+// lintel box underside 1.35 at (20,20) (crouch-under / ceiling checks).
 const world = PhysicsWorld.create([
   { kind: 'box', x: 5, z: 0, halfX: 0.5, halfZ: 10, yaw: 0, minY: 0, maxY: 3 },
   { kind: 'cylinder', x: 0, z: -8, r: 4, minY: -0.4, maxY: 0.35 },
   { kind: 'cylinder', x: -6, z: 0, r: 1.2, minY: 0, maxY: 1.2 },
   { kind: 'box', x: 8, z: 12, halfX: 1.5, halfZ: 1.5, yaw: Math.PI / 4, minY: 0, maxY: 2 },
+  { kind: 'box', x: 20, z: 20, halfX: 2, halfZ: 2, yaw: 0, minY: 1.35, maxY: 2.2 },
 ]);
+
+// Pre-init fallback grounding: this block runs synchronously, before
+// `ready` resolves and the Rapier world exists. Characters must still
+// stand on terrain/platforms and bonk ceilings analytically — the
+// regression this guards: if WASM init fails in the browser, the old
+// collision-free fallback let everyone sink through raised surfaces.
+{
+  const fb = (pos: any, st: any, vx: number, vz: number, dt = 1 / 60, height = 1.8) =>
+    world.moveBody(pos, st, { x: vx, z: vz }, dt, { height, worldRadius: 78 });
+  const pos = { x: 0, y: 0, z: 0 };
+  const st = { velY: 0, grounded: false };
+  for (let i = 0; i < 60; i++) fb(pos, st, 0, 4);
+  check('fallback: settles and walks on terrain', approx(pos.y, 0.01, 0.015) && st.grounded, `y=${pos.y.toFixed(3)}`);
+  const pos2 = { x: 0, y: 0, z: -13 };
+  const st2 = { velY: 0, grounded: true };
+  for (let i = 0; i < 96; i++) fb(pos2, st2, 0, 4);
+  check('fallback: stands on platform top', approx(pos2.y, 0.36, 0.02) && st2.grounded, `y=${pos2.y.toFixed(3)}`);
+  for (let i = 0; i < 110; i++) fb(pos2, st2, 0, -4);
+  check('fallback: walks off platform, lands on terrain', approx(pos2.y, 0.01, 0.015) && st2.grounded, `y=${pos2.y.toFixed(3)}`);
+  const pos3 = { x: 0, y: 0, z: 2 };
+  const st3 = { velY: 8.8, grounded: false };
+  let apex = 0;
+  for (let i = 0; i < 90; i++) {
+    fb(pos3, st3, 0, 0);
+    apex = Math.max(apex, pos3.y);
+  }
+  check('fallback: jump apex and landing', approx(apex, 1.76, 0.12) && approx(pos3.y, 0.01, 0.015), `apex=${apex.toFixed(2)} y=${pos3.y.toFixed(3)}`);
+  const pos4 = { x: 20, y: 0.01, z: 20 };
+  const st4 = { velY: 8.8, grounded: false };
+  let apex4 = 0;
+  for (let i = 0; i < 60; i++) {
+    fb(pos4, st4, 0, 0, 1 / 60, 1.3);
+    apex4 = Math.max(apex4, pos4.y);
+  }
+  check('fallback: ceiling caps jump', apex4 < 0.1 && approx(pos4.y, 0.01, 0.015), `apex=${apex4.toFixed(3)} y=${pos4.y.toFixed(3)}`);
+}
+
 await world.ready;
 
 const step = (pos: any, st: any, vx: number, vz: number, dt = 1 / 60, height = 1.8) =>
