@@ -30,6 +30,11 @@ export class IslandGame {
   private cameraPitch = 0.18;
   private lookSensitivity = 0.0028;
   private readonly cameraDistance = 5.6;
+  private aiming = false;
+  private crouched = false;
+  private slideTime = 0;
+  private slideX = 0;
+  private slideZ = 0;
   private paused = false;
   private jumpVelocity = 0;
   private elapsed = 0;
@@ -318,14 +323,31 @@ export class IslandGame {
       this.player.root.position.y += 0.05;
     }
     if (e.code === 'KeyE' && this.active) this.collectPickup();
+    if (e.code === 'ControlLeft' || e.code === 'ControlRight') {
+      const sprinting = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+      if (sprinting && this.active && this.player && this.slideTime <= 0) {
+        const forwardX = Math.sin(this.yaw), forwardZ = Math.cos(this.yaw);
+        this.slideX = forwardX;
+        this.slideZ = forwardZ;
+        this.slideTime = 0.72;
+        this.crouched = true;
+      } else this.crouched = true;
+    }
   };
-  private onKeyUp = (e: KeyboardEvent) => this.keys.delete(e.code);
+  private onKeyUp = (e: KeyboardEvent) => {
+    this.keys.delete(e.code);
+    if (e.code === 'ControlLeft' || e.code === 'ControlRight') {
+      this.crouched = false;
+      this.slideTime = 0;
+    }
+  };
   private onMouseMove = (e: MouseEvent) => {
     if (document.pointerLockElement === this.renderer.domElement && this.active) {
       // Mouse movement describes camera motion, opposite the direction the world moves.
-      this.yaw -= e.movementX * this.lookSensitivity;
+      const sensitivity = this.lookSensitivity * (this.aiming ? 0.62 : 1);
+      this.yaw -= e.movementX * sensitivity;
       this.yaw = THREE.MathUtils.euclideanModulo(this.yaw + Math.PI, Math.PI * 2) - Math.PI;
-      this.cameraPitch = clamp(this.cameraPitch - e.movementY * this.lookSensitivity, -0.55, 0.55);
+      this.cameraPitch = clamp(this.cameraPitch - e.movementY * sensitivity, -0.55, 0.55);
     }
   };
   private onMouseDown = (e: MouseEvent) => {
@@ -336,10 +358,14 @@ export class IslandGame {
         this.renderer.domElement.requestPointerLock?.();
       this.shoot();
     }
-    if (e.button === 2 && this.weapon === 2) this.usePotion();
+    if (e.button === 2) {
+      if (this.weapon === 2) this.usePotion();
+      else this.aiming = true;
+    }
   };
   private onMouseUp = (e: MouseEvent) => {
     if (e.button === 0) this.fireHeld = false;
+    if (e.button === 2) this.aiming = false;
   };
   private onResize = () => {
     this.camera.aspect = innerWidth / innerHeight;
@@ -414,7 +440,8 @@ export class IslandGame {
         along = toTarget.dot(this.aim);
       if (along < 1 || along > maxRange) continue;
       const perpendicular = toTarget.addScaledVector(this.aim, -along).length();
-      if (perpendicular < (this.weapon === 0 ? 1.4 : 2.5) && along < best) {
+      const hitRadius = this.aiming ? (this.weapon === 0 ? 1.05 : 2.1) : this.weapon === 0 ? 1.4 : 2.5;
+      if (perpendicular < hitRadius && along < best) {
         best = along;
         target = actor;
       }
@@ -549,17 +576,22 @@ export class IslandGame {
     const p = this.player.root.position;
     let x = (this.keys.has('KeyD') ? 1 : 0) - (this.keys.has('KeyA') ? 1 : 0),
       z = (this.keys.has('KeyW') ? 1 : 0) - (this.keys.has('KeyS') ? 1 : 0);
-    if (x || z) {
-      const len = Math.hypot(x, z);
+    const sprinting = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    const sliding = this.slideTime > 0;
+    if (this.slideTime > 0) this.slideTime = Math.max(0, this.slideTime - dt);
+    if (x || z || sliding) {
+      const len = Math.hypot(x, z) || 1;
       x /= len;
       z /= len;
-      const speed = this.keys.has('ShiftLeft') ? 9.2 : 6.8;
+      const speed = sliding ? 11.5 : this.crouched ? 3.8 : sprinting ? 9.2 : 6.8;
       const forwardX = Math.sin(this.yaw),
         forwardZ = Math.cos(this.yaw),
         rightX = Math.cos(this.yaw),
         rightZ = -Math.sin(this.yaw);
-      const nx = p.x + (rightX * x + forwardX * z) * speed * dt,
-        nz = p.z + (rightZ * x + forwardZ * z) * speed * dt;
+      const moveX = sliding ? this.slideX : rightX * x + forwardX * z;
+      const moveZ = sliding ? this.slideZ : rightZ * x + forwardZ * z;
+      const nx = p.x + moveX * speed * dt,
+        nz = p.z + moveZ * speed * dt;
       if (Math.hypot(nx, nz) < 78 && !this.isBlocked(nx, nz)) {
         p.x = nx;
         p.z = nz;
@@ -691,11 +723,16 @@ export class IslandGame {
       Math.cos(this.yaw) * Math.cos(this.cameraPitch),
     );
     const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
-    const focus = new THREE.Vector3(position.x, position.y + 1.52, position.z);
+    const targetFov = this.aiming ? 48 : 70;
+    this.camera.fov += (targetFov - this.camera.fov) * (1 - Math.exp(-12 * dt));
+    this.camera.updateProjectionMatrix();
+    const focus = new THREE.Vector3(position.x, position.y + (this.crouched ? 1.12 : 1.52), position.z);
+    const cameraDistance = this.aiming ? 2.8 : this.cameraDistance;
+    const shoulder = this.aiming ? 0.72 : 0.48;
     const cameraPosition = focus
       .clone()
-      .addScaledVector(direction, -this.cameraDistance)
-      .addScaledVector(right, 0.48);
+      .addScaledVector(direction, -cameraDistance)
+      .addScaledVector(right, shoulder);
     const lookTarget = focus.clone().addScaledVector(direction, 12);
     if (!this.cameraInitialized) {
       this.camera.position.copy(cameraPosition);
