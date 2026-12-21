@@ -696,8 +696,8 @@ function gaitFoot(phase) {
   const { amplitude: A, stanceFraction: sf, lift } = GAIT;
   if (phase < sf) {
     const u = phase / sf;
-    const heelRise = smooth01((u - 0.78) / 0.22) * 0.035;
-    const pitch = -20 * smooth01((u - 0.72) / 0.28);
+    const heelRise = smooth01((u - 0.78) / 0.22) * 0.045;
+    const pitch = -14 * smooth01((u - 0.72) / 0.28);
     return { s: A * (1 - 2 * u), y: ANKLE_H + heelRise, pitch };
   }
   const u = (phase - sf) / (1 - sf);
@@ -780,7 +780,7 @@ function buildSlide() {
     },
     {
       t: 0.38,
-      hipsY: 0.45,
+      hipsY: 0.468,
       lean: -18,
       leadS: 0.64,
       leadY: ANKLE_H + 0.01,
@@ -791,7 +791,7 @@ function buildSlide() {
     },
     {
       t: 0.55,
-      hipsY: 0.47,
+      hipsY: 0.482,
       lean: -22,
       leadS: 0.66,
       leadY: ANKLE_H + 0.01,
@@ -936,6 +936,68 @@ const clips = [
   buildJump(),
   buildFall(),
 ];
+
+// ---------------------------------------------------------------------------
+// Grounding correction: lift each grounded clip's hips by the smallest
+// amount that keeps the boot soles (toe/heel corners in foot space) at or
+// above y=0, so feet never sink through the floor in any pose.
+// ---------------------------------------------------------------------------
+function liftGroundedClips() {
+  const rootQuatInv = restQuat[0].clone().invert();
+  const rootScale = restScale[0].x;
+  // Sole corners measured in foot-bone space at the flat bind pose.
+  const savedLocals = locals;
+  locals = sampleSourceLocals('TPose', 0);
+  computeFK();
+  const soleOffsets = {};
+  for (const side of ['Left', 'Right']) {
+    const ankle = wp(B(side + 'Foot')).clone();
+    const toe = wp(B(side + 'ToeBase')).clone();
+    const fwdH = toe.clone().sub(ankle);
+    fwdH.y = 0;
+    fwdH.normalize();
+    const inv = worldQuat[B(side + 'Foot')].clone().invert();
+    const corner = (worldPt) => worldPt.clone().sub(ankle).applyQuaternion(inv);
+    soleOffsets[side] = [
+      corner(toe.clone().addScaledVector(fwdH, 0.075).addScaledVector(UP, -0.012)),
+      corner(toe.clone().addScaledVector(UP, -0.012)),
+      corner(ankle.clone().addScaledVector(fwdH, -0.09).addScaledVector(UP, -0.132)),
+      corner(ankle.clone().addScaledVector(fwdH, 0.06).addScaledVector(UP, -0.132)),
+    ];
+  }
+  locals = savedLocals;
+  for (const clip of clips) {
+    if (clip.name === 'Jump' || clip.name === 'Fall') continue;
+    for (const frame of clip.frames) {
+      locals = {
+        quat: restQuat.map((q) => q.clone()),
+        pos: restPos.map((p) => p.clone()),
+      };
+      for (const [j, q] of frame.quat) locals.quat[j].copy(q);
+      locals.pos[HIPS].copy(frame.hipsPos);
+      computeFK();
+      let minY = Infinity;
+      for (const side of ['Left', 'Right']) {
+        const ankleW = wp(B(side + 'Foot'));
+        const q = worldQuat[B(side + 'Foot')];
+        for (const off of soleOffsets[side]) {
+          const c = off.clone().applyQuaternion(q).add(ankleW);
+          minY = Math.min(minY, c.y);
+        }
+      }
+      if (minY < -0.002) {
+        const lift = Math.min(-minY - 0.002, 0.03);
+        const localDelta = new THREE.Vector3(0, lift, 0)
+          .applyQuaternion(rootQuatInv)
+          .divideScalar(rootScale);
+        frame.hipsPos.add(localDelta);
+        for (const p of frame.jointsWorld.values()) p.y += lift;
+      }
+    }
+  }
+  locals = savedLocals;
+}
+liftGroundedClips();
 
 // ---------------------------------------------------------------------------
 // Metrics
