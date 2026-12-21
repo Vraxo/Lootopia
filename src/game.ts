@@ -87,10 +87,10 @@ export class IslandGame {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.17;
-    this.scene.background = new THREE.Color(0x9bbdb0);
-    this.scene.fog = new THREE.FogExp2(0x9bbdb0, 0.0065);
+    this.renderer.toneMapping = THREE.NeutralToneMapping; // preserves saturation (ACES washes colors out)
+    this.renderer.toneMappingExposure = 1.1;
+    this.scene.background = new THREE.Color(0x9fd4ef);
+    this.scene.fog = new THREE.FogExp2(0xaadcf2, 0.0038);
     new IslandWorld(this.scene, this.obstacles, this.pickups).buildIsland();
     const lobbyHero = this.characters.createActor('RANGER', false, false);
     lobbyHero.id = 'lobby';
@@ -272,7 +272,7 @@ export class IslandGame {
     }
     this.matchMode = `${config.playlist.toUpperCase()} · ZERO BUILD`;
     this.selectWeapon(0);
-    this.scene.fog = new THREE.FogExp2(0x91a99b, 0.007);
+    this.scene.fog = new THREE.FogExp2(0xaadcf2, 0.0038);
     this.updateFollowCamera(1);
     this.syncHUD();
   }
@@ -319,7 +319,7 @@ export class IslandGame {
     this.slideTime = 0;
     this.health = 100;
     this.shield = 50;
-    this.scene.fog = new THREE.FogExp2(0x9bbdb0, 0.0065);
+    this.scene.fog = new THREE.FogExp2(0xaadcf2, 0.0038);
     const hero = this.characters.createActor('RANGER', false, false);
     hero.id = 'lobby';
     hero.root.position.set(0, 0, 0);
