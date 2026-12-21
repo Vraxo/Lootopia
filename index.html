@@ -196,15 +196,32 @@
           </div>
           <div class="hotbar">
             <div class="hotbar-label">YOUR LOADOUT</div>
-            <button class="weapon-slot active" data-slot="0">
-              <span class="weapon-key">1</span><span class="weapon-art rifle-art">╱</span
-              ><b>STRIKER AR</b><small>COMMON</small></button
-            ><button class="weapon-slot" data-slot="1">
-              <span class="weapon-key">2</span><span class="weapon-art shotgun-art">╱</span
-              ><b>TACTICAL</b><small>UNCOMMON</small></button
-            ><button class="weapon-slot" data-slot="2">
-              <span class="weapon-key">3</span><span class="weapon-art potion-art">⬡</span
-              ><b>SHIELD POTION</b><small>RARE</small>
+            <button class="weapon-slot active" data-slot="0" aria-label="Slot 1, Striker AR">
+              <span class="weapon-key">1</span>
+              <span class="weapon-art rifle-art" aria-hidden="true"
+                ><svg viewBox="0 0 64 40">
+                  <path d="M5 15h32l8 5h14v6H43l-8 5h-8l2-6H16l-3 7H7l2-9H5z" />
+                  <path d="M43 20v-7h5v7M20 26l2 9h6l-1-9" /></svg
+              ></span>
+              <b>STRIKER AR</b><small>COMMON</small></button
+            ><button class="weapon-slot" data-slot="1" aria-label="Slot 2, Tactical">
+              <span class="weapon-key">2</span>
+              <span class="weapon-art shotgun-art" aria-hidden="true"
+                ><svg viewBox="0 0 64 40">
+                  <path d="M5 17h34l8 4h12v5H43l-8 4h-8l2-5H17l-4 7H7l3-9H5z" />
+                  <path d="M42 20V12h5v8M20 26l2 9h6l-1-9" /></svg
+              ></span>
+              <b>TACTICAL</b><small>UNCOMMON</small></button
+            ><button class="weapon-slot" data-slot="2" aria-label="Slot 3, Shield Potion">
+              <span class="weapon-key">3</span
+              ><span class="weapon-art potion-art" aria-hidden="true">⬡</span><b>SHIELD POTION</b
+              ><small>RARE</small>
+            </button>
+            <button class="weapon-slot empty-slot" type="button" disabled aria-label="Empty slot 4">
+              <span class="weapon-key">4</span><span class="empty-mark">＋</span><b>EMPTY</b>
+            </button>
+            <button class="weapon-slot empty-slot" type="button" disabled aria-label="Empty slot 5">
+              <span class="weapon-key">5</span><span class="empty-mark">＋</span><b>EMPTY</b>
             </button>
             <div class="ammo-panel">
               <b id="ammo-count">30</b><span>/ <i id="reserve-count">90</i></span
