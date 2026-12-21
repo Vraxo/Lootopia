@@ -62,7 +62,6 @@ type Player = {
   crouched: boolean;
   sliding: boolean;
   aiming: boolean;
-  back: boolean;
   airborne: boolean;
   weapon: number;
   health: number;
@@ -92,7 +91,6 @@ function roster(room: string) {
     crouched: p.crouched,
     sliding: p.sliding,
     aiming: p.aiming,
-    back: p.back,
     airborne: p.airborne,
     weapon: p.weapon,
     health: p.health,
@@ -136,7 +134,6 @@ wss.on('connection', (socket) => {
         crouched: false,
         sliding: false,
         aiming: false,
-        back: false,
         airborne: false,
         weapon: 0,
         health: 100,
@@ -189,7 +186,6 @@ wss.on('connection', (socket) => {
       player.crouched = msg.crouched === true;
       player.sliding = msg.sliding === true;
       player.aiming = msg.aiming === true;
-      player.back = msg.back === true;
       player.airborne = msg.airborne === true;
       player.weapon = Math.round(finite(msg.weapon, player.weapon, 0, 2));
       player.alive = msg.alive !== false && player.health > 0;
