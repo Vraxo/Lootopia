@@ -692,11 +692,13 @@ export class IslandGame {
     this.player.aimPitch = this.cameraPitch;
     this.player.firing = this.fireHeld && this.weapon !== 2;
     // Face the aim direction while aiming, the slide direction while
-    // sliding, otherwise turn toward movement so the forward walk/run
-    // cycles always play in the direction of travel. Standing still,
-    // the body turns with the mouse once the camera orbits past a small
-    // threshold from the body's facing (Fortnite-style), so the camera
-    // never ends up looking at the character's front.
+    // sliding, and the camera direction while moving forward or
+    // sideways (A/D strafe translates without turning the body).
+    // Backward movement turns the body toward the camera so the
+    // forward cycle never moonwalks. Standing still, the body turns
+    // with the mouse once the camera orbits past a small threshold
+    // from the body's facing (Fortnite-style), so the camera never
+    // ends up looking at the character's front.
     const MOUSE_TURN_THRESHOLD = 0.6; // rad (~34 deg) of camera-vs-body deviation
     let targetRotation: number | null = null;
     let turnRate = 10;
@@ -704,7 +706,13 @@ export class IslandGame {
       targetRotation = this.yaw;
       turnRate = 20;
     } else if (sliding) targetRotation = Math.atan2(this.slideX, this.slideZ);
-    else if (this.player.walk) targetRotation = Math.atan2(moveDirX, moveDirZ);
+    else if (this.player.walk) {
+      if (z < 0) targetRotation = Math.atan2(moveDirX, moveDirZ);
+      else {
+        targetRotation = this.yaw;
+        turnRate = 20;
+      }
+    }
     else {
       const current = this.player.root.rotation.y;
       const deviation = Math.atan2(
