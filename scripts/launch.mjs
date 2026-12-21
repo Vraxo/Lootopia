@@ -58,5 +58,5 @@ process.on('SIGTERM', () => shutdown(0));
 
 console.log('Launching Lootopia (dev): game server + Vite dev server...');
 run('server', 36, [tsxCli, 'server/index.ts']);
-run('vite', 35, [viteCli, '--host', '0.0.0.0']);
+run('vite', 35, [viteCli, '--host', '0.0.0.0', '--port', '5173', '--strictPort']);
 console.log('Open the Vite URL above (usually http://localhost:5173) — online play is proxied to the local server.');
