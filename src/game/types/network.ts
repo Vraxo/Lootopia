@@ -10,6 +10,8 @@ export interface NetworkPeer {
   id: string;
   name: string;
   x: number;
+  /** Feet height (root y). Missing from older clients → render at 0. */
+  y?: number;
   z: number;
   /** Camera/aim yaw. */
   yaw: number;

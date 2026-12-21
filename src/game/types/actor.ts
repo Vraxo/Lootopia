@@ -42,6 +42,7 @@ export interface Actor {
   color: string;
   targetX: number;
   targetZ: number;
+  targetY: number;
   targetYaw: number;
   actions: Partial<Record<CharacterClipName, THREE.AnimationAction>>;
   activeClip: CharacterClipName | null;

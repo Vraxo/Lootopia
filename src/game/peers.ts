@@ -61,6 +61,7 @@ export function setRemotePeers(host: PeersHost, peers: NetworkPeer[]) {
     }
     actor.targetX = peer.x;
     actor.targetZ = peer.z;
+    actor.targetY = peer.y ?? actor.targetY;
     actor.targetYaw = peer.face ?? peer.yaw;
     actor.health = peer.health;
     actor.alive = peer.alive;
@@ -92,6 +93,9 @@ export function tickPeers(host: PeersHost, dt: number) {
       dz = a.targetZ - a.root.position.z;
     a.root.position.x += dx * blend;
     a.root.position.z += dz * blend;
+    // Remote Y is networked too (platforms/roofs): without it peers
+    // render at y=0, sunk inside whatever they're standing on.
+    a.root.position.y += (a.targetY - a.root.position.y) * blend;
     const inferredSpeed = dt > 0 ? (Math.hypot(dx, dz) * blend) / dt : 0;
     a.moveSpeed = a.netSpeed ?? inferredSpeed;
     a.walk = a.netSpeed !== null ? a.netSpeed > 0.3 : Math.hypot(dx, dz) > 0.12;
@@ -117,6 +121,7 @@ export function sendPlayerState(host: PeersHost) {
     host.networkSend?.({
       type: 'state',
       x: p.x,
+      y: p.y,
       z: p.z,
       yaw: host.yaw,
       pitch: host.cameraPitch,
