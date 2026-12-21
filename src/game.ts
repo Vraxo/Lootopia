@@ -827,7 +827,10 @@ export class IslandGame {
       position.z,
     );
     const cameraDistance = this.aiming ? 2.3 : this.cameraDistance;
-    const shoulder = this.aiming ? 0.95 : 0.8;
+    // Negative: the camera sits over the player's right shoulder so the
+    // character renders to the LEFT of the crosshair. (`right` above is
+    // screen-left in this yaw convention — forward is +Z at yaw 0.)
+    const shoulder = this.aiming ? -0.95 : -0.8;
     const cameraPosition = focus
       .clone()
       .addScaledVector(direction, -cameraDistance)
