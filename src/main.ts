@@ -132,6 +132,11 @@ function connectOnline(config: { playlist: Playlist; build: boolean }): Promise<
       { once: true },
     );
     ws.addEventListener('close', () => {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        reject(new Error('Matchmaking cancelled'));
+      }
       socketReady = false;
       setOnlineStatus('OFFLINE READY', false);
       if (running && online) {
@@ -251,6 +256,14 @@ $('#invite-button').addEventListener('click', async () => {
     showToast('ONLINE PLAY IS OPT-IN · SHARE THE GAME LINK WITH YOUR SQUAD');
   }
 });
+$<HTMLButtonElement>('.party-plus-alt').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(location.href);
+    showToast('LOOTOPIA LINK COPIED · SEND IT TO YOUR SQUAD');
+  } catch {
+    showToast('ONLINE PLAY IS OPT-IN · SHARE THE GAME LINK WITH YOUR SQUAD');
+  }
+});
 document.querySelectorAll<HTMLButtonElement>('.nav-item').forEach((button) =>
   button.addEventListener('click', () => {
     document
@@ -265,6 +278,34 @@ document.querySelectorAll<HTMLButtonElement>('.nav-item').forEach((button) =>
 $('.currency').addEventListener('click', () => showToast('LOOTOPIA TOKENS · EARN XP BY PLAYING'));
 $('.profile').addEventListener('click', () => showToast('RANGER · LEVEL 12 · ISLAND EXPLORER'));
 
+const matchmakingPanel = $<HTMLElement>('#matchmaking-panel');
+const matchmakingStatus = $<HTMLElement>('#matchmaking-status');
+const matchmakingElapsed = $<HTMLElement>('#matchmaking-elapsed');
+let matchmakingTimer: number | undefined;
+let matchmakingStartedAt = 0;
+let matchmakingCancelled = false;
+function showMatchmaking(status: string) {
+  matchmakingStatus.textContent = status;
+  matchmakingPanel.classList.remove('hidden');
+  matchmakingStartedAt = performance.now();
+  const tick = () => {
+    const secs = Math.floor((performance.now() - matchmakingStartedAt) / 1000);
+    matchmakingElapsed.textContent = `Elapsed: ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+  };
+  tick();
+  window.clearInterval(matchmakingTimer);
+  matchmakingTimer = window.setInterval(tick, 250);
+}
+function hideMatchmaking() {
+  matchmakingPanel.classList.add('hidden');
+  window.clearInterval(matchmakingTimer);
+  matchmakingTimer = undefined;
+}
+$<HTMLButtonElement>('#matchmaking-cancel').addEventListener('click', () => {
+  matchmakingCancelled = true;
+  socket?.close();
+});
+
 async function startMatch() {
   if (running) return;
   void audio.unlock();
@@ -272,6 +313,8 @@ async function startMatch() {
   const play = $<HTMLButtonElement>('#play-button');
   play.disabled = true;
   play.querySelector('span')!.textContent = online ? 'CONNECTING…' : 'DROP IN';
+  matchmakingCancelled = false;
+  showMatchmaking(online ? 'Finding match...' : 'Dropping in...');
   try {
     if (online) {
       await connectOnline({ playlist, build: false });
@@ -302,9 +345,11 @@ async function startMatch() {
     $('#server-row').classList.add('hidden');
     socket?.close();
     socket = null;
-    showToast(error instanceof Error ? error.message : 'Could not connect to online play', true);
+    if (!matchmakingCancelled)
+      showToast(error instanceof Error ? error.message : 'Could not connect to online play', true);
     setOnlineStatus('OFFLINE READY', false);
   } finally {
+    hideMatchmaking();
     play.disabled = false;
     play.querySelector('span')!.textContent = 'PLAY';
   }
