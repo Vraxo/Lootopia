@@ -257,6 +257,15 @@ export class CharacterFactory {
 
   tickActor(actor: Actor, dt: number) {
     if (!actor.mixer) return;
+    // Emotes run for the length of their track, then stop on their own.
+    if (actor.emoting) {
+      actor.emoteTimer = (actor.emoteTimer ?? 0) - dt;
+      if (actor.emoteTimer <= 0) {
+        actor.emoting = false;
+        actor.emoteTimer = 0;
+        if (!actor.remote && !actor.bot) audio.stopDanceEmote();
+      }
+    }
     this.undoAim(actor);
     actor.airTime = actor.airborne ? actor.airTime + dt : 0;
     const desired = this.selectClip(actor);

@@ -143,7 +143,14 @@ export class IslandGame {
     const actor = this.lobby ? this.actors.find((a) => a.id === 'lobby') : this.player;
     if (!actor) return;
     actor.emoting = on;
-    if (on) actor.actions.Dance?.reset();
+    if (on) {
+      actor.actions.Dance?.reset();
+      actor.emoteTimer = audio.getDanceDuration();
+      audio.playDanceEmote();
+    } else {
+      actor.emoteTimer = 0;
+      audio.stopDanceEmote();
+    }
   }
   captureMouse() {
     if (this.active) this.renderer.domElement.requestPointerLock?.();
@@ -686,8 +693,13 @@ export class IslandGame {
     this.player.crouched = crouched;
     this.player.sliding = sliding;
     this.player.aiming = this.aiming;
-    if (x !== 0 || z !== 0 || sliding || this.aiming || this.fireHeld || p.y > 0.02)
-      this.player.emoting = false;
+    if (x !== 0 || z !== 0 || sliding || this.aiming || this.fireHeld || p.y > 0.02) {
+      if (this.player.emoting) {
+        this.player.emoting = false;
+        this.player.emoteTimer = 0;
+        audio.stopDanceEmote();
+      }
+    }
     if (this.slideTime > 0) this.slideTime = Math.max(0, this.slideTime - dt);
     let moveDirX = 0,
       moveDirZ = 0;

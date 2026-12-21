@@ -307,12 +307,18 @@ function closeEmoteWheel(confirm: boolean) {
   game.emoteWheelOpen = false;
   emoteWheel.classList.add('hidden');
 }
+// Hold B to open the wheel, steer while held, release B to emote.
 window.addEventListener('keydown', (e) => {
   if (e.repeat || e.target instanceof HTMLInputElement) return;
   if (e.code === 'KeyB') {
-    if (emoteOpen) closeEmoteWheel(true);
-    else openEmoteWheel();
+    if (!emoteOpen) openEmoteWheel();
   } else if (e.key === 'Escape' && emoteOpen) closeEmoteWheel(false);
+});
+window.addEventListener('keyup', (e) => {
+  if (e.code === 'KeyB' && emoteOpen) closeEmoteWheel(true);
+});
+window.addEventListener('blur', () => {
+  if (emoteOpen) closeEmoteWheel(false);
 });
 emoteSegs.forEach((seg, i) =>
   seg.addEventListener('click', () => {
