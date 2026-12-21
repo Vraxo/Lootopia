@@ -26,16 +26,41 @@ const CLIP_NAMES: CharacterClipName[] = [
   'Jump',
   'Fall',
   'Dance',
+  'WalkLeft',
+  'WalkRight',
+  'WalkBack',
+  'WalkBackLeft',
+  'WalkBackRight',
+  'WalkFwdLeft',
+  'WalkFwdRight',
 ];
 /** Ground speed (m/s) each locomotion cycle was authored for. */
 // The UAL clips are realistic-speed mocap, so these values are cadence
 // references: timeScale = moveSpeed / REF_SPEED lands near 1.0-1.35 at
 // each tier's game speed (ADS-walk 4.2, jog 8.0, sprint 12.5, crouch 3.8).
+/** Directional walk clips by sector (0 = forward, clockwise in 45 deg steps). */
+const DIRECTIONAL_WALK: CharacterClipName[] = [
+  'Walk',
+  'WalkFwdRight',
+  'WalkRight',
+  'WalkBackRight',
+  'WalkBack',
+  'WalkBackLeft',
+  'WalkLeft',
+  'WalkFwdLeft',
+];
 const REF_SPEED: Partial<Record<CharacterClipName, number>> = {
   Walk: 4.0,
   Run: 7.3,
   Sprint: 9.3,
   CrouchWalk: 2.7,
+  WalkLeft: 4.0,
+  WalkRight: 4.0,
+  WalkBack: 4.0,
+  WalkBackLeft: 4.0,
+  WalkBackRight: 4.0,
+  WalkFwdLeft: 4.0,
+  WalkFwdRight: 4.0,
 };
 const RELOAD_DURATION = 0.45;
 
@@ -91,6 +116,7 @@ export class CharacterFactory {
       cooldown: 0.6 + Math.random(),
       walk: false,
       sprinting: false,
+      moveSector: 0,
       crouched: false,
       sliding: false,
       aiming: false,
@@ -551,9 +577,11 @@ export class CharacterFactory {
     // sliding the planted feet around.
     if (!actor.walk) return actor.turnInPlace ? 'Walk' : 'Idle';
     if (actor.sprinting && !actor.firing) return 'Sprint'; // hands-free sprint cycle
-    // Speed decides the gait: jog uses the Run cycle (its rate follows
-    // moveSpeed), while the slow ADS-walk uses the Walk cycle.
-    return actor.moveSpeed >= 6.5 ? 'Run' : 'Walk';
+    // Walk-speed movement uses the directional walk set (8-way sector
+    // relative to facing) so strafing/backpedaling step properly
+    // instead of moonwalking. Jog uses the forward Run cycle.
+    if (actor.moveSpeed < 6.5) return DIRECTIONAL_WALK[actor.moveSector & 7] ?? 'Walk';
+    return 'Run';
   }
 
   private fadeDuration(from: CharacterClipName | null, to: CharacterClipName): number {

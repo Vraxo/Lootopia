@@ -21,6 +21,8 @@ export interface NetworkPeer {
   face?: number;
   speed?: number;
   crouched?: boolean;
+  /** Movement direction sector relative to facing (0 fwd, clockwise). */
+  dir?: number;
   sliding?: boolean;
   aiming?: boolean;
   airborne?: boolean;
@@ -28,7 +30,7 @@ export interface NetworkPeer {
 }
 
 export type CharacterClipName =
-  'Idle' | 'Walk' | 'Run' | 'Sprint' | 'CrouchIdle' | 'CrouchWalk' | 'Slide' | 'Jump' | 'Fall' | 'IdleUnarmed' | 'Dance';
+  'Idle' | 'Walk' | 'Run' | 'Sprint' | 'CrouchIdle' | 'CrouchWalk' | 'Slide' | 'Jump' | 'Fall' | 'IdleUnarmed' | 'Dance' | 'WalkLeft' | 'WalkRight' | 'WalkBack' | 'WalkBackLeft' | 'WalkBackRight' | 'WalkFwdLeft' | 'WalkFwdRight';
 
 export interface Pickup {
   mesh: THREE.Group;
@@ -54,6 +56,8 @@ export interface Actor {
   crouched: boolean;
   sliding: boolean;
   aiming: boolean;
+  /** Movement direction sector relative to facing (0 fwd, clockwise in 45 deg steps). */
+  moveSector: number;
   /** Standing still while the body turns to follow the camera (shuffle-step). */
   turnInPlace?: boolean;
   emoting?: boolean;
