@@ -376,23 +376,23 @@ export class PhysicsWorld {
     // real ledge — clamping onto the raw reading would launch the
     // capsule by the lookahead amount every frame, while ignoring it
     // freezes the capsule inside the geometry. Two sub-cases:
-    // - the feet probe (lower capsule) is inside solid geometry:
-    //   eject — support becomes the top of whatever contains it, so
-    //   the clamp below lands the feet on top of the stack in one
-    //   frame instead of trapping the capsule inside.
-    // - only the lookahead origin pokes into overhead cover (jump
-    //   under a lintel/canopy with the feet in free space): ejecting
-    //   would teleport the capsule on top of the overhead collider
-    //   every jump. Ground analytically on the surface below the
-    //   feet instead — no pop, no freeze.
+    // - the sole point itself is inside solid geometry: eject —
+    //   support becomes the top of whatever contains it, so the
+    //   clamp below lands the feet on top of the stack in one frame
+    //   instead of trapping the capsule inside.
+    // - only the lookahead origin (or lower capsule) pokes into
+    //   overhead cover while the soles are in free space below it
+    //   (jump apex under a canopy/lintel): ejecting would teleport
+    //   the capsule on top of the overhead collider every jump —
+    //   sink in, pop out, repeat. Ground analytically on the
+    //   surface below the feet instead — no pop, no freeze.
     // (Climbable ledges top out at autostep height 0.6 < 0.62
     // lookahead, so real supports never saturate.)
     const supportSaturated = rawSupport >= feetBefore + 0.62 - 1e-9;
     let support = rawSupport;
     if (supportSaturated) {
-      const probeY = feetBefore + 0.31;
-      support = this.pointInAnySolid(nx, probeY, nz)
-        ? (this.ejectHeight(nx, nz, probeY) ?? feetBefore)
+      support = this.pointInAnySolid(nx, feetBefore, nz)
+        ? (this.ejectHeight(nx, nz, feetBefore) ?? feetBefore)
         : this.analyticSupport(nx, nz, feetBefore + 0.62);
     }
     const stepUp = support > feetBefore + 1e-9;
