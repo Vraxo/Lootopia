@@ -82,6 +82,15 @@ export interface Actor {
   /** 0 = weapon-ready pose, 1 = gun exactly on the aim direction. */
   aimAmount: number;
   firing: boolean;
+  /** 0 = weapon held ready, 1 = sprint carry (gun lowered, hand off). */
+  carryAmount: number;
+  /** Low-passed spine/arm orientations / hip height used for steady ADS. */
+  steadySpine1: THREE.Quaternion | null;
+  steadySpine2: THREE.Quaternion | null;
+  steadyRightArm: THREE.Quaternion | null;
+  steadyRightForeArm: THREE.Quaternion | null;
+  steadyRightHand: THREE.Quaternion | null;
+  steadyHipsY: number | null;
 }
 
 export interface HudState {
