@@ -40,6 +40,9 @@ export class IslandGame {
   private slideTime = 0;
   private slideX = 0;
   private slideZ = 0;
+  /** Smoothed horizontal velocity (m/s) for acceleration/deceleration. */
+  private moveVelocityX = 0;
+  private moveVelocityZ = 0;
   private paused = false;
   private jumpVelocity = 0;
   private elapsed = 0;
@@ -203,7 +206,6 @@ export class IslandGame {
       actor.crouched = peer.crouched ?? false;
       actor.sliding = peer.sliding ?? false;
       actor.aiming = peer.aiming ?? false;
-      actor.movingBack = peer.back ?? false;
       actor.airborne = peer.airborne ?? false;
       actor.netSpeed = peer.speed ?? null;
       if (peer.speed !== undefined) actor.moveSpeed = peer.speed;
@@ -235,6 +237,8 @@ export class IslandGame {
     this.crouchToggled = false;
     this.crouched = false;
     this.slideTime = 0;
+    this.moveVelocityX = 0;
+    this.moveVelocityZ = 0;
     this.nextStorm = 65;
     this.stormRadius = 56;
     this.stormDamageTimer = 0;
@@ -342,6 +346,8 @@ export class IslandGame {
     this.crouchToggled = false;
     this.crouched = false;
     this.slideTime = 0;
+    this.moveVelocityX = 0;
+    this.moveVelocityZ = 0;
     this.health = 100;
     this.shield = 50;
     this.scene.background = new THREE.Color(0x0a0f22);
@@ -680,10 +686,8 @@ export class IslandGame {
     this.player.crouched = crouched;
     this.player.sliding = sliding;
     this.player.aiming = this.aiming;
-    this.player.movingBack = z < 0;
     if (x !== 0 || z !== 0 || sliding || this.aiming || this.fireHeld || p.y > 0.02)
       this.player.emoting = false;
-    this.player.moveSpeed = speed;
     if (this.slideTime > 0) this.slideTime = Math.max(0, this.slideTime - dt);
     let moveDirX = 0,
       moveDirZ = 0;
@@ -699,14 +703,31 @@ export class IslandGame {
         rightZ = Math.sin(this.yaw);
       moveDirX = sliding ? this.slideX : rightX * x + forwardX * z;
       moveDirZ = sliding ? this.slideZ : rightZ * x + forwardZ * z;
-      const nx = p.x + moveDirX * speed * dt,
-        nz = p.z + moveDirZ * speed * dt;
-      if (Math.hypot(nx, nz) < 78 && !this.isBlocked(nx, nz)) {
-        p.x = nx;
-        p.z = nz;
-      }
-      this.player.walk = true;
-    } else this.player.walk = false;
+    }
+    // Accelerate and decelerate toward the desired velocity instead of
+    // snapping to it. Reversing strafe (A -> D) therefore bleeds off
+    // leftward speed, crosses through zero, and builds rightward speed
+    // rather than lurching sideways at full pace. The gait cadence
+    // follows the actual smoothed speed below.
+    const desiredVelX = moveDirX * speed,
+      desiredVelZ = moveDirZ * speed;
+    const accelBlend = 1 - Math.exp(-(sliding ? 14 : 9) * dt);
+    this.moveVelocityX += (desiredVelX - this.moveVelocityX) * accelBlend;
+    this.moveVelocityZ += (desiredVelZ - this.moveVelocityZ) * accelBlend;
+    let actualSpeed = Math.hypot(this.moveVelocityX, this.moveVelocityZ);
+    if (!x && !z && !sliding && actualSpeed < 0.35) {
+      this.moveVelocityX = 0;
+      this.moveVelocityZ = 0;
+      actualSpeed = 0;
+    }
+    const nx = p.x + this.moveVelocityX * dt,
+      nz = p.z + this.moveVelocityZ * dt;
+    if (Math.hypot(nx, nz) < 78 && !this.isBlocked(nx, nz)) {
+      p.x = nx;
+      p.z = nz;
+    }
+    this.player.moveSpeed = actualSpeed;
+    this.player.walk = actualSpeed > 0.35;
     if (this.jumpVelocity !== 0) {
       p.y += this.jumpVelocity * dt;
       this.jumpVelocity -= 22 * dt;
@@ -722,9 +743,10 @@ export class IslandGame {
     this.player.aimPitch = this.cameraPitch;
     this.player.firing = this.fireHeld && this.weapon !== 2;
     // Face the aim direction while aiming, the slide direction while
-    // sliding, and the camera direction while moving in any direction
-    // (strafe and backpedal translate without turning the body; the
-    // backward gait clips handle the legs). Standing still, the body turns
+    // sliding, and the camera direction while moving forward or
+    // sideways (A/D strafe translates without turning the body).
+    // Backward input turns the body into the direction of travel and
+    // the normal forward gait plays. Standing still, the body turns
     // with the mouse once the camera orbits past a small threshold
     // from the body's facing (Fortnite-style), so the camera never
     // ends up looking at the character's front.
@@ -738,9 +760,12 @@ export class IslandGame {
     } else if (sliding) targetRotation = Math.atan2(this.slideX, this.slideZ);
     else if (this.player.walk) {
       // Turn at a gait-friendly rate so the stepping feet visibly
-      // re-step around the turn instead of snapping rigidly.
-      targetRotation = this.yaw;
+      // re-step around the turn instead of snapping rigidly. Backward
+      // input faces the travel direction; with no input held we are
+      // only decelerating, so keep the current facing.
       turnRate = 7;
+      if (z < 0) targetRotation = Math.atan2(moveDirX, moveDirZ);
+      else if (x !== 0 || z !== 0) targetRotation = this.yaw;
     } else {
       const current = this.player.root.rotation.y;
       const deviation = Math.atan2(
@@ -1133,7 +1158,6 @@ export class IslandGame {
             crouched: this.player.crouched,
             sliding: this.player.sliding,
             aiming: this.player.aiming,
-            back: this.player.movingBack,
             airborne: this.player.airborne,
             weapon: this.weapon,
             health: this.health,
