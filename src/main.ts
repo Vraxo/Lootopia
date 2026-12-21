@@ -526,6 +526,7 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   window.addEventListener('load', () =>
     navigator.serviceWorker
       .register(`${import.meta.env.BASE_URL}sw.js`)
+      .then((registration) => registration.update())
       .catch((error) =>
         console.info('Offline cache is unavailable in this browser session.', error),
       ),
