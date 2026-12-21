@@ -26,11 +26,8 @@ const showToast = (text: string, error = false) => {
   window.clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => toast.classList.add('hidden'), 3100);
 };
-const setOnlineStatus = (label: string, ready: boolean) => {
-  const el = $<HTMLElement>('#connection-label');
-  el.textContent = label;
-  el.parentElement?.classList.toggle('offline', !ready);
-};
+// The bottom status bar was removed; connection state surfaces via toasts only.
+const setOnlineStatus = (_label: string, _ready: boolean) => {};
 const onlineLabel = (count: number) =>
   count <= 1 ? 'ONLINE · WAITING FOR PLAYERS' : `ONLINE · ${count} PLAYERS`;
 const serverInput = $<HTMLInputElement>('#server-url');
