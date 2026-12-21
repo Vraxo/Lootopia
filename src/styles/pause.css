@@ -179,10 +179,12 @@
     font-size: 7px;
   }
   .hotbar {
-    right: 0;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
     bottom: 0;
     gap: 3px;
-    padding: 4px;
+    padding: 4px 4px 10px;
   }
   .weapon-slot {
     width: 69px;
@@ -240,11 +242,15 @@
     width: 98px;
   }
   .hotbar {
-    right: 0;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
     bottom: 0;
+    gap: 2px;
+    padding-inline: 3px;
   }
   .weapon-slot {
-    width: 58px;
+    width: clamp(42px, 11vw, 58px);
     height: 68px;
   }
   .weapon-slot.active {
