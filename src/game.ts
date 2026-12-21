@@ -195,6 +195,7 @@ export class IslandGame {
       actor.crouched = peer.crouched ?? false;
       actor.sliding = peer.sliding ?? false;
       actor.aiming = peer.aiming ?? false;
+      actor.movingBack = peer.back ?? false;
       actor.airborne = peer.airborne ?? false;
       actor.netSpeed = peer.speed ?? null;
       if (peer.speed !== undefined) actor.moveSpeed = peer.speed;
@@ -667,6 +668,7 @@ export class IslandGame {
     this.player.crouched = crouched;
     this.player.sliding = sliding;
     this.player.aiming = this.aiming;
+    this.player.movingBack = z < 0;
     this.player.moveSpeed = speed;
     if (this.slideTime > 0) this.slideTime = Math.max(0, this.slideTime - dt);
     let moveDirX = 0,
@@ -706,28 +708,26 @@ export class IslandGame {
     this.player.aimPitch = this.cameraPitch;
     this.player.firing = this.fireHeld && this.weapon !== 2;
     // Face the aim direction while aiming, the slide direction while
-    // sliding, and the camera direction while moving forward or
-    // sideways (A/D strafe translates without turning the body).
-    // Backward movement turns the body toward the camera so the
-    // forward cycle never moonwalks. Standing still, the body turns
+    // sliding, and the camera direction while moving in any direction
+    // (strafe and backpedal translate without turning the body; the
+    // backward gait clips handle the legs). Standing still, the body turns
     // with the mouse once the camera orbits past a small threshold
     // from the body's facing (Fortnite-style), so the camera never
     // ends up looking at the character's front.
     const MOUSE_TURN_THRESHOLD = 0.6; // rad (~34 deg) of camera-vs-body deviation
     let targetRotation: number | null = null;
     let turnRate = 10;
+    let turnInPlace = false;
     if (this.aiming || this.fireHeld) {
       targetRotation = this.yaw;
       turnRate = 20;
     } else if (sliding) targetRotation = Math.atan2(this.slideX, this.slideZ);
     else if (this.player.walk) {
-      if (z < 0) targetRotation = Math.atan2(moveDirX, moveDirZ);
-      else {
-        targetRotation = this.yaw;
-        turnRate = 20;
-      }
-    }
-    else {
+      // Turn at a gait-friendly rate so the stepping feet visibly
+      // re-step around the turn instead of snapping rigidly.
+      targetRotation = this.yaw;
+      turnRate = 7;
+    } else {
       const current = this.player.root.rotation.y;
       const deviation = Math.atan2(
         Math.sin(this.yaw - current),
@@ -735,9 +735,11 @@ export class IslandGame {
       );
       if (Math.abs(deviation) > MOUSE_TURN_THRESHOLD) {
         targetRotation = this.yaw;
-        turnRate = 20;
+        turnRate = 7;
+        turnInPlace = true; // shuffle-step in place while turning
       }
     }
+    this.player.turnInPlace = turnInPlace;
     if (targetRotation !== null) {
       const current = this.player.root.rotation.y;
       const turn = Math.atan2(
@@ -1117,6 +1119,7 @@ export class IslandGame {
             crouched: this.player.crouched,
             sliding: this.player.sliding,
             aiming: this.player.aiming,
+            back: this.player.movingBack,
             airborne: this.player.airborne,
             weapon: this.weapon,
             health: this.health,

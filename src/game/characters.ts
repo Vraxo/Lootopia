@@ -25,6 +25,10 @@ const CLIP_NAMES: CharacterClipName[] = [
   'Slide',
   'Jump',
   'Fall',
+  'WalkBack',
+  'RunBack',
+  'SprintBack',
+  'CrouchBack',
 ];
 /** Ground speed (m/s) each locomotion cycle was authored for. */
 // The UAL clips are realistic-speed mocap, so these values are cadence
@@ -35,6 +39,10 @@ const REF_SPEED: Partial<Record<CharacterClipName, number>> = {
   Run: 7.3,
   Sprint: 9.3,
   CrouchWalk: 2.7,
+  WalkBack: 4.0,
+  RunBack: 7.3,
+  SprintBack: 9.3,
+  CrouchBack: 2.7,
 };
 const RELOAD_DURATION = 0.45;
 
@@ -90,6 +98,7 @@ export class CharacterFactory {
       cooldown: 0.6 + Math.random(),
       walk: false,
       sprinting: false,
+      movingBack: false,
       crouched: false,
       sliding: false,
       aiming: false,
@@ -535,11 +544,16 @@ export class CharacterFactory {
     if (actor.isLobbyHero) return 'IdleUnarmed'; // lobby presentation: empty hands
     if (actor.airborne) return actor.airTime > 0.3 ? 'Fall' : 'Jump';
     if (actor.sliding) return 'Slide';
-    if (actor.crouched) return actor.walk ? 'CrouchWalk' : 'CrouchIdle';
-    if (!actor.walk) return 'Idle';
-    if (actor.sprinting && !actor.firing) return 'Sprint'; // hands-free sprint cycle
-    // Speed decides the gait: jog uses the Run cycle (its rate follows
-    // moveSpeed), while the slow ADS-walk uses the Walk cycle.
+    if (actor.crouched)
+      return actor.walk ? (actor.movingBack ? 'CrouchBack' : 'CrouchWalk') : 'CrouchIdle';
+    // Turning in place to follow the camera: shuffle-step instead of
+    // sliding the planted feet around.
+    if (!actor.walk) return actor.turnInPlace ? 'Walk' : 'Idle';
+    if (actor.sprinting && !actor.firing)
+      return actor.movingBack ? 'SprintBack' : 'Sprint'; // hands-free sprint cycle
+    // Backward movement keeps the body facing the camera and plays the
+    // backward gait; forward speed decides Walk vs Run otherwise.
+    if (actor.movingBack) return actor.moveSpeed >= 6.5 ? 'RunBack' : 'WalkBack';
     return actor.moveSpeed >= 6.5 ? 'Run' : 'Walk';
   }
 

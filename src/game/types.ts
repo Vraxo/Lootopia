@@ -21,6 +21,7 @@ export interface NetworkPeer {
   face?: number;
   speed?: number;
   crouched?: boolean;
+  back?: boolean;
   sliding?: boolean;
   aiming?: boolean;
   airborne?: boolean;
@@ -28,7 +29,7 @@ export interface NetworkPeer {
 }
 
 export type CharacterClipName =
-  'Idle' | 'Walk' | 'Run' | 'Sprint' | 'CrouchIdle' | 'CrouchWalk' | 'Slide' | 'Jump' | 'Fall' | 'IdleUnarmed';
+  'Idle' | 'Walk' | 'Run' | 'Sprint' | 'CrouchIdle' | 'CrouchWalk' | 'Slide' | 'Jump' | 'Fall' | 'IdleUnarmed' | 'WalkBack' | 'RunBack' | 'SprintBack' | 'CrouchBack';
 
 export interface Pickup {
   mesh: THREE.Group;
@@ -54,6 +55,10 @@ export interface Actor {
   crouched: boolean;
   sliding: boolean;
   aiming: boolean;
+  /** Camera-relative input has a backward (S) component this frame. */
+  movingBack: boolean;
+  /** Standing still while the body turns to follow the camera (shuffle-step). */
+  turnInPlace?: boolean;
   moveSpeed: number;
   name: string;
   color: string;
