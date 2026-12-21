@@ -78,6 +78,7 @@ export class IslandGame {
 
   constructor(canvas: HTMLCanvasElement) {
     this.characters = new CharacterFactory(this.scene);
+    this.characters.installItemPortraits();
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
