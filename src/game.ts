@@ -629,17 +629,23 @@ export class IslandGame {
     const p = this.player.root.position;
     let x = (this.keys.has('KeyD') ? 1 : 0) - (this.keys.has('KeyA') ? 1 : 0),
       z = (this.keys.has('KeyW') ? 1 : 0) - (this.keys.has('KeyS') ? 1 : 0);
-    const sprinting = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    const shiftHeld = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
     const sliding = this.slideTime > 0;
     // Effective crouch: the Ctrl toggle, plus the crouch forced by sliding
     // (which releases back to the toggle state when the slide ends).
     const crouched = this.crouchToggled || sliding;
+    // Movement tiers: sprint (fastest) > jog (normal move) > ADS-walk —
+    // aiming slows you to a walk. ADS is impossible while sprinting (or
+    // sliding): sprinting cancels it.
+    const sprinting = shiftHeld && (x !== 0 || z !== 0) && !crouched;
+    if (sprinting || sliding) this.aiming = false;
+    const speed = sliding ? 14.5 : crouched ? 3.8 : sprinting ? 12.5 : this.aiming ? 4.2 : 8.0;
     this.crouched = crouched;
-    this.player.sprinting = sprinting && !crouched;
+    this.player.sprinting = sprinting;
     this.player.crouched = crouched;
     this.player.sliding = sliding;
     this.player.aiming = this.aiming;
-    this.player.moveSpeed = sliding ? 11.5 : crouched ? 3.8 : sprinting ? 9.2 : 6.8;
+    this.player.moveSpeed = speed;
     if (this.slideTime > 0) this.slideTime = Math.max(0, this.slideTime - dt);
     let moveDirX = 0,
       moveDirZ = 0;
@@ -647,7 +653,6 @@ export class IslandGame {
       const len = Math.hypot(x, z) || 1;
       x /= len;
       z /= len;
-      const speed = sliding ? 11.5 : crouched ? 3.8 : sprinting ? 9.2 : 6.8;
       const forwardX = Math.sin(this.yaw),
         forwardZ = Math.cos(this.yaw),
         // True screen-right in this convention (forward is +Z at yaw 0,
