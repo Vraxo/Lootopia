@@ -626,11 +626,24 @@ function snapshot(metrics) {
 }
 
 const WEAPON_YAW = -18; // chest bladed toward weapon side
-function buildDerived({ source, leanAdd, name }) {
+function buildDerived({ source, leanAdd, name, freeArms = false }) {
   const { dur } = sourceClips.get(source);
   const frames = [];
   for (const t of frameTimes(dur)) {
     locals = sampleSourceLocals(source, t === dur ? 0 : t);
+    if (freeArms) {
+      // Sprint: keep the source clip's natural arm swing, clavicles and
+      // relaxed hands untouched; only add a forward lean with a square
+      // chest (no bladed weapon stance, no arm IK, no finger curl).
+      applySpinePose({
+        leanDeg: leanAdd,
+        absoluteYawDeg: 0,
+        headLeanDeg: -leanAdd * 0.4,
+        headYawDeg: 0,
+      });
+      frames.push(snapshot(null));
+      continue;
+    }
     applySpinePose({
       leanDeg: leanAdd,
       absoluteYawDeg: WEAPON_YAW,
@@ -930,6 +943,7 @@ const clips = [
   buildDerived({ source: 'Idle', leanAdd: 2, name: 'Idle' }),
   buildDerived({ source: 'Walk', leanAdd: 4, name: 'Walk' }),
   buildDerived({ source: 'Run', leanAdd: 7, name: 'Run' }),
+  buildDerived({ source: 'Run', leanAdd: 7, name: 'Sprint', freeArms: true }),
   buildCrouchIdle(),
   buildCrouchWalk(),
   buildSlide(),
@@ -1257,7 +1271,7 @@ function validateGlb(buf) {
         out[i * n + c] = dv.getFloat32(base + i * stride + c * size, true);
     return out;
   };
-  const expected = ['Idle', 'Walk', 'Run', 'CrouchIdle', 'CrouchWalk', 'Slide', 'Jump', 'Fall'];
+  const expected = ['Idle', 'Walk', 'Run', 'Sprint', 'CrouchIdle', 'CrouchWalk', 'Slide', 'Jump', 'Fall'];
   const names = json2.animations.map((a) => a.name);
   for (const n of expected) if (!names.includes(n)) fail(`missing animation ${n}`);
   for (const anim of json2.animations) {

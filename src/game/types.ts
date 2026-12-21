@@ -28,7 +28,7 @@ export interface NetworkPeer {
 }
 
 export type CharacterClipName =
-  'Idle' | 'Walk' | 'Run' | 'CrouchIdle' | 'CrouchWalk' | 'Slide' | 'Jump' | 'Fall';
+  'Idle' | 'Walk' | 'Run' | 'Sprint' | 'CrouchIdle' | 'CrouchWalk' | 'Slide' | 'Jump' | 'Fall';
 
 export interface Pickup {
   mesh: THREE.Group;
@@ -82,7 +82,7 @@ export interface Actor {
   /** 0 = weapon-ready pose, 1 = gun exactly on the aim direction. */
   aimAmount: number;
   firing: boolean;
-  /** 0 = weapon held ready, 1 = sprint carry (gun lowered, hand off). */
+  /** 0 = weapon held ready, 1 = sprinting hands-free (weapon holstered). */
   carryAmount: number;
   /** Low-passed spine/arm orientations / hip height used for steady ADS. */
   steadySpine1: THREE.Quaternion | null;
