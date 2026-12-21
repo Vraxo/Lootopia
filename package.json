@@ -21,6 +21,7 @@
     "launch": "node scripts/launch.mjs"
   },
   "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
     "@fontsource/barlow-condensed": "^5.3.1",
     "@fontsource/inter": "^5.3.2",
     "three": "^0.180.0",
