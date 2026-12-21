@@ -57,6 +57,8 @@ export interface Actor {
   /** Standing still while the body turns to follow the camera (shuffle-step). */
   turnInPlace?: boolean;
   emoting?: boolean;
+  /** Seconds until the current emote ends (track-length based). */
+  emoteTimer?: number;
   moveSpeed: number;
   name: string;
   color: string;

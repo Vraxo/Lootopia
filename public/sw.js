@@ -1,4 +1,4 @@
-const VERSION = 'lootopia-shell-v7';
+const VERSION = 'lootopia-shell-v8';
 const CORE = [
   './index.html',
   './assets/ual-armed.glb',
@@ -8,6 +8,7 @@ const CORE = [
   './audio/impact_metal_medium_000.ogg',
   './audio/impact_wood_heavy_000.ogg',
   './audio/music/lobby.m4a',
+  './audio/dance-moves.mp3',
 ];
 self.addEventListener('install', (event) =>
   event.waitUntil(
