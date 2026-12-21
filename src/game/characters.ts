@@ -52,6 +52,11 @@ export class CharacterFactory {
       remote,
       cooldown: 0.6 + Math.random(),
       walk: false,
+      sprinting: false,
+      crouched: false,
+      sliding: false,
+      aiming: false,
+      moveSpeed: 0,
       name,
       color: bot ? '#e4bf55' : '#d4fc58',
       targetX: 0,
@@ -59,6 +64,7 @@ export class CharacterFactory {
       targetYaw: 0,
       idleAction: null,
       walkAction: null,
+      runAction: null,
       activeAction: null,
       hand: null,
       gun: null,
@@ -105,11 +111,12 @@ export class CharacterFactory {
     actor.root.add(visual);
     actor.mixer = new THREE.AnimationMixer(visual);
     const idle = this.clips.find((c) => /idle/i.test(c.name)),
-      move =
-        this.clips.find((c) => /walk/i.test(c.name)) ?? this.clips.find((c) => /run/i.test(c.name)),
-      fallback = idle ?? move ?? this.clips[0];
+      walk = this.clips.find((c) => /walk/i.test(c.name)),
+      run = this.clips.find((c) => /run/i.test(c.name)),
+      fallback = idle ?? walk ?? run ?? this.clips[0];
     actor.idleAction = actor.mixer.clipAction(idle ?? fallback);
-    actor.walkAction = actor.mixer.clipAction(move ?? fallback);
+    actor.walkAction = actor.mixer.clipAction(walk ?? run ?? fallback);
+    actor.runAction = actor.mixer.clipAction(run ?? walk ?? fallback);
     actor.activeAction = actor.idleAction;
     actor.activeAction?.play();
     actor.hand =
@@ -119,19 +126,55 @@ export class CharacterFactory {
   }
   tickActor(actor: Actor, dt: number) {
     if (!actor.mixer) return;
+    const visual = actor.root.children.find((child) => child.userData.heroModel) as
+      THREE.Group | undefined;
+    if (visual) {
+      const targetScaleY = actor.sliding ? 0.72 : actor.crouched ? 0.82 : 1;
+      visual.scale.y += (targetScaleY - visual.scale.y) * (1 - Math.exp(-12 * dt));
+      // Remove last frame's procedural overlay before the animation mixer advances.
+      visual.traverse((bone) => {
+        const applied = bone.userData.poseApplied as THREE.Quaternion | undefined;
+        if (applied) {
+          bone.quaternion.multiply(applied.clone().invert());
+          delete bone.userData.poseApplied;
+        }
+      });
+    }
     const idle = actor.idleAction,
-      walk = actor.walkAction;
-    if (idle && walk && idle !== walk) {
-      const next = actor.walk ? walk : idle;
-      if (actor.activeAction !== next) {
-        actor.activeAction?.fadeOut(0.18);
-        next.reset().fadeIn(0.18).play();
-        actor.activeAction = next;
-      }
-    } else if (actor.activeAction) {
-      actor.activeAction.timeScale = actor.walk ? 1 : 0.18;
+      walk = actor.walkAction,
+      run = actor.runAction,
+      next = actor.walk ? (actor.sliding || actor.sprinting ? run : walk) : idle;
+    if (next && actor.activeAction !== next) {
+      actor.activeAction?.fadeOut(0.12);
+      next.reset().fadeIn(0.12).play();
+      actor.activeAction = next;
+    }
+    if (actor.activeAction) {
+      const gaitSpeed = actor.moveSpeed / (actor.sprinting || actor.sliding ? 9.2 : 6.8);
+      actor.activeAction.timeScale = actor.walk ? THREE.MathUtils.clamp(gaitSpeed, 0.72, 1.65) : 1;
     }
     actor.mixer.update(dt);
+    if (visual) {
+      const pose = (name: string, x: number, z = 0) => {
+        const bone = visual.getObjectByName(name);
+        if (!bone) return;
+        const overlay = new THREE.Quaternion().setFromEuler(new THREE.Euler(x, 0, z));
+        bone.quaternion.multiply(overlay);
+        bone.userData.poseApplied = overlay;
+      };
+      const crouch = actor.crouched || actor.sliding ? 1 : 0;
+      pose('mixamorig:Spine', -0.16 * crouch);
+      pose('mixamorig:LeftUpLeg', -0.28 * crouch);
+      pose('mixamorig:RightUpLeg', -0.28 * crouch);
+      pose('mixamorig:LeftLeg', 0.5 * crouch);
+      pose('mixamorig:RightLeg', 0.5 * crouch);
+      if (actor.aiming) {
+        pose('mixamorig:Spine2', -0.12);
+        pose('mixamorig:RightArm', -0.24, -0.08);
+        pose('mixamorig:LeftArm', -0.2, 0.08);
+      }
+      if (actor.sliding) pose('mixamorig:Spine1', -0.38);
+    }
     if (actor.hand && actor.gun) {
       actor.root.updateMatrixWorld(true);
       const handWorld = actor.hand.getWorldPosition(new THREE.Vector3()),
@@ -144,7 +187,13 @@ export class CharacterFactory {
         actor.footstepTimer -= dt;
         if (actor.footstepTimer <= 0) {
           audio.play('step', 0.32);
-          actor.footstepTimer = 0.46;
+          actor.footstepTimer = actor.sliding
+            ? 0.3
+            : actor.crouched
+              ? 0.64
+              : actor.sprinting
+                ? 0.34
+                : 0.46;
         }
       } else actor.footstepTimer = 0.16;
     }

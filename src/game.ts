@@ -326,7 +326,8 @@ export class IslandGame {
     if (e.code === 'ControlLeft' || e.code === 'ControlRight') {
       const sprinting = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
       if (sprinting && this.active && this.player && this.slideTime <= 0) {
-        const forwardX = Math.sin(this.yaw), forwardZ = Math.cos(this.yaw);
+        const forwardX = Math.sin(this.yaw),
+          forwardZ = Math.cos(this.yaw);
         this.slideX = forwardX;
         this.slideZ = forwardZ;
         this.slideTime = 0.72;
@@ -440,7 +441,13 @@ export class IslandGame {
         along = toTarget.dot(this.aim);
       if (along < 1 || along > maxRange) continue;
       const perpendicular = toTarget.addScaledVector(this.aim, -along).length();
-      const hitRadius = this.aiming ? (this.weapon === 0 ? 1.05 : 2.1) : this.weapon === 0 ? 1.4 : 2.5;
+      const hitRadius = this.aiming
+        ? this.weapon === 0
+          ? 1.05
+          : 2.1
+        : this.weapon === 0
+          ? 1.4
+          : 2.5;
       if (perpendicular < hitRadius && along < best) {
         best = along;
         target = actor;
@@ -578,6 +585,11 @@ export class IslandGame {
       z = (this.keys.has('KeyW') ? 1 : 0) - (this.keys.has('KeyS') ? 1 : 0);
     const sprinting = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
     const sliding = this.slideTime > 0;
+    this.player.sprinting = sprinting && !this.crouched;
+    this.player.crouched = this.crouched;
+    this.player.sliding = sliding;
+    this.player.aiming = this.aiming;
+    this.player.moveSpeed = sliding ? 11.5 : this.crouched ? 3.8 : sprinting ? 9.2 : 6.8;
     if (this.slideTime > 0) this.slideTime = Math.max(0, this.slideTime - dt);
     if (x || z || sliding) {
       const len = Math.hypot(x, z) || 1;
@@ -632,7 +644,11 @@ export class IslandGame {
         p.z += (-dz * 0.76 + Math.sin(Math.atan2(dz, dx)) * strafe) * dt * 3.1;
         bot.root.rotation.y = Math.atan2(dx, dz) + Math.PI;
         bot.walk = true;
-      } else bot.walk = false;
+        bot.moveSpeed = 3.1;
+      } else {
+        bot.walk = false;
+        bot.moveSpeed = 0;
+      }
       if (d < 31 && bot.cooldown <= 0) {
         bot.cooldown = 1.4 + Math.random() * 1.9;
         const accuracy = clamp((32 - d) / 36, 0.12, 0.56);
@@ -726,7 +742,11 @@ export class IslandGame {
     const targetFov = this.aiming ? 48 : 70;
     this.camera.fov += (targetFov - this.camera.fov) * (1 - Math.exp(-12 * dt));
     this.camera.updateProjectionMatrix();
-    const focus = new THREE.Vector3(position.x, position.y + (this.crouched ? 1.12 : 1.52), position.z);
+    const focus = new THREE.Vector3(
+      position.x,
+      position.y + (this.crouched ? 1.12 : 1.52),
+      position.z,
+    );
     const cameraDistance = this.aiming ? 2.8 : this.cameraDistance;
     const shoulder = this.aiming ? 0.72 : 0.48;
     const cameraPosition = focus
@@ -779,7 +799,9 @@ export class IslandGame {
           dz = a.targetZ - a.root.position.z;
         a.root.position.x += dx * blend;
         a.root.position.z += dz * blend;
+        a.moveSpeed = dt > 0 ? (Math.hypot(dx, dz) * blend) / dt : 0;
         a.walk = Math.hypot(dx, dz) > 0.12;
+        a.sprinting = a.moveSpeed > 7.8;
         const turn = Math.atan2(
           Math.sin(a.targetYaw - a.root.rotation.y),
           Math.cos(a.targetYaw - a.root.rotation.y),
