@@ -484,6 +484,20 @@ export class IslandGame {
     if (reserve)
       reserve.textContent =
         slot === 0 ? String(this.reserve) : slot === 1 ? String(this.shotgunReserve) : '—';
+    // Fortnite-style selected-item readout + per-slot counts. Every
+    // ammo/potion mutation funnels back through selectWeapon(), so
+    // refreshing the counts here keeps the whole hotbar in sync.
+    const names = ['STRIKER AR', 'TACTICAL', 'SHIELD POTION'];
+    const readoutName = document.getElementById('readout-name');
+    if (readoutName) readoutName.textContent = names[slot] ?? '';
+    document
+      .getElementById('hotbar-readout')
+      ?.classList.toggle('no-reserve', slot === 2);
+    const counts = [this.ammo, this.shotgunAmmo, this.potions];
+    document.querySelectorAll<HTMLElement>('[data-count-for]').forEach((el) => {
+      const i = Number(el.dataset.countFor);
+      if (counts[i] !== undefined) el.textContent = String(counts[i]);
+    });
   }
   private reload() {
     if (this.weapon === 0 && this.ammo < 30 && this.reserve > 0) {
