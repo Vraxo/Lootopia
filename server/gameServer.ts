@@ -48,6 +48,7 @@ export class GameServer {
         build,
         room,
         x: 0,
+        y: 0,
         z: 0,
         yaw: 0,
         pitch: 0,
@@ -74,6 +75,7 @@ export class GameServer {
         id: p.id,
         name: p.name,
         x: p.x,
+        y: p.y,
         z: p.z,
         yaw: p.yaw,
         health: p.health,
@@ -102,6 +104,7 @@ export class GameServer {
         player.z = targetZ;
       }
       player.lastStateAt = now;
+      player.y = finite(msg.y, player.y, -2, 30);
       player.yaw = finite(msg.yaw, player.yaw, -Math.PI, Math.PI);
       player.pitch = finite(msg.pitch, player.pitch, -0.85, 0.85);
       player.face = finite(msg.face, player.face, -Math.PI, Math.PI);

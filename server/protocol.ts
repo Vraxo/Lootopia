@@ -8,6 +8,7 @@ export type Player = {
   build: boolean;
   room: string;
   x: number;
+  y: number;
   z: number;
   yaw: number;
   pitch: number;
@@ -37,6 +38,7 @@ export function rosterView(players: Iterable<Player>) {
     id: p.id,
     name: p.name,
     x: p.x,
+    y: p.y,
     z: p.z,
     yaw: p.yaw,
     pitch: p.pitch,

@@ -102,6 +102,7 @@ export class CharacterFactory {
       color: bot ? '#e4bf55' : '#d4fc58',
       targetX: 0,
       targetZ: 0,
+      targetY: 0,
       targetYaw: 0,
       actions: {},
       activeClip: null,
