@@ -36,7 +36,7 @@ The server is intentionally small and stateless: room membership is the playlist
 
 - **W A S D** move; **mouse** aim and fire; **Shift** sprint.
 - **Mouse** rotates the camera; **right mouse button** aims down sights (except with the potion selected); **left mouse button** fires.
-- **W A S D** move relative to facing; **Shift** sprints; hold **Ctrl** to crouch, or press it while sprinting to slide; **Space** jumps.
+- **W A S D** move relative to facing; **Shift** sprints; press **Ctrl** to toggle crouch on/off, or press it while sprinting to slide; **Space** jumps.
 - **E** collect nearby loot; **Space** jump/dodge; **R** reload; **1 / 2 / 3** switch weapons; **right mouse** uses the shield consumable.
 - Press **Escape** for the in-match side menu, resume/settings, or return to lobby. The current slice is Zero Build only. Solo, Duos, and Squads select separate queues; team revives and party matchmaking are not part of this slice.
 
@@ -53,4 +53,4 @@ The server is intentionally small and stateless: room membership is the playlist
 
 ## Third-party asset attribution
 
-The bundled `public/assets/soldier-armed.glb` derives from `soldier.glb`, the **Soldier** Mixamo character in the Three.js skeletal-animation-blending sample (kept in the repo as the build source). The Three.js example credits [Mixamo](https://www.mixamo.com/) as the source; the source GLB includes Idle, Walk, Run, and T-Pose clips, and the Crouch/Slide/Jump/Fall clips plus weapon-hold arm poses in the armed model are authored by this project's generator. Use and redistribution are subject to the applicable Mixamo/Adobe terms. See [`public/assets/SOLDIER-ATTRIBUTION.md`](public/assets/SOLDIER-ATTRIBUTION.md). Bundled interface, footsteps, and impact effects are Kenney CC0; weapon reports are synthesized locally because Fortnite's proprietary sound files are not redistributed. See [`public/audio/ATTRIBUTION.md`](public/audio/ATTRIBUTION.md). Font packages carry their respective SIL Open Font Licenses in `node_modules`.
+The bundled `public/assets/soldier-armed.glb` derives from `soldier.glb`, the **Soldier** Mixamo character in the Three.js skeletal-animation-blending sample (kept in the repo as the build source). The Three.js example credits [Mixamo](https://www.mixamo.com/) as the source; the source GLB includes Idle, Walk, Run, and T-Pose clips, and the Crouch/Slide/Jump/Fall clips plus weapon-hold arm poses in the armed model are authored by this project's generator. Use and redistribution are subject to the applicable Mixamo/Adobe terms. See [`public/assets/SOLDIER-ATTRIBUTION.md`](public/assets/SOLDIER-ATTRIBUTION.md). Bundled interface and impact effects are Kenney CC0; footsteps, slide rustle, and weapon reports are synthesized locally because Fortnite's proprietary sound files are not redistributed. See [`public/audio/ATTRIBUTION.md`](public/audio/ATTRIBUTION.md). Font packages carry their respective SIL Open Font Licenses in `node_modules`.

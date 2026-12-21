@@ -29,9 +29,11 @@ export class IslandGame {
   private yaw = 0;
   private cameraPitch = 0.18;
   private lookSensitivity = 0.0028;
-  private readonly cameraDistance = 5.6;
+  private readonly cameraDistance = 3.4;
   private aiming = false;
   private crouched = false;
+  /** Ctrl toggles crouch on/off per press (effective crouch also includes sliding). */
+  private crouchToggled = false;
   private slideTime = 0;
   private slideX = 0;
   private slideZ = 0;
@@ -97,8 +99,8 @@ export class IslandGame {
     this.actors.push(lobbyHero);
     this.camera.fov = 54;
     this.camera.updateProjectionMatrix();
-    this.camera.position.set(0, 3.7, -6.6);
-    this.camera.lookAt(0, 1.12, 0);
+    this.camera.position.set(0, 2.6, -4.8);
+    this.camera.lookAt(0, 1.05, 0);
     this.characters.loadHero(this.actors, (message) => this.onEvent('damage', message));
     this.bindEvents();
     addEventListener('resize', this.onResize);
@@ -204,6 +206,9 @@ export class IslandGame {
     this.active = true;
     this.onlineMode = config.online;
     this.elapsed = 0;
+    this.crouchToggled = false;
+    this.crouched = false;
+    this.slideTime = 0;
     this.nextStorm = 65;
     this.stormRadius = 56;
     this.stormDamageTimer = 0;
@@ -306,6 +311,9 @@ export class IslandGame {
     this.paused = false;
     this.onlineMode = false;
     this.elapsed = 0;
+    this.crouchToggled = false;
+    this.crouched = false;
+    this.slideTime = 0;
     this.health = 100;
     this.shield = 50;
     this.scene.fog = new THREE.FogExp2(0x9bbdb0, 0.0065);
@@ -316,8 +324,8 @@ export class IslandGame {
     this.actors.push(hero);
     this.camera.fov = 54;
     this.camera.updateProjectionMatrix();
-    this.camera.position.set(0, 3.7, -6.6);
-    this.camera.lookAt(0, 1.12, 0);
+    this.camera.position.set(0, 2.6, -4.8);
+    this.camera.lookAt(0, 1.05, 0);
     const ring = this.scene.getObjectByName('stormRing') as THREE.Mesh | null;
     if (ring) {
       (ring.geometry as THREE.TorusGeometry).dispose();
@@ -361,16 +369,15 @@ export class IslandGame {
         this.slideX = forwardX;
         this.slideZ = forwardZ;
         this.slideTime = 0.72;
-        this.crouched = true;
-      } else this.crouched = true;
+        audio.playSlide();
+      } else if (this.active) {
+        // Pressing Ctrl toggles crouch; it does not need to be held.
+        this.crouchToggled = !this.crouchToggled;
+      }
     }
   };
   private onKeyUp = (e: KeyboardEvent) => {
     this.keys.delete(e.code);
-    if (e.code === 'ControlLeft' || e.code === 'ControlRight') {
-      this.crouched = false;
-      this.slideTime = 0;
-    }
   };
   private onMouseMove = (e: MouseEvent) => {
     if (document.pointerLockElement === this.renderer.domElement && this.active) {
@@ -621,11 +628,15 @@ export class IslandGame {
       z = (this.keys.has('KeyW') ? 1 : 0) - (this.keys.has('KeyS') ? 1 : 0);
     const sprinting = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
     const sliding = this.slideTime > 0;
-    this.player.sprinting = sprinting && !this.crouched;
-    this.player.crouched = this.crouched;
+    // Effective crouch: the Ctrl toggle, plus the crouch forced by sliding
+    // (which releases back to the toggle state when the slide ends).
+    const crouched = this.crouchToggled || sliding;
+    this.crouched = crouched;
+    this.player.sprinting = sprinting && !crouched;
+    this.player.crouched = crouched;
     this.player.sliding = sliding;
     this.player.aiming = this.aiming;
-    this.player.moveSpeed = sliding ? 11.5 : this.crouched ? 3.8 : sprinting ? 9.2 : 6.8;
+    this.player.moveSpeed = sliding ? 11.5 : crouched ? 3.8 : sprinting ? 9.2 : 6.8;
     if (this.slideTime > 0) this.slideTime = Math.max(0, this.slideTime - dt);
     let moveDirX = 0,
       moveDirZ = 0;
@@ -633,7 +644,7 @@ export class IslandGame {
       const len = Math.hypot(x, z) || 1;
       x /= len;
       z /= len;
-      const speed = sliding ? 11.5 : this.crouched ? 3.8 : sprinting ? 9.2 : 6.8;
+      const speed = sliding ? 11.5 : crouched ? 3.8 : sprinting ? 9.2 : 6.8;
       const forwardX = Math.sin(this.yaw),
         forwardZ = Math.cos(this.yaw),
         rightX = Math.cos(this.yaw),
@@ -794,7 +805,7 @@ export class IslandGame {
       Math.cos(this.yaw) * Math.cos(this.cameraPitch),
     );
     const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
-    const targetFov = this.aiming ? 48 : 70;
+    const targetFov = this.aiming ? 48 : 64;
     this.camera.fov += (targetFov - this.camera.fov) * (1 - Math.exp(-12 * dt));
     this.camera.updateProjectionMatrix();
     const focus = new THREE.Vector3(
@@ -802,13 +813,17 @@ export class IslandGame {
       position.y + (this.crouched ? 1.12 : 1.52),
       position.z,
     );
-    const cameraDistance = this.aiming ? 2.8 : this.cameraDistance;
-    const shoulder = this.aiming ? 0.72 : 0.48;
+    const cameraDistance = this.aiming ? 2.3 : this.cameraDistance;
+    const shoulder = this.aiming ? 0.95 : 0.8;
     const cameraPosition = focus
       .clone()
       .addScaledVector(direction, -cameraDistance)
       .addScaledVector(right, shoulder);
     const lookTarget = focus.clone().addScaledVector(direction, 12);
+    // Aim slightly above the player so they sit lower in the frame
+    // (close over-shoulder framing), and keep the camera off the ground.
+    lookTarget.y += this.aiming ? 0.1 : 0.3;
+    cameraPosition.y = Math.max(cameraPosition.y, position.y + 0.4);
     if (!this.cameraInitialized) {
       this.camera.position.copy(cameraPosition);
       this.cameraLookTarget.copy(lookTarget);

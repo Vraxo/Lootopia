@@ -164,7 +164,8 @@ export class CharacterFactory {
     if (!this.model || actor.root.children.some((c) => c.userData.heroModel)) return;
     const visual = clone(this.model);
     visual.userData.heroModel = true;
-    visual.position.y = 0;
+    // Keep the template's ground lift (clone copies it); the generator
+    // grounds every clip's soles at y=0, so no offset is needed here.
     visual.traverse((o) => {
       if (o instanceof THREE.Mesh) {
         o.castShadow = true;
@@ -232,21 +233,13 @@ export class CharacterFactory {
     }
     actor.mixer.update(dt);
     this.updateWeaponMotion(actor, dt);
-    if (!actor.bot && !actor.remote) {
-      if (actor.walk) {
-        actor.footstepTimer -= dt;
-        if (actor.footstepTimer <= 0) {
-          audio.play('step', 0.32);
-          actor.footstepTimer = actor.sliding
-            ? 0.3
-            : actor.crouched
-              ? 0.64
-              : actor.sprinting
-                ? 0.34
-                : 0.46;
-        }
-      } else actor.footstepTimer = 0.16;
-    }
+    if (!actor.bot && !actor.remote && actor.walk && !actor.sliding) {
+      actor.footstepTimer -= dt;
+      if (actor.footstepTimer <= 0) {
+        audio.playStep(actor.crouched ? 'crouch' : actor.sprinting ? 'sprint' : 'walk');
+        actor.footstepTimer = actor.crouched ? 0.64 : actor.sprinting ? 0.34 : 0.46;
+      }
+    } else if (!actor.walk) actor.footstepTimer = 0.16;
   }
 
   private selectClip(actor: Actor): CharacterClipName {
