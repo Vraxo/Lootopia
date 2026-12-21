@@ -223,7 +223,7 @@
           <div class="control-legend">
             <span><b>W A S D</b> MOVE</span><span><b>SHIFT</b> SPRINT</span
             ><span><b>CTRL</b> TOGGLE CROUCH · SLIDE</span><span><b>RMB</b> AIM · <b>LMB</b> FIRE</span
-            ><span><b>R</b> RELOAD</span><span><b>SPACE</b> JUMP</span><span><b>M</b> MAP</span>
+            ><span><b>R</b> RELOAD</span><span><b>SPACE</b> JUMP</span><span><b>M</b> MAP</span><span><b>B</b> EMOTE</span>
           </div>
         </div>
       </section>
@@ -273,6 +273,20 @@
           <button id="return-lobby" class="confirm-button">RETURN TO LOBBY <span>→</span></button>
         </div>
       </section>
+      <div id="emote-wheel" class="emote-wheel hidden" role="dialog" aria-label="Emote wheel">
+        <div class="emote-ring"></div>
+        <button class="emote-seg selected" data-slot="0" style="--a: 0deg"><span>♪</span></button>
+        <button class="emote-seg locked" data-slot="1" style="--a: 45deg"><span>🔒</span></button>
+        <button class="emote-seg locked" data-slot="2" style="--a: 90deg"><span>🔒</span></button>
+        <button class="emote-seg locked" data-slot="3" style="--a: 135deg"><span>🔒</span></button>
+        <button class="emote-seg locked" data-slot="4" style="--a: 180deg"><span>🔒</span></button>
+        <button class="emote-seg locked" data-slot="5" style="--a: 225deg"><span>🔒</span></button>
+        <button class="emote-seg locked" data-slot="6" style="--a: 270deg"><span>🔒</span></button>
+        <button class="emote-seg locked" data-slot="7" style="--a: 315deg"><span>🔒</span></button>
+        <div class="emote-center">EMOTES</div>
+        <div id="emote-wheel-label" class="emote-wheel-label">DEFAULT DANCE</div>
+        <p class="emote-wheel-hint">B / CLICK — EMOTE · ESC — CLOSE</p>
+      </div>
       <div id="toast" class="toast hidden"></div>
     </div>
     <script type="module" src="./src/main.ts"></script>

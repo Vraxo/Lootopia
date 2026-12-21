@@ -29,6 +29,7 @@ const CLIP_NAMES: CharacterClipName[] = [
   'RunBack',
   'SprintBack',
   'CrouchBack',
+  'Dance',
 ];
 /** Ground speed (m/s) each locomotion cycle was authored for. */
 // The UAL clips are realistic-speed mocap, so these values are cadence
@@ -297,17 +298,17 @@ export class CharacterFactory {
     // still accommodate the crosshair to a partial extent (floor of 0.5).
     // While sprinting the aim layer releases entirely: the baked Sprint
     // clip (free arm swing) plays and the weapon is holstered.
-    const aimTarget = actor.aiming || actor.firing ? 1 : actor.sprinting ? 0 : 0.5;
+    const aimTarget = actor.aiming || actor.firing ? 1 : actor.sprinting || actor.emoting ? 0 : 0.5;
     const aimRate = aimTarget > actor.aimAmount ? 14 : 8;
     actor.aimAmount += (aimTarget - actor.aimAmount) * (1 - Math.exp(-aimRate * dt));
-    const carryTarget = actor.sprinting && !actor.firing ? 1 : 0;
+    const carryTarget = (actor.sprinting || actor.emoting) && !actor.firing ? 1 : 0;
     const carryRate = carryTarget > actor.carryAmount ? 12 : 10;
     actor.carryAmount += (carryTarget - actor.carryAmount) * (1 - Math.exp(-carryRate * dt));
     // Holster timing follows carryAmount: hidden while hands-free.
     const weaponVisible = actor.carryAmount < 0.4;
     if (actor.rifle) actor.rifle.visible = weaponVisible;
     if (actor.shotgun) actor.shotgun.visible = weaponVisible;
-    if (actor.aimAmount > 0.001 && actor.socket && (!actor.sprinting || actor.firing))
+    if (actor.aimAmount > 0.001 && actor.socket && (!(actor.sprinting || actor.emoting) || actor.firing))
       this.applyAim(actor, dt);
     if (actor.rifle) this.updateWeaponMotion(actor, dt);
     if (!actor.bot && !actor.remote && actor.walk && !actor.sliding && !actor.airborne) {
@@ -541,6 +542,7 @@ export class CharacterFactory {
   }
 
   private selectClip(actor: Actor): CharacterClipName {
+    if (actor.emoting) return 'Dance';
     if (actor.isLobbyHero) return 'IdleUnarmed'; // lobby presentation: empty hands
     if (actor.airborne) return actor.airTime > 0.3 ? 'Fall' : 'Jump';
     if (actor.sliding) return 'Slide';

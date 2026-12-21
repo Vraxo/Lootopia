@@ -32,6 +32,8 @@ export class IslandGame {
   private lookSensitivity = 0.0028;
   private readonly cameraDistance = 3.4;
   private aiming = false;
+  emoteWheelOpen = false;
+  onEmoteWheelMove: ((dx: number, dy: number) => void) | null = null;
   private crouched = false;
   /** Ctrl toggles crouch on/off per press (effective crouch also includes sliding). */
   private crouchToggled = false;
@@ -133,6 +135,12 @@ export class IslandGame {
   }
   setLookSensitivity(value: number) {
     this.lookSensitivity = clamp(value, 0.5, 2) * 0.0028;
+  }
+  setEmoting(on: boolean) {
+    const actor = this.lobby ? this.actors.find((a) => a.id === 'lobby') : this.player;
+    if (!actor) return;
+    actor.emoting = on;
+    if (on) actor.actions.Dance?.reset();
   }
   captureMouse() {
     if (this.active) this.renderer.domElement.requestPointerLock?.();
@@ -406,6 +414,10 @@ export class IslandGame {
   };
   private onMouseMove = (e: MouseEvent) => {
     if (document.pointerLockElement === this.renderer.domElement && this.active) {
+      if (this.emoteWheelOpen) {
+        this.onEmoteWheelMove?.(e.movementX, e.movementY);
+        return;
+      }
       // Mouse movement describes camera motion, opposite the direction the world moves.
       const sensitivity = this.lookSensitivity * (this.aiming ? 0.62 : 1);
       this.yaw -= e.movementX * sensitivity;
@@ -414,7 +426,7 @@ export class IslandGame {
     }
   };
   private onMouseDown = (e: MouseEvent) => {
-    if (!this.active || this.paused) return;
+    if (!this.active || this.paused || this.emoteWheelOpen) return;
     if (e.button === 0) {
       this.fireHeld = true;
       if (document.pointerLockElement !== this.renderer.domElement)
@@ -669,6 +681,8 @@ export class IslandGame {
     this.player.sliding = sliding;
     this.player.aiming = this.aiming;
     this.player.movingBack = z < 0;
+    if (x !== 0 || z !== 0 || sliding || this.aiming || this.fireHeld || p.y > 0.02)
+      this.player.emoting = false;
     this.player.moveSpeed = speed;
     if (this.slideTime > 0) this.slideTime = Math.max(0, this.slideTime - dt);
     let moveDirX = 0,
