@@ -185,41 +185,38 @@
   background: #e1ff83;
 }
 
-/* Keep the original Lootopia art direction, but use the character-first lobby composition. */
-@media (min-width: 761px) {
-  .lobby-bottom {
-    bottom: 132px;
-    left: 5.2%;
-    display: block;
+/* Lobby stage layout: drop the side column and badge on smaller screens. */
+@media (max-width: 980px) {
+  .lobby-left {
+    display: none;
   }
 
-  .party-panel {
-    position: fixed;
-    z-index: 2;
-    top: 104px;
-    left: 50%;
-    width: 310px;
-    transform: translateX(-50%);
-    padding: 7px 0;
+  .level-badge {
+    display: none;
+  }
+}
+
+@media (max-width: 680px) {
+  .party-card.empty {
+    display: none;
   }
 
-  .party-slots {
+  .party-row {
     justify-content: center;
+    top: 9%;
   }
 
-  .party-slot {
-    min-width: 142px;
+  .mode-card {
+    width: 190px;
   }
 
   .play-stack {
-    position: absolute;
-    left: 0;
-    bottom: -82px;
-    width: 270px;
+    width: 168px;
   }
 
-  .lobby-right {
-    bottom: auto;
-    top: 25px;
+  .lobby-bottom {
+    left: 3%;
+    right: 3%;
+    bottom: 16px;
   }
 }

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Pickup } from './types';
 
 export class IslandWorld {
+  readonly group = new THREE.Group();
   private snowPoints: THREE.Points | null = null;
   private snowSpeeds: Float32Array | null = null;
   private snowCx = 0;
@@ -10,9 +11,11 @@ export class IslandWorld {
     private readonly scene: THREE.Scene,
     private readonly obstacles: THREE.Object3D[],
     private readonly pickups: Pickup[],
-  ) {}
+  ) {
+    this.scene.add(this.group);
+  }
   buildIsland() {
-    this.scene.add(new THREE.HemisphereLight(0xbfe3ff, 0x6f9e52, 1.55));
+    this.group.add(new THREE.HemisphereLight(0xbfe3ff, 0x6f9e52, 1.55));
     const sun = new THREE.DirectionalLight(0xfff1cf, 3.4);
     sun.position.set(-32, 52, 25);
     sun.castShadow = true;
@@ -22,7 +25,7 @@ export class IslandWorld {
     sun.shadow.camera.top = 85;
     sun.shadow.camera.bottom = -85;
     sun.shadow.bias = -0.00025;
-    this.scene.add(sun);
+    this.group.add(sun);
     // Gradient sky dome: saturated azure zenith to a pale horizon.
     const skyCanvas = document.createElement('canvas');
     skyCanvas.width = 4;
@@ -48,7 +51,7 @@ export class IslandWorld {
       }),
     );
     sky.position.y = -12;
-    this.scene.add(sky);
+    this.group.add(sky);
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(240, 240),
       new THREE.MeshStandardMaterial({ color: 0x61a945, roughness: 1 }),
@@ -56,7 +59,7 @@ export class IslandWorld {
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     ground.name = 'terrain';
-    this.scene.add(ground);
+    this.group.add(ground);
     const patchColors = [0x74bc4e, 0x4e9c3f, 0xa8c256, 0x86bd52];
     for (let i = 0; i < 64; i++) {
       const x = (Math.random() - 0.5) * 190,
@@ -70,7 +73,7 @@ export class IslandWorld {
       m.rotation.x = -Math.PI / 2;
       m.position.set(x, 0.012 + i * 0.00001, z);
       m.receiveShadow = true;
-      this.scene.add(m);
+      this.group.add(m);
     }
     // Softly faceted rocky ridges define the playable island perimeter.
     for (let i = 0; i < 24; i++) {
@@ -88,7 +91,7 @@ export class IslandWorld {
       rock.position.set(Math.cos(a) * r, h * 0.45, Math.sin(a) * r);
       rock.castShadow = true;
       rock.receiveShadow = true;
-      this.scene.add(rock);
+      this.group.add(rock);
     }
     // A small, hand-built island with recognizable POIs, paths, pines, and boulders.
     this.makePOI(-31, -19, 'THE WILDS', 0x5da24c);
@@ -114,7 +117,7 @@ export class IslandWorld {
       rock.position.set(x, 0.45, z);
       rock.scale.y = 0.6;
       rock.castShadow = true;
-      this.scene.add(rock);
+      this.group.add(rock);
     }
     this.makeLootChest(-2, 4);
     this.makeLootChest(27, 18);
@@ -129,7 +132,7 @@ export class IslandWorld {
     );
     sea.rotation.x = -Math.PI / 2;
     sea.position.y = -10;
-    this.scene.add(sea);
+    this.group.add(sea);
     for (let i = 0; i < 22; i++) {
       const hill = new THREE.Mesh(
         new THREE.ConeGeometry(15 + Math.random() * 14, 22 + Math.random() * 32, 6),
@@ -138,7 +141,7 @@ export class IslandWorld {
       const a = (i / 22) * Math.PI * 2;
       hill.position.set(Math.cos(a) * 130, 0, Math.sin(a) * 130);
       hill.rotation.y = Math.random();
-      this.scene.add(hill);
+      this.group.add(hill);
     }
     // Storm boundary / horizon ring.
     const ring = new THREE.Mesh(
@@ -148,7 +151,7 @@ export class IslandWorld {
     ring.rotation.x = Math.PI / 2;
     ring.position.y = 0.35;
     ring.name = 'stormRing';
-    this.scene.add(ring);
+    this.group.add(ring);
   }
   private makeSnowPOI(cx: number, cz: number) {
     this.snowCx = cx;
@@ -157,7 +160,7 @@ export class IslandWorld {
     groundDisc.rotation.x = -Math.PI / 2;
     groundDisc.position.set(cx, 0.015, cz);
     groundDisc.receiveShadow = true;
-    this.scene.add(groundDisc);
+    this.group.add(groundDisc);
     const inner = new THREE.Mesh(
       new THREE.CircleGeometry(9.5, 24),
       new THREE.MeshStandardMaterial({ color: 0xf4fafe, roughness: 0.95 }),
@@ -165,7 +168,7 @@ export class IslandWorld {
     inner.rotation.x = -Math.PI / 2;
     inner.position.set(cx, 0.022, cz);
     inner.receiveShadow = true;
-    this.scene.add(inner);
+    this.group.add(inner);
     // Frozen pond
     const pond = new THREE.Mesh(
       new THREE.CircleGeometry(4.4, 24),
@@ -174,7 +177,7 @@ export class IslandWorld {
     pond.rotation.x = -Math.PI / 2;
     pond.position.set(cx - 6.5, 0.028, cz + 5.5);
     pond.receiveShadow = true;
-    this.scene.add(pond);
+    this.group.add(pond);
     // Snow drifts
     for (let i = 0; i < 7; i++) {
       const drift = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), snowMat);
@@ -185,7 +188,7 @@ export class IslandWorld {
       drift.rotation.y = a;
       drift.receiveShadow = true;
       drift.castShadow = true;
-      this.scene.add(drift);
+      this.group.add(drift);
     }
     // Ice rocks
     for (let i = 0; i < 6; i++) {
@@ -203,7 +206,7 @@ export class IslandWorld {
       ice.rotation.y = a * 2;
       ice.castShadow = true;
       ice.receiveShadow = true;
-      this.scene.add(ice);
+      this.group.add(ice);
     }
     // Snowy pines around the clearing
     for (let i = 0; i < 14; i++) {
@@ -237,7 +240,7 @@ export class IslandWorld {
     cabin.add(door);
     cabin.position.set(cx + 5, 0, cz - 4);
     cabin.rotation.y = 0.5;
-    this.scene.add(cabin);
+    this.group.add(cabin);
     this.obstacles.push(cabin);
     // Snowman
     const snowman = new THREE.Group();
@@ -262,10 +265,10 @@ export class IslandWorld {
     }
     snowman.position.set(cx - 2.5, 0, cz + 2.5);
     snowman.rotation.y = 0.7;
-    this.scene.add(snowman);
+    this.group.add(snowman);
     const label = this.makeWorldLabel('FROSTY PEAKS');
     label.position.set(cx, 8, cz);
-    this.scene.add(label);
+    this.group.add(label);
     // Gentle falling snow over the clearing
     const COUNT = 550;
     const positions = new Float32Array(COUNT * 3);
@@ -289,7 +292,7 @@ export class IslandWorld {
       }),
     );
     this.snowPoints.frustumCulled = false;
-    this.scene.add(this.snowPoints);
+    this.group.add(this.snowPoints);
   }
 
   private makeSnowPine(x: number, z: number, s: number) {
@@ -299,7 +302,7 @@ export class IslandWorld {
     );
     trunk.position.set(x, 1.1 * s, z);
     trunk.castShadow = true;
-    this.scene.add(trunk);
+    this.group.add(trunk);
     const greens = [0x1f6b3a, 0x2a7d46, 0x1a5c31];
     for (let j = 0; j < 3; j++) {
       const cone = new THREE.Mesh(
@@ -308,7 +311,7 @@ export class IslandWorld {
       );
       cone.position.set(x, (2 + j * 0.8) * s, z);
       cone.castShadow = true;
-      this.scene.add(cone);
+      this.group.add(cone);
     }
     // Snow cap matched to the top tier's slope
     const cap = new THREE.Mesh(
@@ -317,7 +320,7 @@ export class IslandWorld {
     );
     cap.position.set(x, 4.15 * s, z);
     cap.castShadow = true;
-    this.scene.add(cap);
+    this.group.add(cap);
   }
 
   /** Falling snow drift over the Frosty Peaks clearing. */
@@ -342,7 +345,7 @@ export class IslandWorld {
     );
     trunk.position.set(x, 1.1 * s, z);
     trunk.castShadow = true;
-    this.scene.add(trunk);
+    this.group.add(trunk);
     const greens = [0x2e7f45, 0x3f9c57, 0x256e3a];
     for (let j = 0; j < 3; j++) {
       const cone = new THREE.Mesh(
@@ -356,7 +359,7 @@ export class IslandWorld {
       );
       cone.position.set(x, (2 + j * 0.8) * s, z);
       cone.castShadow = true;
-      this.scene.add(cone);
+      this.group.add(cone);
     }
   }
   private makePOI(x: number, z: number, name: string, color: number) {
@@ -366,14 +369,14 @@ export class IslandWorld {
     );
     base.position.set(x, 0.15, z);
     base.receiveShadow = true;
-    this.scene.add(base);
+    this.group.add(base);
     const path = new THREE.Mesh(
       new THREE.BoxGeometry(1.4, 0.06, 23),
       new THREE.MeshStandardMaterial({ color: 0xcaa66b, roughness: 1 }),
     );
     path.position.set(x * 0.5, 0.05, z * 0.5);
     path.rotation.y = Math.atan2(x, z);
-    this.scene.add(path);
+    this.group.add(path);
     for (let i = 0; i < 5; i++) {
       const w = 3 + Math.random() * 2,
         h = 2.5 + Math.random() * 2.5,
@@ -399,12 +402,12 @@ export class IslandWorld {
         bz = z + (Math.random() - 0.5) * 12;
       building.position.set(bx, 0, bz);
       building.rotation.y = Math.random() * Math.PI;
-      this.scene.add(building);
+      this.group.add(building);
       this.obstacles.push(building);
     }
     const label = this.makeWorldLabel(name);
     label.position.set(x, 8, z);
-    this.scene.add(label);
+    this.group.add(label);
   }
   private makeWorldLabel(text: string) {
     const canvas = document.createElement('canvas');
@@ -451,7 +454,7 @@ export class IslandWorld {
     glow.position.y = 1.2;
     chest.add(glow);
     chest.position.set(x, 0.05, z);
-    this.scene.add(chest);
+    this.group.add(chest);
   }
   private makePickup(x: number, z: number, kind: 'ammo' | 'shield') {
     const mesh = new THREE.Group();
@@ -478,7 +481,7 @@ export class IslandWorld {
     mesh.add(light);
     mesh.position.set(x, 1, z);
     mesh.userData.baseY = 1;
-    this.scene.add(mesh);
+    this.group.add(mesh);
     this.pickups.push({ mesh, kind, available: true, phase: Math.random() * Math.PI * 2 });
   }
 }

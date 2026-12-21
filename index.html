@@ -34,23 +34,38 @@
         </div>
       </header>
       <main id="lobby" class="lobby">
-        <div class="season-tag">
-          <span class="season-spark">✦</span> CHAPTER 04 <span class="tag-divider"></span> SEASON
-          ZERO
-        </div>
-        <section class="hero-copy">
-          <p class="eyebrow"><span class="eyebrow-line"></span> THE ISLAND IS YOURS</p>
-          <h1>DROP<br /><em>IN.</em></h1>
-          <p class="hero-description">
-            A new island. A fresh start.<br />Make this match <strong>yours.</strong>
-          </p>
-          <div class="season-progress">
-            <div class="progress-label">
-              <span>SEASON 0</span><span>ENDS IN <b>12D 08H</b></span>
-            </div>
-            <div class="progress-track"><span></span></div>
+        <aside class="lobby-left">
+          <div class="news-card">
+            <span class="news-pill">NEW</span>
+            <div class="news-title">SEASON<br /><strong>ZERO</strong></div>
+            <p class="news-note">NEW DROP · FROSTY PEAKS HAS LANDED</p>
+            <div class="news-dots"><i></i><i class="active"></i><i></i></div>
           </div>
-        </section>
+          <div class="event-card">
+            <span class="event-icon">◈</span
+            ><span><small>DAILY QUEST</small><b>LAND AT THE WILDS</b></span
+            ><span class="event-reward">+500 XP</span>
+          </div>
+          <div id="matchmaking-panel" class="matchmaking-panel hidden">
+            <b>MATCHMAKING</b>
+            <p id="matchmaking-status">Finding match...</p>
+            <p id="matchmaking-elapsed">Elapsed: 0:00</p>
+            <button id="matchmaking-cancel" class="mm-cancel">CANCEL</button>
+          </div>
+        </aside>
+        <div class="party-row" aria-label="Your party">
+          <button id="invite-button" class="party-card empty" title="Invite a friend"
+            ><span class="party-plus-ring">+</span></button
+          >
+          <div class="party-card self">
+            <span class="slot-avatar">R</span
+            ><span class="party-copy"><b>RANGER</b><small>YOU · READY!</small></span
+            ><i class="party-dot"></i>
+          </div>
+          <button class="party-card empty party-plus-alt" title="Invite a friend"
+            ><span class="party-plus-ring">+</span></button
+          >
+        </div>
         <section class="lobby-bottom">
           <button id="mode-card" class="mode-card" aria-label="Choose game mode">
             <span class="mode-icon"
@@ -64,19 +79,6 @@
             >
             <span class="mode-chevron">⌃</span>
           </button>
-          <div class="party-panel">
-            <div class="party-label">
-              YOUR PARTY <span class="party-online"><i></i> PRIVATE</span>
-            </div>
-            <div class="party-slots">
-              <div class="party-slot self">
-                <span class="slot-avatar">R</span><b>RANGER</b><small>YOU</small>
-              </div>
-              <button id="invite-button" class="party-slot invite-slot">
-                <span class="invite-plus">+</span><b>INVITE A FRIEND</b>
-              </button>
-            </div>
-          </div>
           <div class="play-stack">
             <button id="play-button" class="play-button">
               <span>PLAY</span><span class="play-arrow">➜</span>
@@ -85,20 +87,8 @@
               <span class="queue-dot"></span><span id="queue-label">READY WHEN YOU ARE</span>
             </div>
           </div>
+          <div class="level-badge" aria-label="Level 12"><small>LVL</small><b>12</b><i></i></div>
         </section>
-        <aside class="lobby-right">
-          <div class="island-card">
-            <div class="live-pill"><i></i> ISLAND LIVE</div>
-            <div class="island-title">THE<br /><strong>WILDS</strong></div>
-            <div class="island-note">EXPLORE A NEW FRONTIER</div>
-            <div class="island-meta"><span>✦ 12 LOCATIONS</span><span>↗ 0.8.4</span></div>
-          </div>
-          <div class="event-card">
-            <span class="event-icon">◈</span
-            ><span><small>DAILY QUEST</small><b>LAND AT THE WILDS</b></span
-            ><span class="event-reward">+500 XP</span>
-          </div>
-        </aside>
       </main>
       <section id="mode-modal" class="modal hidden" aria-label="Select game mode">
         <div class="modal-backdrop"></div>
