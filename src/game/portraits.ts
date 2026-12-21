@@ -11,9 +11,7 @@ export function installItemPortraits() {
   try {
     const urls = renderItemPortraits();
     for (const [item, url] of Object.entries(urls)) {
-      const img = document.querySelector<HTMLImageElement>(
-        `img[data-item-portrait="${item}"]`,
-      );
+      const img = document.querySelector<HTMLImageElement>(`img[data-item-portrait="${item}"]`);
       if (img) img.src = url;
     }
   } catch (err) {
@@ -70,8 +68,7 @@ export function renderItemPortraits(): Record<string, string> {
     const size = rotBox.getSize(new THREE.Vector3());
     const fovY = THREE.MathUtils.degToRad(camera.fov);
     const fovX = 2 * Math.atan(Math.tan(fovY / 2) * camera.aspect);
-    const dist =
-      Math.max(size.y / 2 / Math.tan(fovY / 2), size.x / 2 / Math.tan(fovX / 2)) * 1.18;
+    const dist = Math.max(size.y / 2 / Math.tan(fovY / 2), size.x / 2 / Math.tan(fovX / 2)) * 1.18;
     camera.position.set(0, dist * 0.16, dist);
     camera.lookAt(0, 0, 0);
     renderer.render(scene, camera);

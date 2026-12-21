@@ -77,11 +77,7 @@ export function applyAim(actor: Actor, dt: number) {
   const dampBone = (
     bone: THREE.Object3D | undefined,
     key:
-      | 'steadySpine1'
-      | 'steadySpine2'
-      | 'steadyRightArm'
-      | 'steadyRightForeArm'
-      | 'steadyRightHand',
+      'steadySpine1' | 'steadySpine2' | 'steadyRightArm' | 'steadyRightForeArm' | 'steadyRightHand',
   ) => {
     if (!bone) return;
     const worldQ = bone.getWorldQuaternion(new THREE.Quaternion());
@@ -143,13 +139,8 @@ export function applyAim(actor: Actor, dt: number) {
     if (bones.RightHand) applyDelta(bones.RightHand, fracDelta(corrNow(), 0.15));
     if (bones.LeftArm && bones.LeftForeArm && bones.LeftHand) {
       const origin = socket.getWorldPosition(new THREE.Vector3());
-      const gunUp = new THREE.Vector3(0, 1, 0)
-        .addScaledVector(effDir, -effDir.y)
-        .normalize();
-      const foreTarget = origin
-        .clone()
-        .addScaledVector(effDir, 0.2)
-        .addScaledVector(gunUp, -0.045);
+      const gunUp = new THREE.Vector3(0, 1, 0).addScaledVector(effDir, -effDir.y).normalize();
+      const foreTarget = origin.clone().addScaledVector(effDir, 0.2).addScaledVector(gunUp, -0.045);
       const pole = new THREE.Vector3(0, -1, 0).addScaledVector(effDir, -0.35);
       solveArmIK(
         bones.LeftArm,

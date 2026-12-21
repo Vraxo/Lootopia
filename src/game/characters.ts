@@ -47,9 +47,7 @@ export class CharacterFactory {
 
   async loadHero(actors: Actor[], onError: (message: string) => void) {
     try {
-      const gltf = await this.loader.loadAsync(
-        `${import.meta.env.BASE_URL}assets/ual-armed.glb`,
-      );
+      const gltf = await this.loader.loadAsync(`${import.meta.env.BASE_URL}assets/ual-armed.glb`);
       this.model = gltf.scene;
       this.clips = new Map(gltf.animations.map((clip) => [clip.name, clip]));
       this.model.traverse((o) => {
@@ -328,7 +326,11 @@ export class CharacterFactory {
     const weaponVisible = actor.carryAmount < 0.4;
     if (actor.rifle) actor.rifle.visible = weaponVisible;
     if (actor.shotgun) actor.shotgun.visible = weaponVisible;
-    if (actor.aimAmount > 0.001 && actor.socket && (!(actor.sprinting || actor.emoting) || actor.firing))
+    if (
+      actor.aimAmount > 0.001 &&
+      actor.socket &&
+      (!(actor.sprinting || actor.emoting) || actor.firing)
+    )
       applyAim(actor, dt);
     if (actor.rifle) updateWeaponMotion(actor, dt);
     if (!actor.bot && !actor.remote && actor.walk && !actor.sliding && !actor.airborne) {
@@ -345,5 +347,4 @@ export class CharacterFactory {
       }
     } else if (!actor.walk || actor.airborne) actor.footstepTimer = 0.16;
   }
-
 }

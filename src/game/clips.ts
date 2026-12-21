@@ -51,12 +51,7 @@ export function selectClip(actor: Actor): CharacterClipName {
 
 export function fadeDuration(from: CharacterClipName | null, to: CharacterClipName): number {
   if (to === 'Slide') return 0.07;
-  if (
-    from === 'CrouchIdle' ||
-    from === 'CrouchWalk' ||
-    to === 'CrouchIdle' ||
-    to === 'CrouchWalk'
-  )
+  if (from === 'CrouchIdle' || from === 'CrouchWalk' || to === 'CrouchIdle' || to === 'CrouchWalk')
     return 0.17;
   return 0.14;
 }
