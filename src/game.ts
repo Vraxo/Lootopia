@@ -105,7 +105,7 @@ export class IslandGame {
     this.renderer.toneMappingExposure = 1.1;
     this.island = new IslandWorld(this.scene, this.colliders, this.pickups);
     this.island.buildIsland();
-    this.physics = new PhysicsWorld(this.colliders);
+    this.physics = PhysicsWorld.create(this.colliders);
     this.island.group.visible = false;
     this.lobbyStage = buildLobbyStage();
     this.scene.add(this.lobbyStage);
@@ -334,6 +334,7 @@ export class IslandGame {
     this.renderer.dispose();
   }
   private removeActor(actor: Actor) {
+    this.physics?.removeBody(actor);
     this.scene.remove(actor.root);
     actor.mixer?.stopAllAction();
     actor.root.traverse((child) => {
