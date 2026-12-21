@@ -650,8 +650,10 @@ export class IslandGame {
       const speed = sliding ? 11.5 : crouched ? 3.8 : sprinting ? 9.2 : 6.8;
       const forwardX = Math.sin(this.yaw),
         forwardZ = Math.cos(this.yaw),
-        rightX = Math.cos(this.yaw),
-        rightZ = -Math.sin(this.yaw);
+        // True screen-right in this convention (forward is +Z at yaw 0,
+        // so screen-right is -X there): D strafes right, A strafes left.
+        rightX = -Math.cos(this.yaw),
+        rightZ = Math.sin(this.yaw);
       moveDirX = sliding ? this.slideX : rightX * x + forwardX * z;
       moveDirZ = sliding ? this.slideZ : rightZ * x + forwardZ * z;
       const nx = p.x + moveDirX * speed * dt,
