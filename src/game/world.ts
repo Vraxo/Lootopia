@@ -8,8 +8,8 @@ export class IslandWorld {
     private readonly pickups: Pickup[],
   ) {}
   buildIsland() {
-    this.scene.add(new THREE.HemisphereLight(0xe4f7f0, 0x415747, 2.1));
-    const sun = new THREE.DirectionalLight(0xffe8b2, 3.4);
+    this.scene.add(new THREE.HemisphereLight(0xbfe3ff, 0x6f9e52, 1.55));
+    const sun = new THREE.DirectionalLight(0xfff1cf, 3.4);
     sun.position.set(-32, 52, 25);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -19,15 +19,41 @@ export class IslandWorld {
     sun.shadow.camera.bottom = -85;
     sun.shadow.bias = -0.00025;
     this.scene.add(sun);
+    // Gradient sky dome: saturated azure zenith to a pale horizon.
+    const skyCanvas = document.createElement('canvas');
+    skyCanvas.width = 4;
+    skyCanvas.height = 512;
+    const sc = skyCanvas.getContext('2d')!;
+    const grad = sc.createLinearGradient(0, 0, 0, 512);
+    grad.addColorStop(0, '#2470c8');
+    grad.addColorStop(0.45, '#4aa3e8');
+    grad.addColorStop(0.72, '#8fd0f5');
+    grad.addColorStop(0.88, '#cdeefb');
+    grad.addColorStop(1, '#e8f7fd');
+    sc.fillStyle = grad;
+    sc.fillRect(0, 0, 4, 512);
+    const skyTex = new THREE.CanvasTexture(skyCanvas);
+    skyTex.colorSpace = THREE.SRGBColorSpace;
+    const sky = new THREE.Mesh(
+      new THREE.SphereGeometry(420, 24, 12),
+      new THREE.MeshBasicMaterial({
+        map: skyTex,
+        side: THREE.BackSide,
+        fog: false,
+        depthWrite: false,
+      }),
+    );
+    sky.position.y = -12;
+    this.scene.add(sky);
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(240, 240),
-      new THREE.MeshStandardMaterial({ color: 0x718c62, roughness: 1 }),
+      new THREE.MeshStandardMaterial({ color: 0x61a945, roughness: 1 }),
     );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     ground.name = 'terrain';
     this.scene.add(ground);
-    const patchColors = [0x8b9a63, 0x667f59, 0x9e996d, 0x809369];
+    const patchColors = [0x74bc4e, 0x4e9c3f, 0xa8c256, 0x86bd52];
     for (let i = 0; i < 64; i++) {
       const x = (Math.random() - 0.5) * 190,
         z = (Math.random() - 0.5) * 190;
@@ -50,7 +76,7 @@ export class IslandWorld {
       const rock = new THREE.Mesh(
         new THREE.DodecahedronGeometry(10, 1),
         new THREE.MeshStandardMaterial({
-          color: i % 3 === 0 ? 0x627365 : 0x596c5f,
+          color: i % 3 === 0 ? 0x93826c : 0x7e7365,
           roughness: 0.98,
         }),
       );
@@ -61,10 +87,10 @@ export class IslandWorld {
       this.scene.add(rock);
     }
     // A small, hand-built island with recognizable POIs, paths, pines, and boulders.
-    this.makePOI(-31, -19, 'THE WILDS', 0x7c9069);
-    this.makePOI(31, 20, 'OLD FORT', 0x948666);
-    this.makePOI(4, -39, 'PINEWATCH', 0x66846d);
-    this.makePOI(-34, 34, 'SUNSET CAMP', 0x8a815e);
+    this.makePOI(-31, -19, 'THE WILDS', 0x5da24c);
+    this.makePOI(31, 20, 'OLD FORT', 0xb28c55);
+    this.makePOI(4, -39, 'PINEWATCH', 0x4d9066);
+    this.makePOI(-34, 34, 'SUNSET CAMP', 0xc48a4a);
     for (let i = 0; i < 130; i++) {
       const x = (Math.random() - 0.5) * 145,
         z = (Math.random() - 0.5) * 145;
@@ -78,7 +104,7 @@ export class IslandWorld {
       if (Math.hypot(x, z) < 12) continue;
       const rock = new THREE.Mesh(
         new THREE.DodecahedronGeometry(0.7 + Math.random() * 1.5, 0),
-        new THREE.MeshStandardMaterial({ color: 0x828573, roughness: 1 }),
+        new THREE.MeshStandardMaterial({ color: 0x9c8f7a, roughness: 1 }),
       );
       rock.position.set(x, 0.45, z);
       rock.scale.y = 0.6;
@@ -94,7 +120,7 @@ export class IslandWorld {
     // A distant sea plane and a low skyline keep the island visually grounded.
     const sea = new THREE.Mesh(
       new THREE.PlaneGeometry(800, 800),
-      new THREE.MeshStandardMaterial({ color: 0x638f94, roughness: 0.38, metalness: 0.08 }),
+      new THREE.MeshStandardMaterial({ color: 0x27a8cf, roughness: 0.22, metalness: 0.08 }),
     );
     sea.rotation.x = -Math.PI / 2;
     sea.position.y = -10;
@@ -102,7 +128,7 @@ export class IslandWorld {
     for (let i = 0; i < 22; i++) {
       const hill = new THREE.Mesh(
         new THREE.ConeGeometry(15 + Math.random() * 14, 22 + Math.random() * 32, 6),
-        new THREE.MeshStandardMaterial({ color: 0x718278, roughness: 1 }),
+        new THREE.MeshStandardMaterial({ color: 0x5da27e, roughness: 1 }),
       );
       const a = (i / 22) * Math.PI * 2;
       hill.position.set(Math.cos(a) * 130, 0, Math.sin(a) * 130);
@@ -122,12 +148,12 @@ export class IslandWorld {
   private makePine(x: number, z: number, s: number) {
     const trunk = new THREE.Mesh(
       new THREE.CylinderGeometry(0.16 * s, 0.28 * s, 2.2 * s, 6),
-      new THREE.MeshStandardMaterial({ color: 0x5e4936, roughness: 1 }),
+      new THREE.MeshStandardMaterial({ color: 0x7d5636, roughness: 1 }),
     );
     trunk.position.set(x, 1.1 * s, z);
     trunk.castShadow = true;
     this.scene.add(trunk);
-    const greens = [0x496b4f, 0x557557, 0x3f654d];
+    const greens = [0x2e7f45, 0x3f9c57, 0x256e3a];
     for (let j = 0; j < 3; j++) {
       const cone = new THREE.Mesh(
         new THREE.ConeGeometry((1.35 - j * 0.22) * s, (2.5 - j * 0.12) * s, 7),
@@ -144,14 +170,14 @@ export class IslandWorld {
   private makePOI(x: number, z: number, name: string, color: number) {
     const base = new THREE.Mesh(
       new THREE.CylinderGeometry(12, 15, 0.35, 8),
-      new THREE.MeshStandardMaterial({ color: 0x8b8e70, roughness: 1 }),
+      new THREE.MeshStandardMaterial({ color: 0xa8ad68, roughness: 1 }),
     );
     base.position.set(x, 0.15, z);
     base.receiveShadow = true;
     this.scene.add(base);
     const path = new THREE.Mesh(
       new THREE.BoxGeometry(1.4, 0.06, 23),
-      new THREE.MeshStandardMaterial({ color: 0xb4a77b, roughness: 1 }),
+      new THREE.MeshStandardMaterial({ color: 0xcaa66b, roughness: 1 }),
     );
     path.position.set(x * 0.5, 0.05, z * 0.5);
     path.rotation.y = Math.atan2(x, z);
@@ -163,7 +189,7 @@ export class IslandWorld {
       const building = new THREE.Group();
       const wall = new THREE.Mesh(
         new THREE.BoxGeometry(w, h, d),
-        new THREE.MeshStandardMaterial({ color: i % 2 ? color : 0xb1a381, roughness: 0.92 }),
+        new THREE.MeshStandardMaterial({ color: i % 2 ? color : 0xead9b8, roughness: 0.92 }),
       );
       wall.position.y = h / 2;
       wall.castShadow = true;
@@ -171,7 +197,7 @@ export class IslandWorld {
       building.add(wall);
       const roof = new THREE.Mesh(
         new THREE.ConeGeometry(Math.max(w, d) * 0.75, 1.8, 4),
-        new THREE.MeshStandardMaterial({ color: 0x594c3e, roughness: 0.9 }),
+        new THREE.MeshStandardMaterial({ color: 0x9a5638, roughness: 0.9 }),
       );
       roof.position.y = h + 0.5;
       roof.rotation.y = Math.PI / 4;
