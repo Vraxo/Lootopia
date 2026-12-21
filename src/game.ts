@@ -3,7 +3,7 @@ import { audio } from './audio';
 import { CharacterFactory } from './game/characters';
 import { IslandWorld } from './game/world';
 import { buildLobbyStage } from './game/lobby-stage';
-import { clamp } from './game/math';
+import { clamp, smoothDampAngle, wrapAngle } from './game/math';
 import type { Actor, GameConfig, NetworkPeer, Pickup } from './game/types';
 export type { GameConfig, NetworkPeer, Playlist } from './game/types';
 
@@ -40,6 +40,9 @@ export class IslandGame {
   private slideTime = 0;
   private slideX = 0;
   private slideZ = 0;
+  /** Smooth-damp state for body facing (velocity continuity). */
+  private yawVelocity = 0;
+  private stationTurnActive = false;
   /** Smoothed horizontal velocity (m/s) for acceleration/deceleration. */
   private moveVelocityX = 0;
   private moveVelocityZ = 0;
@@ -272,6 +275,8 @@ export class IslandGame {
     this.cameraPitch = -0.08;
     this.paused = false;
     this.player.root.rotation.y = this.yaw; // UAL model faces +Z: no PI offset
+    this.yawVelocity = 0;
+    this.stationTurnActive = false;
     this.actors.push(this.player);
     const count = config.online
       ? 0
@@ -356,6 +361,8 @@ export class IslandGame {
     this.slideTime = 0;
     this.moveVelocityX = 0;
     this.moveVelocityZ = 0;
+    this.yawVelocity = 0;
+    this.stationTurnActive = false;
     this.health = 100;
     this.shield = 50;
     this.scene.background = new THREE.Color(0x0a0f22);
@@ -779,41 +786,53 @@ export class IslandGame {
     // character's front.
     const MOUSE_TURN_THRESHOLD = 0.6; // rad (~34 deg) of camera-vs-body deviation
     let targetRotation: number | null = null;
-    let turnRate = 10;
+    let smoothTime = 0.1;
     let turnInPlace = false;
     if (this.aiming || this.fireHeld) {
       targetRotation = this.yaw;
-      turnRate = 20;
-    } else if (sliding) targetRotation = Math.atan2(this.slideX, this.slideZ);
-    else if (this.player.walk) {
-      // Turn at a gait-friendly rate so the stepping feet visibly
-      // re-step around the turn instead of snapping rigidly. S does
-      // not turn the body at all: it keeps facing the camera
+      smoothTime = 0.055;
+      this.stationTurnActive = false;
+    } else if (sliding) {
+      targetRotation = Math.atan2(this.slideX, this.slideZ);
+      smoothTime = 0.08;
+      this.stationTurnActive = false;
+    } else if (this.player.walk) {
+      // S does not turn the body at all: it keeps facing the camera
       // direction and moonwalks backward. With no input held we are
       // only decelerating, so keep the current facing.
-      turnRate = 7;
+      smoothTime = 0.13;
+      this.stationTurnActive = false;
       if (x !== 0 || z !== 0) targetRotation = this.yaw;
     } else {
-      const current = this.player.root.rotation.y;
-      const deviation = Math.atan2(
-        Math.sin(this.yaw - current),
-        Math.cos(this.yaw - current),
-      );
-      if (Math.abs(deviation) > MOUSE_TURN_THRESHOLD) {
+      const deviation = wrapAngle(this.yaw - this.player.root.rotation.y);
+      // Hysteresis: enter the turn past the threshold, leave only
+      // once settled near the camera facing, so the shuffle-step
+      // does not toggle on/off mid-turn while the mouse keeps moving.
+      if (!this.stationTurnActive && Math.abs(deviation) > MOUSE_TURN_THRESHOLD)
+        this.stationTurnActive = true;
+      else if (this.stationTurnActive && Math.abs(deviation) < 0.08)
+        this.stationTurnActive = false;
+      if (this.stationTurnActive) {
         targetRotation = this.yaw;
-        turnRate = 7;
+        smoothTime = 0.16;
         turnInPlace = true; // shuffle-step in place while turning
       }
     }
     this.player.turnInPlace = turnInPlace;
-    if (targetRotation !== null) {
-      const current = this.player.root.rotation.y;
-      const turn = Math.atan2(
-        Math.sin(targetRotation - current),
-        Math.cos(targetRotation - current),
-      );
-      this.player.root.rotation.y = current + turn * (1 - Math.exp(-turnRate * dt));
-    }
+    // Critically-damped yaw follow (velocity continuity, no overshoot)
+    // instead of exponential chasing, whose surge-and-creep reads as
+    // jitter. With no target, damp toward the current facing so any
+    // residual turn velocity decays cleanly to a stop.
+    const currentYaw = this.player.root.rotation.y;
+    const smoothed = smoothDampAngle(
+      currentYaw,
+      targetRotation ?? currentYaw,
+      this.yawVelocity,
+      smoothTime,
+      dt,
+    );
+    this.player.root.rotation.y = smoothed.angle;
+    this.yawVelocity = smoothed.velocity;
   }
   private isBlocked(x: number, z: number) {
     for (const obj of this.obstacles) {
@@ -1160,11 +1179,15 @@ export class IslandGame {
         a.moveSpeed = a.netSpeed ?? inferredSpeed;
         a.walk = a.netSpeed !== null ? a.netSpeed > 0.3 : Math.hypot(dx, dz) > 0.12;
         a.sprinting = a.moveSpeed > 7.8 && !a.crouched;
-        const turn = Math.atan2(
-          Math.sin(a.targetYaw - a.root.rotation.y),
-          Math.cos(a.targetYaw - a.root.rotation.y),
+        const smoothed = smoothDampAngle(
+          a.root.rotation.y,
+          a.targetYaw,
+          a.yawVelocity ?? 0,
+          0.12,
+          dt,
         );
-        a.root.rotation.y += turn * blend;
+        a.root.rotation.y = smoothed.angle;
+        a.yawVelocity = smoothed.velocity;
         this.characters.tickActor(a, dt);
       });
       if (this.player) {

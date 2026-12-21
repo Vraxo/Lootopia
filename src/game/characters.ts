@@ -412,9 +412,13 @@ export class CharacterFactory {
     // Steady ADS: blend spine orientation and torso height toward
     // low-passed references so gait sway/bob mostly disappears from the
     // upper body (hips and legs keep clip motion, so feet stay grounded).
+    // References are stored in body-local space (relative to the root),
+    // so when the root yaws with the mouse the steadied torso rides the
+    // turn naturally instead of fighting it toward a stale world pose.
     // References always track the clip pose; the blend fades in only near
     // full aim. Runs before the correction passes, which then fix the gun
     // direction on the steadied torso.
+    const rootInv = actor.root.getWorldQuaternion(new THREE.Quaternion()).invert();
     const steadyNorm = THREE.MathUtils.clamp((actor.aimAmount - 0.55) / 0.45, 0, 1);
     const steady = steadyNorm * 0.9;
     const dampBone = (
@@ -428,16 +432,18 @@ export class CharacterFactory {
     ) => {
       if (!bone) return;
       const worldQ = bone.getWorldQuaternion(new THREE.Quaternion());
+      const localQ = rootInv.clone().multiply(worldQ);
       let ref = actor[key];
       if (!ref) {
-        ref = worldQ.clone();
+        ref = localQ.clone();
         actor[key] = ref;
       } else {
-        ref.slerp(worldQ, 1 - Math.exp(-1.2 * dt)); // slow: gait sway averages out to the mean pose
+        ref.slerp(localQ, 1 - Math.exp(-1.2 * dt)); // slow: gait sway averages out to the mean pose
       }
       if (steady > 0.001) {
-        const target = worldQ.clone().slerp(ref, steady);
-        applyDelta(bone, target.multiply(worldQ.clone().invert()));
+        const blendedLocal = localQ.clone().slerp(ref, steady);
+        const targetWorld = rootInv.clone().invert().multiply(blendedLocal);
+        applyDelta(bone, targetWorld.multiply(worldQ.clone().invert()));
       }
     };
     dampBone(bones.Spine1, 'steadySpine1');

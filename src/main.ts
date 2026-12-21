@@ -531,13 +531,23 @@ window.addEventListener('keydown', (event) => {
   }
 });
 
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+// No service worker in local dev: it would cache unhashed dev modules
+// and fight Vite's HMR. Production (and any non-localhost host) gets
+// the offline worker.
+const isLocalDev = ['localhost', '127.0.0.1', '::1'].includes(location.hostname);
+if (!isLocalDev && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
   window.addEventListener('load', () =>
     navigator.serviceWorker
-      .register(`${import.meta.env.BASE_URL}sw.js?v=9`)
+      .register(`${import.meta.env.BASE_URL}sw.js?v=10`)
       .then((registration) => registration.update())
       .catch((error) =>
         console.info('Offline cache is unavailable in this browser session.', error),
       ),
   );
+} else if (isLocalDev && 'serviceWorker' in navigator) {
+  // Remove any worker an earlier dev run installed so it cannot
+  // intercept Vite module requests.
+  void navigator.serviceWorker
+    .getRegistrations()
+    .then((registrations) => registrations.forEach((r) => void r.unregister()));
 }
