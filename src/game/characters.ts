@@ -277,6 +277,11 @@ export class CharacterFactory {
     const carryTarget = actor.sprinting && !actor.firing ? 1 : 0;
     const carryRate = carryTarget > actor.carryAmount ? 12 : 10;
     actor.carryAmount += (carryTarget - actor.carryAmount) * (1 - Math.exp(-carryRate * dt));
+    // Hands-free sprint: the weapon is holstered (hidden) while the
+    // free arm-swing carry pose is engaged.
+    const weaponVisible = actor.carryAmount < 0.4;
+    if (actor.rifle) actor.rifle.visible = weaponVisible;
+    if (actor.shotgun) actor.shotgun.visible = weaponVisible;
     if ((actor.aimAmount > 0.001 || actor.carryAmount > 0.001) && actor.socket)
       this.applyAim(actor, dt);
     this.updateWeaponMotion(actor, dt);
@@ -300,8 +305,8 @@ export class CharacterFactory {
    * the support arm) so the socketed weapon points along the aim
    * direction — the crosshair: exactly while ADS or firing, and to a
    * partial extent (aimAmount floored at 0.5, yaw deviation clamped) in
-   * normal hip play. While sprinting, the weapon instead drops into a
-   * lowered carry and the support hand releases; near full aim, spine
+   * normal hip play. While sprinting, the weapon is holstered (hidden)
+   * and the arms swing free; near full aim, spine
    * sway and hip bob are damped for a steady ADS. Corrections are
    * applied after the mixer poses the baked clips and undone before the
    * next mixer update, so locomotion clips stay untouched underneath.
@@ -446,21 +451,29 @@ export class CharacterFactory {
         );
       }
     }
-    // Sprint carry: pitch the weapon down and let the support hand drop
-    // off the forend (negative angles about the anatomical-right axis
-    // pitch a forward-pointing muzzle/hand downward).
+    // Sprint carry (hands free): the weapon is holstered and both arms
+    // leave the grip pose to hang and swing with the run cycle, phased
+    // opposite the legs. Amounts are pitch-down rotations about the
+    // anatomical-right axis from the hold pose (negative = elbow flexion
+    // back up), blended in by carryAmount.
     if (actor.carryAmount > 0.001) {
       const rootQuat = actor.root.getWorldQuaternion(new THREE.Quaternion());
       const carryAxis = new THREE.Vector3(1, 0, 0).applyQuaternion(rootQuat);
-      const a = actor.carryAmount * 0.9;
+      const a = actor.carryAmount;
       const pitchDown = (bone: THREE.Object3D | undefined, amt: number) => {
-        if (bone) applyDelta(bone, new THREE.Quaternion().setFromAxisAngle(carryAxis, -amt));
+        if (bone) applyDelta(bone, new THREE.Quaternion().setFromAxisAngle(carryAxis, -amt * a));
       };
-      pitchDown(bones.RightArm, 0.28 * a);
-      pitchDown(bones.RightForeArm, 0.38 * a);
-      pitchDown(bones.RightHand, 0.55 * a);
-      pitchDown(bones.LeftArm, 1.15 * a);
-      pitchDown(bones.LeftForeArm, 0.45 * a);
+      const running = actor.activeClip === 'Run';
+      const dur = actor.actions.Run?.getClip().duration || 0.7;
+      const phase = running ? ((actor.activeAction?.time ?? 0) / dur) * Math.PI * 2 : 0;
+      const phL = phase;
+      const phR = phase + Math.PI;
+      const sw = (p: number) => (running ? Math.sin(p) : 0);
+      pitchDown(bones.LeftArm, 1.5 + 0.5 * sw(phL));
+      pitchDown(bones.LeftForeArm, -(0.75 + 0.25 * sw(phL - 0.6)));
+      pitchDown(bones.RightArm, 1.5 + 0.5 * sw(phR));
+      pitchDown(bones.RightForeArm, -(0.75 + 0.25 * sw(phR - 0.6)));
+      pitchDown(bones.RightHand, 0.15);
     }
     for (const [bone, oldLocal] of touched) {
       bone.userData.aimUndo = bone.quaternion.clone().invert().multiply(oldLocal);
