@@ -28,7 +28,7 @@ export interface NetworkPeer {
 }
 
 export type CharacterClipName =
-  'Idle' | 'Walk' | 'Run' | 'Sprint' | 'CrouchIdle' | 'CrouchWalk' | 'Slide' | 'Jump' | 'Fall';
+  'Idle' | 'Walk' | 'Run' | 'Sprint' | 'CrouchIdle' | 'CrouchWalk' | 'Slide' | 'Jump' | 'Fall' | 'IdleUnarmed';
 
 export interface Pickup {
   mesh: THREE.Group;
@@ -46,6 +46,8 @@ export interface Actor {
   alive: boolean;
   bot: boolean;
   remote: boolean;
+  /** Lobby presentation hero: unarmed idle, no weapons, no aim layer. */
+  isLobbyHero?: boolean;
   cooldown: number;
   walk: boolean;
   sprinting: boolean;

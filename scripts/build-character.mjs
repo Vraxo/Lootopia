@@ -9,6 +9,7 @@
  *
  *   Idle, Walk, Run        Idle_Loop / Walk_Loop / Jog_Fwd_Loop, arms re-posed holding a rifle
  *   Sprint                 Sprint_Loop verbatim (natural free-arm swing)
+ *   IdleUnarmed            Idle_Loop verbatim (relaxed arms, lobby hero)
  *   CrouchIdle, CrouchWalk Crouch_Idle_Loop / Crouch_Fwd_Loop, arms re-posed
  *   Slide                  Slide_Start+Loop+Exit composed (runtime time-scales it to the slide timer)
  *   Jump, Fall             BK_Jump takeoff + Jump_Loop air pose, arms re-posed
@@ -733,6 +734,7 @@ const clips = [
   buildDerived({ source: 'Walk_Loop', leanAdd: 4, name: 'Walk' }),
   buildDerived({ source: 'Jog_Fwd_Loop', leanAdd: 6, name: 'Run' }),
   buildVerbatim({ source: 'Sprint_Loop', name: 'Sprint' }),
+  buildVerbatim({ source: 'Idle_Loop', name: 'IdleUnarmed' }),
   buildDerived({ source: 'Crouch_Idle_Loop', leanAdd: 2, yawScale: 0.8, name: 'CrouchIdle' }),
   buildDerived({ source: 'Crouch_Fwd_Loop', leanAdd: 3, yawScale: 0.8, name: 'CrouchWalk' }),
   buildSlide(),
@@ -1065,7 +1067,7 @@ function validateGlb(buf) {
         out[i * n + c] = dv.getFloat32(base + i * stride + c * size, true);
     return out;
   };
-  const expected = ['Idle', 'Walk', 'Run', 'Sprint', 'CrouchIdle', 'CrouchWalk', 'Slide', 'Jump', 'Fall'];
+  const expected = ['Idle', 'Walk', 'Run', 'Sprint', 'CrouchIdle', 'CrouchWalk', 'Slide', 'Jump', 'Fall', 'IdleUnarmed'];
   const names = json2.animations.map((a) => a.name);
   for (const n of expected) if (!names.includes(n)) fail(`missing animation ${n}`);
   for (const anim of json2.animations) {

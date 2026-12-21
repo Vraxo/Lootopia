@@ -103,6 +103,7 @@ export class IslandGame {
     this.scene.fog = new THREE.FogExp2(0x0a0f22, 0.028);
     const lobbyHero = this.characters.createActor('RANGER', false, false);
     lobbyHero.id = 'lobby';
+    lobbyHero.isLobbyHero = true;
     lobbyHero.root.position.set(0, 0.2, -0.3);
     lobbyHero.root.rotation.y = Math.PI; // face the lobby camera, on the center pad
     this.actors.push(lobbyHero);
@@ -340,6 +341,7 @@ export class IslandGame {
     if (this.island) this.island.group.visible = false;
     const hero = this.characters.createActor('RANGER', false, false);
     hero.id = 'lobby';
+    hero.isLobbyHero = true;
     hero.root.position.set(0, 0.2, -0.3);
     hero.root.rotation.y = Math.PI;
     this.actors.push(hero);
