@@ -1,0 +1,81 @@
+/* Emote wheel: radial selector over the lobby/match, opened with B. */
+.emote-wheel {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: min(340px, 80vw);
+  height: min(340px, 80vw);
+  transform: translate(-50%, -50%);
+  z-index: 40;
+  pointer-events: none;
+}
+.emote-ring {
+  position: absolute;
+  inset: 9%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(6, 9, 20, 0.35), rgba(6, 9, 20, 0.78) 70%);
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(3px);
+}
+.emote-seg {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 66px;
+  height: 66px;
+  margin: -33px 0 0 -33px;
+  border-radius: 50%;
+  background: rgba(10, 16, 30, 0.85);
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  color: #fff;
+  font-size: 22px;
+  display: grid;
+  place-items: center;
+  transform: rotate(var(--a)) translateY(-118px) rotate(calc(var(--a) * -1));
+  pointer-events: auto;
+  cursor: pointer;
+}
+.emote-seg.locked {
+  opacity: 0.38;
+}
+.emote-seg.selected {
+  background: var(--lime);
+  color: #18211a;
+  border-color: #fff;
+  box-shadow: 0 0 22px rgba(212, 252, 88, 0.55);
+}
+.emote-center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  color: #dbe6f7;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 2px;
+  text-align: center;
+}
+.emote-wheel-label {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 10px);
+  text-align: center;
+  font-family: 'Barlow Condensed', Impact, sans-serif;
+  font-size: 22px;
+  letter-spacing: 2px;
+  color: #fff;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8);
+}
+.emote-wheel-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 40px);
+  text-align: center;
+  font-size: 9px;
+  letter-spacing: 1.6px;
+  font-weight: 800;
+  color: rgba(255, 255, 255, 0.72);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
+}

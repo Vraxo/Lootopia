@@ -2,6 +2,7 @@
 @import './styles/base.css';
 @import './styles/lobby-shell.css';
 @import './styles/lobby.css';
+@import './styles/emote.css';
 @import './styles/match.css';
 @import './styles/inventory.css';
 @import './styles/results.css';

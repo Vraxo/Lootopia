@@ -29,7 +29,7 @@ export interface NetworkPeer {
 }
 
 export type CharacterClipName =
-  'Idle' | 'Walk' | 'Run' | 'Sprint' | 'CrouchIdle' | 'CrouchWalk' | 'Slide' | 'Jump' | 'Fall' | 'IdleUnarmed' | 'WalkBack' | 'RunBack' | 'SprintBack' | 'CrouchBack';
+  'Idle' | 'Walk' | 'Run' | 'Sprint' | 'CrouchIdle' | 'CrouchWalk' | 'Slide' | 'Jump' | 'Fall' | 'IdleUnarmed' | 'WalkBack' | 'RunBack' | 'SprintBack' | 'CrouchBack' | 'Dance';
 
 export interface Pickup {
   mesh: THREE.Group;
@@ -59,6 +59,7 @@ export interface Actor {
   movingBack: boolean;
   /** Standing still while the body turns to follow the camera (shuffle-step). */
   turnInPlace?: boolean;
+  emoting?: boolean;
   moveSpeed: number;
   name: string;
   color: string;
