@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { audio } from '../audio';
 import type { Actor, CharacterClipName } from './types';
 
@@ -570,6 +571,167 @@ export class CharacterFactory {
   }
 
   /** Carbine built around the pistol grip (the socket origin): +Z is the barrel. */
+  /**
+   * Render portraits of the actual item models (rifle, shotgun, shield
+   * potion) once with a throwaway offscreen renderer and drop the PNGs
+   * into the hotbar slots, replacing the old SVG/glyph icons.
+   */
+  installItemPortraits() {
+    try {
+      const urls = this.renderItemPortraits();
+      for (const [item, url] of Object.entries(urls)) {
+        const img = document.querySelector<HTMLImageElement>(
+          `img[data-item-portrait="${item}"]`,
+        );
+        if (img) img.src = url;
+      }
+    } catch (err) {
+      // No WebGL available: slots simply keep empty art areas.
+      console.warn('item portraits unavailable', err);
+    }
+  }
+
+  private renderItemPortraits(): Record<string, string> {
+    const renderer = new THREE.WebGLRenderer({
+      alpha: true,
+      antialias: true,
+      preserveDrawingBuffer: true,
+    });
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    const camera = new THREE.PerspectiveCamera(32, 1.6, 0.05, 30);
+    const shoot = (
+      model: THREE.Object3D,
+      rotY: number,
+      rotX: number,
+      w: number,
+      h: number,
+    ): string => {
+      renderer.setSize(w, h);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      const scene = new THREE.Scene();
+      scene.environment = envTex;
+      scene.environmentIntensity = 0.85;
+      const key = new THREE.DirectionalLight(0xffffff, 2.2);
+      key.position.set(1.2, 1.6, 1.4);
+      scene.add(key);
+      const rim = new THREE.DirectionalLight(0xbfd9ff, 1.1);
+      rim.position.set(-1.4, 0.5, -1.2);
+      scene.add(rim);
+      const holder = new THREE.Group();
+      holder.rotation.order = 'YXZ';
+      holder.rotation.y = rotY;
+      holder.rotation.x = rotX;
+      const box = new THREE.Box3().setFromObject(model);
+      const center = box.getCenter(new THREE.Vector3());
+      model.position.sub(center);
+      holder.add(model);
+      scene.add(holder);
+      // Frame the rotated bounds with a small margin.
+      const rotBox = box
+        .clone()
+        .translate(center.clone().negate())
+        .applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(holder.rotation));
+      const size = rotBox.getSize(new THREE.Vector3());
+      const fovY = THREE.MathUtils.degToRad(camera.fov);
+      const fovX = 2 * Math.atan(Math.tan(fovY / 2) * camera.aspect);
+      const dist =
+        Math.max(size.y / 2 / Math.tan(fovY / 2), size.x / 2 / Math.tan(fovX / 2)) * 1.18;
+      camera.position.set(0, dist * 0.16, dist);
+      camera.lookAt(0, 0, 0);
+      renderer.render(scene, camera);
+      return renderer.domElement.toDataURL('image/png');
+    };
+    const out: Record<string, string> = {};
+    out.rifle = shoot(this.buildRifle(0xd4fc58), 1.17, -0.05, 320, 200);
+    out.shotgun = shoot(this.buildShotgun(0xd4fc58), 1.17, -0.05, 320, 200);
+    out.potion = shoot(this.buildShieldPotion(), 0.55, 0.04, 180, 240);
+    envTex.dispose();
+    pmrem.dispose();
+    renderer.dispose();
+    renderer.forceContextLoss();
+    return out;
+  }
+
+  /** Shield potion bottle used for the hotbar portrait. */
+  private buildShieldPotion() {
+    const bottle = new THREE.Group();
+    bottle.name = 'shield-potion';
+    const glassPts = [
+      new THREE.Vector2(0.0, 0.0),
+      new THREE.Vector2(0.15, 0.0),
+      new THREE.Vector2(0.185, 0.05),
+      new THREE.Vector2(0.185, 0.32),
+      new THREE.Vector2(0.13, 0.43),
+      new THREE.Vector2(0.075, 0.5),
+      new THREE.Vector2(0.075, 0.6),
+      new THREE.Vector2(0.095, 0.62),
+      new THREE.Vector2(0.095, 0.66),
+    ];
+    const glass = new THREE.Mesh(
+      new THREE.LatheGeometry(glassPts, 24),
+      new THREE.MeshStandardMaterial({
+        color: 0xcfeaff,
+        transparent: true,
+        opacity: 0.32,
+        roughness: 0.12,
+        metalness: 0.05,
+      }),
+    );
+    bottle.add(glass);
+    const liquidPts = [
+      new THREE.Vector2(0.0, 0.015),
+      new THREE.Vector2(0.135, 0.015),
+      new THREE.Vector2(0.165, 0.06),
+      new THREE.Vector2(0.165, 0.3),
+      new THREE.Vector2(0.12, 0.38),
+      new THREE.Vector2(0.0, 0.39),
+    ];
+    const liquid = new THREE.Mesh(
+      new THREE.LatheGeometry(liquidPts, 24),
+      new THREE.MeshStandardMaterial({
+        color: 0x1b9be0,
+        emissive: 0x2ea9ff,
+        emissiveIntensity: 0.5,
+        roughness: 0.3,
+      }),
+    );
+    bottle.add(liquid);
+    const cork = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.065, 0.075, 0.09, 16),
+      new THREE.MeshStandardMaterial({ color: 0xa9743f, roughness: 0.9 }),
+    );
+    cork.position.y = 0.69;
+    bottle.add(cork);
+    const band = new THREE.Mesh(
+      new THREE.TorusGeometry(0.188, 0.016, 8, 32),
+      new THREE.MeshStandardMaterial({ color: 0xd4fc58, metalness: 0.4, roughness: 0.35 }),
+    );
+    band.rotation.x = Math.PI / 2;
+    band.position.y = 0.18;
+    bottle.add(band);
+    const bubbleMat = new THREE.MeshStandardMaterial({
+      color: 0xeaf7ff,
+      emissive: 0xbfe6ff,
+      emissiveIntensity: 0.7,
+      roughness: 0.2,
+    });
+    for (const [bx, by, bz, br] of [
+      [0.07, 0.12, 0.05, 0.028],
+      [-0.06, 0.22, 0.08, 0.02],
+      [0.02, 0.3, -0.08, 0.016],
+    ] as const) {
+      const bubble = new THREE.Mesh(new THREE.SphereGeometry(br, 10, 8), bubbleMat);
+      bubble.position.set(bx, by, bz);
+      bottle.add(bubble);
+    }
+    return bottle;
+  }
+
   private buildRifle(accentColor: number) {
     const gun = new THREE.Group();
     gun.name = 'rifle';

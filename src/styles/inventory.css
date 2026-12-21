@@ -107,21 +107,24 @@
 }
 .weapon-art {
   position: absolute;
-  top: 0;
-  right: 12px;
-  font-size: 33px;
-  color: #f0e8cd;
-  transform: rotate(-18deg);
-  font-family: 'Barlow Condensed';
-  text-shadow: 2px 2px #32352c;
+  top: 6px;
+  right: 4px;
+  pointer-events: none;
 }
-.shotgun-art {
-  color: #edc77a;
+.item-portrait {
+  display: block;
+  width: 70px;
+  height: 44px;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.55));
 }
 .potion-art {
-  color: #71caff;
-  right: 14px;
-  font-size: 24px;
+  top: 4px;
+  right: 10px;
+}
+.potion-art .item-portrait {
+  width: 36px;
+  height: 54px;
 }
 .weapon-slot b {
   font-size: 7px;
