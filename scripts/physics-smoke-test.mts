@@ -23,6 +23,7 @@ const world = PhysicsWorld.create([
   { kind: 'cylinder', x: -6, z: 0, r: 1.2, minY: 0, maxY: 1.2 },
   { kind: 'box', x: 8, z: 12, halfX: 1.5, halfZ: 1.5, yaw: Math.PI / 4, minY: 0, maxY: 2 },
   { kind: 'box', x: 20, z: 20, halfX: 2, halfZ: 2, yaw: 0, minY: 1.35, maxY: 2.2 },
+  { kind: 'cylinder', x: 30, z: 30, r: 1.125, minY: 1.71, maxY: 4.32 },
 ]);
 
 // Pre-init fallback grounding: this block runs synchronously, before
@@ -154,6 +155,16 @@ runFlat('backpedal', 0, -8, { x: 0, y: 0, z: -16 });
   const st = { velY: 2, grounded: false };
   for (let i = 0; i < 90; i++) step(pos, st, 0, 0, 1 / 60, 1.3);
   check('overhead poke: falls past lintel to terrain', approx(pos.y, 0.01, 0.02) && st.grounded, `y=${pos.y.toFixed(3)}`);
+}
+
+// Jump apex just under a canopy: soles in free space below the
+// canopy bottom (cast origin and lower capsule inside it) must not
+// eject the capsule onto the treetop on every jump.
+{
+  const pos = { x: 30.8, y: 1.7, z: 30 };
+  const st = { velY: 0.5, grounded: false };
+  for (let i = 0; i < 120; i++) step(pos, st, 0, 0);
+  check('jump apex under canopy: no eject to treetop', approx(pos.y, 0.01, 0.02) && st.grounded, `y=${pos.y.toFixed(3)}`);
 }
 
 // Wall block + slide (horizontal collision unaffected by Y ownership)
