@@ -112,6 +112,13 @@ export class CharacterFactory {
       aimPitch: 0,
       aimAmount: 0,
       firing: false,
+      carryAmount: 0,
+      steadySpine1: null,
+      steadySpine2: null,
+      steadyRightArm: null,
+      steadyRightForeArm: null,
+      steadyRightHand: null,
+      steadyHipsY: null,
     };
     this.attachModel(actor);
     const shadow = new THREE.Mesh(
@@ -262,12 +269,18 @@ export class CharacterFactory {
     actor.mixer.update(dt);
     // Full tracking while ADS or firing; in normal hip play the joints
     // still accommodate the crosshair to a partial extent (floor of 0.5).
-    const aimTarget = actor.aiming || actor.firing ? 1 : 0.5;
+    // While sprinting the weapon is carried lowered instead: the aim
+    // blend releases and the sprint-carry pose takes over.
+    const aimTarget = actor.aiming || actor.firing ? 1 : actor.sprinting ? 0 : 0.5;
     const aimRate = aimTarget > actor.aimAmount ? 14 : 8;
     actor.aimAmount += (aimTarget - actor.aimAmount) * (1 - Math.exp(-aimRate * dt));
-    if (actor.aimAmount > 0.001 && actor.socket) this.applyAim(actor);
+    const carryTarget = actor.sprinting && !actor.firing ? 1 : 0;
+    const carryRate = carryTarget > actor.carryAmount ? 12 : 10;
+    actor.carryAmount += (carryTarget - actor.carryAmount) * (1 - Math.exp(-carryRate * dt));
+    if ((actor.aimAmount > 0.001 || actor.carryAmount > 0.001) && actor.socket)
+      this.applyAim(actor, dt);
     this.updateWeaponMotion(actor, dt);
-    if (!actor.bot && !actor.remote && actor.walk && !actor.sliding) {
+    if (!actor.bot && !actor.remote && actor.walk && !actor.sliding && !actor.airborne) {
       actor.footstepTimer -= dt;
       if (actor.footstepTimer <= 0) {
         audio.playStep(actor.crouched ? 'crouch' : actor.sprinting ? 'sprint' : 'walk');
@@ -279,18 +292,22 @@ export class CharacterFactory {
               ? 0.52
               : 0.38;
       }
-    } else if (!actor.walk) actor.footstepTimer = 0.16;
+    } else if (!actor.walk || actor.airborne) actor.footstepTimer = 0.16;
   }
 
   /**
    * Aim layer: rotates spine/neck and re-poses both arms (two-bone IK for
-   * the support arm) so the socketed weapon points exactly along the aim
-   * direction — the crosshair — while ADS or firing. Corrections are
+   * the support arm) so the socketed weapon points along the aim
+   * direction — the crosshair: exactly while ADS or firing, and to a
+   * partial extent (aimAmount floored at 0.5, yaw deviation clamped) in
+   * normal hip play. While sprinting, the weapon instead drops into a
+   * lowered carry and the support hand releases; near full aim, spine
+   * sway and hip bob are damped for a steady ADS. Corrections are
    * applied after the mixer poses the baked clips and undone before the
    * next mixer update, so locomotion clips stay untouched underneath.
-   * Convergence runs two passes, leaving the barrel within ~1° of target.
+   * Convergence runs three passes, bringing the barrel to ~0.1° of target.
    */
-  private applyAim(actor: Actor) {
+  private applyAim(actor: Actor, dt: number) {
     const bones = actor.aimBones;
     const socket = actor.socket;
     if (!socket || !bones.Spine1 || !bones.Spine2 || !bones.LeftArm) return;
@@ -314,6 +331,7 @@ export class CharacterFactory {
     );
     const effDir = gunDirStart.lerp(desired, actor.aimAmount).normalize();
     const touched = new Map<THREE.Object3D, THREE.Quaternion>();
+    const touchedPos = new Map<THREE.Object3D, THREE.Vector3>();
     const track = (bone: THREE.Object3D) => {
       if (!touched.has(bone)) touched.set(bone, bone.quaternion.clone());
     };
@@ -334,6 +352,67 @@ export class CharacterFactory {
       );
     const arc = (a: THREE.Vector3, b: THREE.Vector3) =>
       new THREE.Quaternion().setFromUnitVectors(a.clone().normalize(), b.clone().normalize());
+    // Steady ADS: blend spine orientation and torso height toward
+    // low-passed references so gait sway/bob mostly disappears from the
+    // upper body (hips and legs keep clip motion, so feet stay grounded).
+    // References always track the clip pose; the blend fades in only near
+    // full aim. Runs before the correction passes, which then fix the gun
+    // direction on the steadied torso.
+    const steadyNorm = THREE.MathUtils.clamp((actor.aimAmount - 0.55) / 0.45, 0, 1);
+    const steady = steadyNorm * 0.9;
+    const dampBone = (
+      bone: THREE.Object3D | undefined,
+      key:
+        | 'steadySpine1'
+        | 'steadySpine2'
+        | 'steadyRightArm'
+        | 'steadyRightForeArm'
+        | 'steadyRightHand',
+    ) => {
+      if (!bone) return;
+      const worldQ = bone.getWorldQuaternion(new THREE.Quaternion());
+      let ref = actor[key];
+      if (!ref) {
+        ref = worldQ.clone();
+        actor[key] = ref;
+      } else {
+        ref.slerp(worldQ, 1 - Math.exp(-1.2 * dt)); // slow: gait sway averages out to the mean pose
+      }
+      if (steady > 0.001) {
+        const target = worldQ.clone().slerp(ref, steady);
+        applyDelta(bone, target.multiply(worldQ.clone().invert()));
+      }
+    };
+    dampBone(bones.Spine1, 'steadySpine1');
+    dampBone(bones.Spine2, 'steadySpine2');
+    // The weapon arm's baked pose also oscillates with the gait; steady
+    // it too so the gun (hand position) stays put, not just its direction.
+    dampBone(bones.RightArm, 'steadyRightArm');
+    dampBone(bones.RightForeArm, 'steadyRightForeArm');
+    dampBone(bones.RightHand, 'steadyRightHand');
+    const hipsBone = bones.Spine1.parent;
+    if (hipsBone) {
+      const hipsY = hipsBone.getWorldPosition(new THREE.Vector3()).y;
+      if (actor.steadyHipsY === null) actor.steadyHipsY = hipsY;
+      else actor.steadyHipsY += (hipsY - actor.steadyHipsY) * (1 - Math.exp(-1.2 * dt));
+      if (steady > 0.001) {
+        // Counter the hip bob vertically for the upper body only. Spine1's
+        // position is not a clip track, so the mixer won't reset it: the
+        // original is backed up and restored by undoAim like rotations.
+        const dy = (actor.steadyHipsY - hipsY) * steadyNorm;
+        if (Math.abs(dy) > 0.0001) {
+          if (!touchedPos.has(bones.Spine1))
+            touchedPos.set(bones.Spine1, bones.Spine1.position.clone());
+          // Convert the world-space shift into parent-local units (the
+          // model's bone positions are in unscaled centimetres).
+          const parentQ = hipsBone.getWorldQuaternion(new THREE.Quaternion());
+          const parentScale = hipsBone.getWorldScale(new THREE.Vector3()).x || 1;
+          bones.Spine1.position.add(
+            new THREE.Vector3(0, dy, 0).applyQuaternion(parentQ.invert()).divideScalar(parentScale),
+          );
+        }
+      }
+    }
     // Most of the correction goes through the spine: it moves both
     // shoulders and the grip rigidly together, so the support arm's reach
     // to the forend stays constant at any aim pitch. The right arm and
@@ -367,8 +446,27 @@ export class CharacterFactory {
         );
       }
     }
+    // Sprint carry: pitch the weapon down and let the support hand drop
+    // off the forend (negative angles about the anatomical-right axis
+    // pitch a forward-pointing muzzle/hand downward).
+    if (actor.carryAmount > 0.001) {
+      const rootQuat = actor.root.getWorldQuaternion(new THREE.Quaternion());
+      const carryAxis = new THREE.Vector3(1, 0, 0).applyQuaternion(rootQuat);
+      const a = actor.carryAmount * 0.9;
+      const pitchDown = (bone: THREE.Object3D | undefined, amt: number) => {
+        if (bone) applyDelta(bone, new THREE.Quaternion().setFromAxisAngle(carryAxis, -amt));
+      };
+      pitchDown(bones.RightArm, 0.28 * a);
+      pitchDown(bones.RightForeArm, 0.38 * a);
+      pitchDown(bones.RightHand, 0.55 * a);
+      pitchDown(bones.LeftArm, 1.15 * a);
+      pitchDown(bones.LeftForeArm, 0.45 * a);
+    }
     for (const [bone, oldLocal] of touched) {
       bone.userData.aimUndo = bone.quaternion.clone().invert().multiply(oldLocal);
+    }
+    for (const [bone, oldPos] of touchedPos) {
+      bone.userData.aimUndoPos = oldPos;
     }
   }
 
@@ -378,6 +476,11 @@ export class CharacterFactory {
       if (undo) {
         bone.quaternion.multiply(undo).normalize();
         delete bone.userData.aimUndo;
+      }
+      const undoPos = bone.userData.aimUndoPos as THREE.Vector3 | undefined;
+      if (undoPos) {
+        bone.position.copy(undoPos);
+        delete bone.userData.aimUndoPos;
       }
     }
   }
