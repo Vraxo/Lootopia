@@ -293,9 +293,22 @@ export class CharacterFactory {
       }
     }
     this.undoAim(actor);
+    if (actor.steadySettle) actor.steadySettle = Math.max(0, actor.steadySettle - dt);
     actor.airTime = actor.airborne ? actor.airTime + dt : 0;
     const desired = this.selectClip(actor);
     if (desired !== actor.activeClip) {
+      // Steady-ADS references are slow pose averages of the current
+      // clip. Carrying them across a stance/clip change (crouch ->
+      // stand, walk -> sprint, ...) drags the torso toward the old
+      // pose for seconds — visible morphing. Recapture them fresh
+      // from the new clip instead.
+      actor.steadySpine1 = null;
+      actor.steadySpine2 = null;
+      actor.steadyRightArm = null;
+      actor.steadyRightForeArm = null;
+      actor.steadyRightHand = null;
+      actor.steadyHipsY = null;
+      actor.steadySettle = 0.35;
       const next = actor.actions[desired];
       if (next) {
         const fade = this.fadeDuration(actor.activeClip, desired);
@@ -421,6 +434,10 @@ export class CharacterFactory {
     const rootInv = actor.root.getWorldQuaternion(new THREE.Quaternion()).invert();
     const steadyNorm = THREE.MathUtils.clamp((actor.aimAmount - 0.55) / 0.45, 0, 1);
     const steady = steadyNorm * 0.9;
+    // Right after a clip switch the pose is moving fast (crossfade):
+    // track references tightly so the steady blend is a no-op during
+    // the transition instead of lagging behind it (morphing).
+    const refK = 1 - Math.exp(-((actor.steadySettle ?? 0) > 0 ? 30 : 1.2) * dt);
     const dampBone = (
       bone: THREE.Object3D | undefined,
       key:
@@ -438,7 +455,7 @@ export class CharacterFactory {
         ref = localQ.clone();
         actor[key] = ref;
       } else {
-        ref.slerp(localQ, 1 - Math.exp(-1.2 * dt)); // slow: gait sway averages out to the mean pose
+        ref.slerp(localQ, refK); // slow normally: gait sway averages out to the mean pose
       }
       if (steady > 0.001) {
         const blendedLocal = localQ.clone().slerp(ref, steady);
@@ -457,7 +474,7 @@ export class CharacterFactory {
     if (hipsBone) {
       const hipsY = hipsBone.getWorldPosition(new THREE.Vector3()).y;
       if (actor.steadyHipsY === null) actor.steadyHipsY = hipsY;
-      else actor.steadyHipsY += (hipsY - actor.steadyHipsY) * (1 - Math.exp(-1.2 * dt));
+      else actor.steadyHipsY += (hipsY - actor.steadyHipsY) * refK;
       if (steady > 0.001) {
         // Counter the hip bob vertically for the upper body only. Spine1's
         // position is not a clip track, so the mixer won't reset it: the
