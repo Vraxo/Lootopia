@@ -106,6 +106,12 @@ export interface Actor {
   steadyHipsY: number | null;
   /** Seconds after a clip switch during which steady refs track tightly. */
   steadySettle?: number;
+  /** Vertical velocity (m/s) for the physics character controller. */
+  velY: number;
+  /** Whether the capsule is resting on a support surface. */
+  grounded: boolean;
+  /** Bot unstick timer: seconds spent trying (and failing) to move. */
+  stuckTime?: number;
 }
 
 export interface HudState {
