@@ -19,10 +19,12 @@ Open <http://localhost:4173>. `npm start` builds the static client and starts a 
 
 ```sh
 npm ci
-npm run dev
+npm run launch
 ```
 
-Use the Vite URL for UI development. Solo matches are available immediately. To test online locally, run `npm run build && npm run server` in a second terminal; Vite proxies `/play` to that local WebSocket server. Or use `npm start` and test both the built client and server together.
+`npm run launch` starts everything in one terminal: the multiplayer/WebSocket server (port 4173) and the Vite dev server (usually <http://localhost:5173>, which proxies `/play` to the WebSocket server). Ctrl+C stops both. Use the Vite URL for UI development with online play included; solo matches are available immediately.
+
+Without the launcher, `npm run dev` starts only Vite (solo/bots only locally), and `npm run server` starts only the WebSocket server. `npm start` builds the production client and serves it together with the WebSocket server on <http://localhost:4173>.
 
 ### GitHub Pages
 
