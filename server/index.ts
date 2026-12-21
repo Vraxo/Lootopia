@@ -85,6 +85,7 @@ function roster(room: string) {
     x: p.x,
     z: p.z,
     yaw: p.yaw,
+    pitch: p.pitch,
     face: p.face,
     speed: p.speed,
     crouched: p.crouched,

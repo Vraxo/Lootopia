@@ -14,6 +14,7 @@ export interface NetworkPeer {
   z: number;
   /** Camera/aim yaw. */
   yaw: number;
+  pitch?: number;
   health: number;
   alive: boolean;
   /** Character facing (root rotation.y), stance and speed for animation. */
@@ -72,6 +73,15 @@ export interface Actor {
   weaponKick: number;
   reloadTimer: number;
   footstepTimer: number;
+  visual: THREE.Object3D | null;
+  socket: THREE.Object3D | null;
+  aimBones: Record<string, THREE.Object3D>;
+  /** Desired gun direction (shoot() convention: dir from yaw/pitch). */
+  aimWorldYaw: number;
+  aimPitch: number;
+  /** 0 = weapon-ready pose, 1 = gun exactly on the aim direction. */
+  aimAmount: number;
+  firing: boolean;
 }
 
 export interface HudState {

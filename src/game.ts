@@ -189,6 +189,9 @@ export class IslandGame {
       actor.netSpeed = peer.speed ?? null;
       if (peer.speed !== undefined) actor.moveSpeed = peer.speed;
       if (peer.weapon !== undefined) this.characters.setWeaponVisual(actor, peer.weapon);
+      actor.aimWorldYaw = peer.yaw;
+      actor.aimPitch = peer.pitch ?? 0;
+      actor.firing = peer.aiming ?? false;
     }
     for (const [id, actor] of this.peerActors) {
       if (!found.has(id)) {
@@ -668,11 +671,16 @@ export class IslandGame {
       }
     }
     this.player.airborne = p.y > 0.02;
+    // The gun tracks the exact crosshair direction (camera yaw/pitch)
+    // whenever aiming or firing; the character's aim layer accommodates.
+    this.player.aimWorldYaw = this.yaw;
+    this.player.aimPitch = this.cameraPitch;
+    this.player.firing = this.fireHeld && this.weapon !== 2;
     // Face the aim direction while aiming, the slide direction while
     // sliding, otherwise turn toward movement so the forward walk/run
     // cycles always play in the direction of travel.
     let targetRotation: number | null = null;
-    if (this.aiming) targetRotation = this.yaw + Math.PI;
+    if (this.aiming || this.fireHeld) targetRotation = this.yaw + Math.PI;
     else if (sliding) targetRotation = Math.atan2(-this.slideX, -this.slideZ);
     else if (this.player.walk) targetRotation = Math.atan2(-moveDirX, -moveDirZ);
     if (targetRotation !== null) {
@@ -681,7 +689,7 @@ export class IslandGame {
         Math.sin(targetRotation - current),
         Math.cos(targetRotation - current),
       );
-      const rate = this.aiming ? 20 : 10;
+      const rate = this.aiming || this.fireHeld ? 20 : 10;
       this.player.root.rotation.y = current + turn * (1 - Math.exp(-rate * dt));
     }
   }
@@ -702,6 +710,11 @@ export class IslandGame {
         pp = this.player.root.position,
         d = distance(p, pp);
       bot.aiming = d < 31;
+      bot.firing = bot.aiming;
+      if (bot.aiming) {
+        bot.aimWorldYaw = Math.atan2(pp.x - p.x, pp.z - p.z);
+        bot.aimPitch = clamp(Math.atan2(pp.y + 1.02 - (p.y + 1.3), d), -0.5, 0.5);
+      }
       if (d < 43 && d > 7) {
         const dx = (pp.x - p.x) / d,
           dz = (pp.z - p.z) / d;

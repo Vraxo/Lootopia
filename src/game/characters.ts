@@ -105,6 +105,13 @@ export class CharacterFactory {
       weaponKick: 0,
       reloadTimer: 0,
       footstepTimer: 0,
+      visual: null,
+      socket: null,
+      aimBones: {},
+      aimWorldYaw: 0,
+      aimPitch: 0,
+      aimAmount: 0,
+      firing: false,
     };
     this.attachModel(actor);
     const shadow = new THREE.Mesh(
@@ -174,6 +181,7 @@ export class CharacterFactory {
       }
     });
     actor.root.add(visual);
+    actor.visual = visual;
     actor.mixer = new THREE.AnimationMixer(visual);
     for (const name of CLIP_NAMES) {
       const clip = this.clips.get(name);
@@ -198,6 +206,25 @@ export class CharacterFactory {
     // transform is baked into the model, so the gun follows the animated
     // right hand with no per-frame code.
     const socket = visual.getObjectByName('weapon_socket');
+    actor.socket = socket ?? null;
+    // Bones the aim layer rotates (three.js sanitizes ':' out of node names).
+    for (const boneName of [
+      'Spine1',
+      'Spine2',
+      'Neck',
+      'Head',
+      'RightArm',
+      'RightForeArm',
+      'RightHand',
+      'LeftArm',
+      'LeftForeArm',
+      'LeftHand',
+    ]) {
+      const bone =
+        visual.getObjectByName('mixamorig' + boneName) ??
+        visual.getObjectByName('mixamorig:' + boneName);
+      if (bone) actor.aimBones[boneName] = bone;
+    }
     if (socket) {
       const accent = actor.bot ? 0xd1a844 : 0xd4fc58;
       actor.rifle = this.buildRifle(accent);
@@ -211,6 +238,7 @@ export class CharacterFactory {
 
   tickActor(actor: Actor, dt: number) {
     if (!actor.mixer) return;
+    this.undoAim(actor);
     actor.airTime = actor.airborne ? actor.airTime + dt : 0;
     const desired = this.selectClip(actor);
     if (desired !== actor.activeClip) {
@@ -232,6 +260,10 @@ export class CharacterFactory {
         : 1;
     }
     actor.mixer.update(dt);
+    const aimTarget = actor.aiming || actor.firing ? 1 : 0;
+    const aimRate = aimTarget > actor.aimAmount ? 14 : 8;
+    actor.aimAmount += (aimTarget - actor.aimAmount) * (1 - Math.exp(-aimRate * dt));
+    if (actor.aimAmount > 0.001 && actor.socket) this.applyAim(actor);
     this.updateWeaponMotion(actor, dt);
     if (!actor.bot && !actor.remote && actor.walk && !actor.sliding) {
       actor.footstepTimer -= dt;
@@ -240,6 +272,136 @@ export class CharacterFactory {
         actor.footstepTimer = actor.crouched ? 0.64 : actor.sprinting ? 0.34 : 0.46;
       }
     } else if (!actor.walk) actor.footstepTimer = 0.16;
+  }
+
+  /**
+   * Aim layer: rotates spine/neck and re-poses both arms (two-bone IK for
+   * the support arm) so the socketed weapon points exactly along the aim
+   * direction — the crosshair — while ADS or firing. Corrections are
+   * applied after the mixer poses the baked clips and undone before the
+   * next mixer update, so locomotion clips stay untouched underneath.
+   * Convergence runs two passes, leaving the barrel within ~1° of target.
+   */
+  private applyAim(actor: Actor) {
+    const bones = actor.aimBones;
+    const socket = actor.socket;
+    if (!socket || !bones.Spine1 || !bones.Spine2 || !bones.LeftArm) return;
+    const cosP = Math.cos(actor.aimPitch);
+    const desired = new THREE.Vector3(
+      Math.sin(actor.aimWorldYaw) * cosP,
+      Math.sin(actor.aimPitch),
+      Math.cos(actor.aimWorldYaw) * cosP,
+    );
+    const gunDirStart = socket.getWorldDirection(new THREE.Vector3());
+    const effDir = gunDirStart.lerp(desired, actor.aimAmount).normalize();
+    const touched = new Map<THREE.Object3D, THREE.Quaternion>();
+    const track = (bone: THREE.Object3D) => {
+      if (!touched.has(bone)) touched.set(bone, bone.quaternion.clone());
+    };
+    const applyDelta = (bone: THREE.Object3D, deltaWorld: THREE.Quaternion) => {
+      track(bone);
+      const parentWorld = bone.parent?.getWorldQuaternion(new THREE.Quaternion());
+      const world = bone.getWorldQuaternion(new THREE.Quaternion());
+      const newWorld = deltaWorld.clone().multiply(world);
+      bone.quaternion
+        .copy(parentWorld ? parentWorld.invert().multiply(newWorld) : newWorld)
+        .normalize();
+    };
+    const fracDelta = (corr: THREE.Quaternion, f: number) => new THREE.Quaternion().slerp(corr, f);
+    const corrNow = () =>
+      new THREE.Quaternion().setFromUnitVectors(
+        socket.getWorldDirection(new THREE.Vector3()).normalize(),
+        effDir,
+      );
+    const arc = (a: THREE.Vector3, b: THREE.Vector3) =>
+      new THREE.Quaternion().setFromUnitVectors(a.clone().normalize(), b.clone().normalize());
+    // Most of the correction goes through the spine: it moves both
+    // shoulders and the grip rigidly together, so the support arm's reach
+    // to the forend stays constant at any aim pitch. The right arm and
+    // hand contribute the remainder.
+    for (let pass = 0; pass < 3; pass++) {
+      if (bones.Spine1) applyDelta(bones.Spine1, fracDelta(corrNow(), 0.5));
+      if (bones.Spine2) applyDelta(bones.Spine2, fracDelta(corrNow(), 0.5));
+      if (bones.Neck) applyDelta(bones.Neck, fracDelta(corrNow(), 0.04));
+      if (bones.Head) applyDelta(bones.Head, fracDelta(corrNow(), 0.05));
+      if (bones.RightArm) applyDelta(bones.RightArm, fracDelta(corrNow(), 0.18));
+      if (bones.RightForeArm) applyDelta(bones.RightForeArm, fracDelta(corrNow(), 0.1));
+      if (bones.RightHand) applyDelta(bones.RightHand, fracDelta(corrNow(), 0.15));
+      if (bones.LeftArm && bones.LeftForeArm && bones.LeftHand) {
+        const origin = socket.getWorldPosition(new THREE.Vector3());
+        const gunUp = new THREE.Vector3(0, 1, 0)
+          .addScaledVector(effDir, -effDir.y)
+          .normalize();
+        const foreTarget = origin
+          .clone()
+          .addScaledVector(effDir, 0.2)
+          .addScaledVector(gunUp, -0.045);
+        const pole = new THREE.Vector3(0, -1, 0).addScaledVector(effDir, -0.35);
+        this.solveArmIK(
+          bones.LeftArm,
+          bones.LeftForeArm,
+          bones.LeftHand,
+          foreTarget,
+          pole,
+          applyDelta,
+          arc,
+        );
+      }
+    }
+    for (const [bone, oldLocal] of touched) {
+      bone.userData.aimUndo = bone.quaternion.clone().invert().multiply(oldLocal);
+    }
+  }
+
+  private undoAim(actor: Actor) {
+    for (const bone of Object.values(actor.aimBones)) {
+      const undo = bone.userData.aimUndo as THREE.Quaternion | undefined;
+      if (undo) {
+        bone.quaternion.multiply(undo).normalize();
+        delete bone.userData.aimUndo;
+      }
+    }
+  }
+
+  /** Two-bone IK: rotates arm bones (tracked for undo) to put the hand on target. */
+  private solveArmIK(
+    arm: THREE.Object3D,
+    fore: THREE.Object3D,
+    hand: THREE.Object3D,
+    target: THREE.Vector3,
+    poleDir: THREE.Vector3,
+    applyDelta: (bone: THREE.Object3D, delta: THREE.Quaternion) => void,
+    arc: (a: THREE.Vector3, b: THREE.Vector3) => THREE.Quaternion,
+  ) {
+    const shoulder = arm.getWorldPosition(new THREE.Vector3());
+    const elbow0 = fore.getWorldPosition(new THREE.Vector3());
+    const wrist0 = hand.getWorldPosition(new THREE.Vector3());
+    const l1 = shoulder.distanceTo(elbow0);
+    const l2 = elbow0.distanceTo(wrist0);
+    if (l1 < 1e-5 || l2 < 1e-5) return;
+    const toTarget = target.clone().sub(shoulder);
+    const dist = Math.min(toTarget.length(), l1 + l2 - 0.002);
+    if (dist < 1e-5) return;
+    const dir = toTarget.normalize();
+    const cosA = THREE.MathUtils.clamp((l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist), -1, 1);
+    let pole = poleDir.clone().addScaledVector(dir, -poleDir.clone().dot(dir));
+    if (pole.lengthSq() < 1e-6) pole = new THREE.Vector3(0, 1, 0).cross(dir);
+    pole.normalize();
+    const mid = shoulder
+      .clone()
+      .addScaledVector(dir, l1 * cosA)
+      .addScaledVector(pole, l1 * Math.sqrt(Math.max(0, 1 - cosA * cosA)));
+    const seg1 = mid.clone().sub(shoulder).normalize();
+    const seg2 = shoulder.clone().addScaledVector(dir, dist).sub(mid).normalize();
+    const foreDirBefore = wrist0.clone().sub(elbow0).normalize();
+    applyDelta(arm, arc(elbow0.clone().sub(shoulder), seg1));
+    const elbow1 = fore.getWorldPosition(new THREE.Vector3());
+    const wrist1 = hand.getWorldPosition(new THREE.Vector3());
+    applyDelta(fore, arc(wrist1.clone().sub(elbow1), seg2));
+    const elbow2 = fore.getWorldPosition(new THREE.Vector3());
+    const wrist2 = hand.getWorldPosition(new THREE.Vector3());
+    const foreDirAfter = wrist2.clone().sub(elbow2).normalize();
+    applyDelta(hand, arc(foreDirBefore, foreDirAfter));
   }
 
   private selectClip(actor: Actor): CharacterClipName {
