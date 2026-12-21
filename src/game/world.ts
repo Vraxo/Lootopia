@@ -2,6 +2,10 @@ import * as THREE from 'three';
 import type { Pickup } from './types';
 
 export class IslandWorld {
+  private snowPoints: THREE.Points | null = null;
+  private snowSpeeds: Float32Array | null = null;
+  private snowCx = 0;
+
   constructor(
     private readonly scene: THREE.Scene,
     private readonly obstacles: THREE.Object3D[],
@@ -91,6 +95,7 @@ export class IslandWorld {
     this.makePOI(31, 20, 'OLD FORT', 0xb28c55);
     this.makePOI(4, -39, 'PINEWATCH', 0x4d9066);
     this.makePOI(-34, 34, 'SUNSET CAMP', 0xc48a4a);
+    this.makeSnowPOI(36, -32);
     for (let i = 0; i < 130; i++) {
       const x = (Math.random() - 0.5) * 145,
         z = (Math.random() - 0.5) * 145;
@@ -145,6 +150,191 @@ export class IslandWorld {
     ring.name = 'stormRing';
     this.scene.add(ring);
   }
+  private makeSnowPOI(cx: number, cz: number) {
+    this.snowCx = cx;
+    const snowMat = new THREE.MeshStandardMaterial({ color: 0xeaf3fa, roughness: 0.95 });
+    const groundDisc = new THREE.Mesh(new THREE.CircleGeometry(16, 28), snowMat);
+    groundDisc.rotation.x = -Math.PI / 2;
+    groundDisc.position.set(cx, 0.015, cz);
+    groundDisc.receiveShadow = true;
+    this.scene.add(groundDisc);
+    const inner = new THREE.Mesh(
+      new THREE.CircleGeometry(9.5, 24),
+      new THREE.MeshStandardMaterial({ color: 0xf4fafe, roughness: 0.95 }),
+    );
+    inner.rotation.x = -Math.PI / 2;
+    inner.position.set(cx, 0.022, cz);
+    inner.receiveShadow = true;
+    this.scene.add(inner);
+    // Frozen pond
+    const pond = new THREE.Mesh(
+      new THREE.CircleGeometry(4.4, 24),
+      new THREE.MeshStandardMaterial({ color: 0xa9d9f2, roughness: 0.16, metalness: 0.1 }),
+    );
+    pond.rotation.x = -Math.PI / 2;
+    pond.position.set(cx - 6.5, 0.028, cz + 5.5);
+    pond.receiveShadow = true;
+    this.scene.add(pond);
+    // Snow drifts
+    for (let i = 0; i < 7; i++) {
+      const drift = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), snowMat);
+      const a = (i / 7) * Math.PI * 2 + 0.4;
+      const r = 8 + (i % 3) * 2.4;
+      drift.scale.set(2 + (i % 3), 0.45 + (i % 2) * 0.2, 1.4 + (i % 4) * 0.4);
+      drift.position.set(cx + Math.cos(a) * r, 0.05, cz + Math.sin(a) * r);
+      drift.rotation.y = a;
+      drift.receiveShadow = true;
+      drift.castShadow = true;
+      this.scene.add(drift);
+    }
+    // Ice rocks
+    for (let i = 0; i < 6; i++) {
+      const ice = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.7 + (i % 3) * 0.45, 0),
+        new THREE.MeshStandardMaterial({ color: 0xcfe6f5, roughness: 0.32, metalness: 0.05 }),
+      );
+      const a = i * 1.13 + 0.7;
+      ice.position.set(
+        cx + Math.cos(a) * (6 + (i % 4) * 2.2),
+        0.4,
+        cz + Math.sin(a) * (6 + (i % 4) * 2.2),
+      );
+      ice.scale.y = 0.65;
+      ice.rotation.y = a * 2;
+      ice.castShadow = true;
+      ice.receiveShadow = true;
+      this.scene.add(ice);
+    }
+    // Snowy pines around the clearing
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2 + Math.sin(i * 7.3) * 0.25;
+      const r = 10.5 + (i % 4) * 1.6;
+      this.makeSnowPine(cx + Math.cos(a) * r, cz + Math.sin(a) * r, 0.8 + (i % 3) * 0.3);
+    }
+    // Cabin with a snow-covered roof
+    const cabin = new THREE.Group();
+    const walls = new THREE.Mesh(
+      new THREE.BoxGeometry(5, 2.8, 4),
+      new THREE.MeshStandardMaterial({ color: 0x8a5f3c, roughness: 0.95 }),
+    );
+    walls.position.y = 1.4;
+    walls.castShadow = true;
+    walls.receiveShadow = true;
+    cabin.add(walls);
+    const roof = new THREE.Mesh(
+      new THREE.ConeGeometry(4.4, 2.2, 4),
+      new THREE.MeshStandardMaterial({ color: 0xf2f8fc, roughness: 0.9 }),
+    );
+    roof.position.y = 3.9;
+    roof.rotation.y = Math.PI / 4;
+    roof.castShadow = true;
+    cabin.add(roof);
+    const door = new THREE.Mesh(
+      new THREE.BoxGeometry(1, 1.9, 0.1),
+      new THREE.MeshStandardMaterial({ color: 0x4a3826, roughness: 1 }),
+    );
+    door.position.set(0, 0.95, 2.02);
+    cabin.add(door);
+    cabin.position.set(cx + 5, 0, cz - 4);
+    cabin.rotation.y = 0.5;
+    this.scene.add(cabin);
+    this.obstacles.push(cabin);
+    // Snowman
+    const snowman = new THREE.Group();
+    const baseBall = new THREE.Mesh(new THREE.SphereGeometry(0.55, 14, 10), snowMat);
+    baseBall.position.y = 0.5;
+    const headBall = new THREE.Mesh(new THREE.SphereGeometry(0.38, 14, 10), snowMat);
+    headBall.position.y = 1.18;
+    baseBall.castShadow = headBall.castShadow = true;
+    snowman.add(baseBall, headBall);
+    const nose = new THREE.Mesh(
+      new THREE.ConeGeometry(0.09, 0.42, 8),
+      new THREE.MeshStandardMaterial({ color: 0xe67e22, roughness: 0.8 }),
+    );
+    nose.rotation.x = Math.PI / 2;
+    nose.position.set(0, 1.18, 0.5);
+    snowman.add(nose);
+    const eyeMat = new THREE.MeshStandardMaterial({ color: 0x1c1c1c, roughness: 0.6 });
+    for (const ex of [-0.13, 0.13]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), eyeMat);
+      eye.position.set(ex, 1.3, 0.33);
+      snowman.add(eye);
+    }
+    snowman.position.set(cx - 2.5, 0, cz + 2.5);
+    snowman.rotation.y = 0.7;
+    this.scene.add(snowman);
+    const label = this.makeWorldLabel('FROSTY PEAKS');
+    label.position.set(cx, 8, cz);
+    this.scene.add(label);
+    // Gentle falling snow over the clearing
+    const COUNT = 550;
+    const positions = new Float32Array(COUNT * 3);
+    this.snowSpeeds = new Float32Array(COUNT);
+    for (let i = 0; i < COUNT; i++) {
+      positions[i * 3] = cx + (Math.random() - 0.5) * 34;
+      positions[i * 3 + 1] = Math.random() * 13;
+      positions[i * 3 + 2] = cz + (Math.random() - 0.5) * 34;
+      this.snowSpeeds[i] = 0.8 + Math.random() * 1.1;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    this.snowPoints = new THREE.Points(
+      geo,
+      new THREE.PointsMaterial({
+        color: 0xffffff,
+        size: 0.16,
+        transparent: true,
+        opacity: 0.9,
+        depthWrite: false,
+      }),
+    );
+    this.snowPoints.frustumCulled = false;
+    this.scene.add(this.snowPoints);
+  }
+
+  private makeSnowPine(x: number, z: number, s: number) {
+    const trunk = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.16 * s, 0.28 * s, 2.2 * s, 6),
+      new THREE.MeshStandardMaterial({ color: 0x6e4a2e, roughness: 1 }),
+    );
+    trunk.position.set(x, 1.1 * s, z);
+    trunk.castShadow = true;
+    this.scene.add(trunk);
+    const greens = [0x1f6b3a, 0x2a7d46, 0x1a5c31];
+    for (let j = 0; j < 3; j++) {
+      const cone = new THREE.Mesh(
+        new THREE.ConeGeometry((1.35 - j * 0.22) * s, (2.5 - j * 0.12) * s, 7),
+        new THREE.MeshStandardMaterial({ color: greens[j], roughness: 0.95 }),
+      );
+      cone.position.set(x, (2 + j * 0.8) * s, z);
+      cone.castShadow = true;
+      this.scene.add(cone);
+    }
+    // Snow cap matched to the top tier's slope
+    const cap = new THREE.Mesh(
+      new THREE.ConeGeometry(0.6 * s, 1.5 * s, 7),
+      new THREE.MeshStandardMaterial({ color: 0xf4fafe, roughness: 0.95 }),
+    );
+    cap.position.set(x, 4.15 * s, z);
+    cap.castShadow = true;
+    this.scene.add(cap);
+  }
+
+  /** Falling snow drift over the Frosty Peaks clearing. */
+  update(dt: number, elapsed: number) {
+    if (!this.snowPoints || !this.snowSpeeds) return;
+    const pos = this.snowPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const arr = pos.array as Float32Array;
+    for (let i = 0; i < this.snowSpeeds.length; i++) {
+      arr[i * 3 + 1] -= this.snowSpeeds[i] * dt;
+      arr[i * 3] += Math.sin(elapsed * 1.4 + i * 1.7) * dt * 0.4;
+      if (arr[i * 3 + 1] < 0) arr[i * 3 + 1] += 13;
+      if (arr[i * 3] < this.snowCx - 17) arr[i * 3] += 34;
+      else if (arr[i * 3] > this.snowCx + 17) arr[i * 3] -= 34;
+    }
+    pos.needsUpdate = true;
+  }
+
   private makePine(x: number, z: number, s: number) {
     const trunk = new THREE.Mesh(
       new THREE.CylinderGeometry(0.16 * s, 0.28 * s, 2.2 * s, 6),
@@ -158,7 +348,9 @@ export class IslandWorld {
       const cone = new THREE.Mesh(
         new THREE.ConeGeometry((1.35 - j * 0.22) * s, (2.5 - j * 0.12) * s, 7),
         new THREE.MeshStandardMaterial({
-          color: greens[(j + Math.floor(x + z)) % 3],
+          // Positive modulo: JS % can go negative for x+z < 0, which used
+          // to pick an undefined (white) color for some trees.
+          color: greens[(((j + Math.floor(x + z)) % 3) + 3) % 3],
           roughness: 0.95,
         }),
       );

@@ -36,7 +36,7 @@ The server is intentionally small and stateless: room membership is the playlist
 
 - **W A S D** move; **mouse** aim and fire; **Shift** sprint.
 - **Mouse** rotates the camera; **right mouse button** aims down sights (except with the potion selected); **left mouse button** fires.
-- **W A S D** move relative to facing; **Shift** sprints; press **Ctrl** to toggle crouch on/off, or press it while sprinting to slide; **Space** jumps.
+- **W A S D** move relative to facing; **Shift** sprints; press **Ctrl** to toggle crouch on/off, or press it while sprinting to slide; **Space** jumps; **M** opens the fullscreen map.
 - **E** collect nearby loot; **Space** jump/dodge; **R** reload; **1 / 2 / 3** switch weapons; **right mouse** uses the shield consumable.
 - Press **Escape** for the in-match side menu, resume/settings, or return to lobby. The current slice is Zero Build only. Solo, Duos, and Squads select separate queues; team revives and party matchmaking are not part of this slice.
 
