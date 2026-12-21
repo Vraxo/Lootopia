@@ -1,4 +1,4 @@
-const VERSION = 'lootopia-shell-v8';
+const VERSION = 'lootopia-shell-v9';
 const CORE = [
   './index.html',
   './assets/ual-armed.glb',
@@ -12,10 +12,14 @@ const CORE = [
 ];
 self.addEventListener('install', (event) =>
   event.waitUntil(
-    caches
-      .open(VERSION)
-      .then((cache) => cache.addAll(CORE))
-      .then(() => self.skipWaiting()),
+    (async () => {
+      const cache = await caches.open(VERSION);
+      // Cache per item: one unreachable asset must never block the new
+      // worker from activating (all-or-nothing addAll can strand users
+      // on the previous worker indefinitely).
+      await Promise.all(CORE.map((url) => cache.add(url).catch(() => undefined)));
+      await self.skipWaiting();
+    })(),
   ),
 );
 self.addEventListener('activate', (event) =>

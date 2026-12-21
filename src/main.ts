@@ -2,6 +2,9 @@ import './style.css';
 import { IslandGame, type Playlist, type NetworkPeer } from './game';
 import { audio } from './audio';
 
+// Boot flag read by the inline self-heal watchdog in index.html.
+(window as unknown as { __lootopiaBooted?: boolean }).__lootopiaBooted = true;
+
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const world = $<HTMLCanvasElement>('#world');
 const game = new IslandGame(world);
@@ -531,7 +534,7 @@ window.addEventListener('keydown', (event) => {
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   window.addEventListener('load', () =>
     navigator.serviceWorker
-      .register(`${import.meta.env.BASE_URL}sw.js`)
+      .register(`${import.meta.env.BASE_URL}sw.js?v=9`)
       .then((registration) => registration.update())
       .catch((error) =>
         console.info('Offline cache is unavailable in this browser session.', error),
