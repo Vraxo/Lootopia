@@ -1,26 +1,32 @@
 /**
- * Builds public/assets/soldier-armed.glb from the bundled Mixamo soldier
- * (public/assets/soldier.glb).
+ * Builds public/assets/ual-armed.glb from the bundled Quaternius UAL
+ * mannequin (assets/ual-mannequin.glb, CC0 - see assets/UAL-NOTICE.md).
  *
- * The source model only ships Idle / Walk / Run / T-Pose clips with relaxed,
- * empty-hand arms. This script authors the missing weapon-ready animation
- * set and bakes it into a new GLB so the game can simply crossfade real
- * clips in an AnimationMixer:
+ * The UAL source ships mocap locomotion (idle/walk/jog/sprint, crouch,
+ * slide, jump) with relaxed empty hands and no weapon work. This script
+ * bakes the game's weapon-ready clip set into a new GLB so the game can
+ * simply crossfade real clips in an AnimationMixer:
  *
- *   Idle, Walk, Run          source gait, arms re-posed holding a rifle
- *   CrouchIdle, CrouchWalk   fully authored (IK legs, planted/gait feet)
- *   Slide                    authored 0.72 s slide matching the game timer
- *   Jump, Fall               authored airborne poses
+ *   Idle, Walk, Run        Idle_Loop / Walk_Loop / Jog_Fwd_Loop, arms re-posed holding a rifle
+ *   Sprint                 Sprint_Loop verbatim (natural free-arm swing)
+ *   CrouchIdle, CrouchWalk Crouch_Idle_Loop / Crouch_Fwd_Loop, arms re-posed
+ *   Slide                  Slide_Start+Loop+Exit composed (runtime time-scales it to the slide timer)
+ *   Jump, Fall             BK_Jump takeoff + Jump_Loop air pose, arms re-posed
  *
  * Authoring is done with two-bone IK in world space: hands are placed on a
- * rifle grip/forend line, feet on planted/gait targets, and the resulting
- * bone orientations are baked as ordinary glTF rotation tracks. A
- * `weapon_socket` bone is added under mixamorig:RightHand with its local
- * transform pre-tuned from the authored hold pose, so a weapon can be
- * parented to the skeleton once (no per-frame attachment code).
+ * rifle grip/forend line and the resulting bone orientations are baked as
+ * ordinary glTF rotation tracks. A `weapon_socket` bone is added under the
+ * right hand (`hand_r`) with its local transform pre-tuned from the hold
+ * pose, so a weapon can be parented to the skeleton once (no per-frame
+ * attachment code).
+ *
+ * Pose code below uses canonical mixamo-style bone names; B() maps them
+ * to the UAL rig names (pelvis, spine_01..., upperarm_l...). The UAL rig
+ * has the same topology: pelvis + 3 spine bones, clavicles, full finger
+ * chains, ball toes.
  *
  * Usage:
- *   node scripts/build-character.mjs            rebuild soldier-armed.glb
+ *   node scripts/build-character.mjs            rebuild ual-armed.glb
  *   node scripts/build-character.mjs --check    rebuild in memory, compare
  *   node scripts/build-character.mjs --dump poses.json
  *                                               also dump world-space joint
@@ -38,8 +44,8 @@ const opt = (name) => {
   const i = args.indexOf(name);
   return i >= 0 ? args[i + 1] : null;
 };
-const inputPath = opt('--in') ?? join(repoRoot, 'public/assets/soldier.glb');
-const outputPath = opt('--out') ?? join(repoRoot, 'public/assets/soldier-armed.glb');
+const inputPath = opt('--in') ?? join(repoRoot, 'assets/ual-mannequin.glb');
+const outputPath = opt('--out') ?? join(repoRoot, 'public/assets/ual-armed.glb');
 const dumpPath = opt('--dump');
 const checkOnly = args.includes('--check');
 
@@ -100,7 +106,39 @@ const restQuat = json.nodes.map((n) =>
 );
 const restScale = json.nodes.map((n) => new THREE.Vector3().fromArray(n.scale ?? [1, 1, 1]));
 const byName = new Map(json.nodes.map((n, i) => [n.name, i]));
-const B = (name) => byName.get('mixamorig:' + name);
+// Canonical-name -> UAL rig-name map (same skeleton topology).
+const BONE_MAP = {
+  Hips: 'pelvis',
+  Spine: 'spine_01',
+  Spine1: 'spine_02',
+  Spine2: 'spine_03',
+  Neck: 'neck_01',
+  Head: 'Head',
+  LeftShoulder: 'clavicle_l',
+  RightShoulder: 'clavicle_r',
+  LeftArm: 'upperarm_l',
+  LeftForeArm: 'lowerarm_l',
+  LeftHand: 'hand_l',
+  RightArm: 'upperarm_r',
+  RightForeArm: 'lowerarm_r',
+  RightHand: 'hand_r',
+  LeftUpLeg: 'thigh_l',
+  LeftLeg: 'calf_l',
+  LeftFoot: 'foot_l',
+  LeftToeBase: 'ball_l',
+  RightUpLeg: 'thigh_r',
+  RightLeg: 'calf_r',
+  RightFoot: 'foot_r',
+  RightToeBase: 'ball_r',
+};
+for (const [side, suf] of [['Left', 'l'], ['Right', 'r']]) {
+  for (const [finger, ual] of [['Index', 'index'], ['Middle', 'middle'], ['Ring', 'ring'], ['Pinky', 'pinky']]) {
+    for (let s = 1; s <= 4; s++)
+      BONE_MAP[`${side}Hand${finger}${s}`] = s <= 3 ? `${ual}_0${s}_${suf}` : `${ual}_04_leaf_${suf}`;
+  }
+  for (let s = 1; s <= 3; s++) BONE_MAP[`${side}HandThumb${s}`] = `thumb_0${s}_${suf}`;
+}
+const B = (name) => byName.get(BONE_MAP[name] ?? name);
 const JOINTS = json.skins[0].joints;
 const HIPS = B('Hips');
 
@@ -193,9 +231,13 @@ function sampleSourceLocals(clipName, t) {
 }
 
 // ---------------------------------------------------------------------------
+function restLocals() {
+  return { quat: restQuat.map((q) => q.clone()), pos: restPos.map((p) => p.clone()) };
+}
+
 // Reference frame measurements (character basis, segment lengths)
 // ---------------------------------------------------------------------------
-locals = sampleSourceLocals('TPose', 0);
+locals = restLocals();
 computeFK();
 const toeL = wp(B('LeftToeBase')).clone();
 const toeR = wp(B('RightToeBase')).clone();
@@ -207,21 +249,16 @@ FWD.normalize(); // character forward (faces -Z in GLB space)
 const UP = new THREE.Vector3(0, 1, 0);
 const RIGHT = new THREE.Vector3().crossVectors(FWD, UP).normalize(); // character right
 const ANKLE_H = (footL0.y + footR0.y) / 2;
-const footFlatQuat = {
-  left: worldQuat[B('LeftFoot')].clone(),
-  right: worldQuat[B('RightFoot')].clone(),
-};
 const segLen = (a, b) => wp(B(a)).distanceTo(wp(B(b)));
 const UPPER_ARM = segLen('LeftArm', 'LeftForeArm');
 const FORE_ARM = segLen('LeftForeArm', 'LeftHand');
 const THIGH = segLen('LeftUpLeg', 'LeftLeg');
 const SHIN = segLen('LeftLeg', 'LeftFoot');
 
-locals = sampleSourceLocals('Idle', 0);
+locals = sampleSourceLocals('Idle_Loop', 0);
 computeFK();
 const ORIGIN = new THREE.Vector3(wp(HIPS).x, 0, wp(HIPS).z);
 const HIPS_STAND_Y = wp(HIPS).y;
-const REF_LOCALS = sampleSourceLocals('Idle', 0.35);
 
 // Character-space coordinates: x = right, y = up (height), s = forward.
 const toWorld = (x, y, s) =>
@@ -319,7 +356,7 @@ function applySpinePose({
   );
 }
 // Clavicle protraction sign is measured once from the reference pose.
-locals = sampleSourceLocals('Idle', 0.35);
+locals = sampleSourceLocals('Idle_Loop', 0.35);
 computeFK();
 const clavicleSign = {};
 for (const [side, jointName] of [
@@ -452,7 +489,7 @@ function measureSpread(side) {
 // regardless of torso twist/pitch in the source gait.
 let REF_HOLD = null;
 function measureRefHold() {
-  locals = sampleSourceLocals('Idle', 0.35);
+  locals = sampleSourceLocals('Idle_Loop', 0.35);
   applySpinePose({ leanDeg: 17, absoluteYawDeg: -18, headLeanDeg: -11, headYawDeg: 10 });
   applyClavicles({ leftDeg: HOLD.clavicleLeft, rightDeg: HOLD.clavicleRight });
   computeFK();
@@ -585,25 +622,6 @@ function poseWeaponArms(stab = {}) {
   return metrics;
 }
 
-// ---------------------------------------------------------------------------
-// Legs: IK to authored ankle targets + authored foot orientation
-// ---------------------------------------------------------------------------
-function poseLeg(side, ankleTarget, poleDir, footWorldQuat) {
-  const res = solveIK(B(side + 'UpLeg'), B(side + 'Leg'), B(side + 'Foot'), ankleTarget, poleDir);
-  setWorldQuat(B(side + 'Foot'), footWorldQuat);
-  return res;
-}
-function footQuat(sideKey, pitchDeg) {
-  // pitchDeg > 0 = toes up (dorsiflexion), < 0 = toes down (toe-off / pointed)
-  return axisAngle(RIGHT, pitchDeg * DEG).multiply(footFlatQuat[sideKey]);
-}
-function setHipsWorld(x, y, s, yawExtraDeg = 0) {
-  computeFK();
-  const target = toWorld(x, y, s);
-  locals.pos[HIPS] = worldToLocalPos(HIPS, target);
-  if (yawExtraDeg) applyWorldDelta(HIPS, axisAngle(UP, yawExtraDeg * DEG));
-  computeFK();
-}
 
 // ---------------------------------------------------------------------------
 // Clip builders. Each returns {dur, frames: [{quat: Map idx->Quaternion,
@@ -626,313 +644,84 @@ function snapshot(metrics) {
 }
 
 const WEAPON_YAW = -18; // chest bladed toward weapon side
-function buildDerived({ source, leanAdd, name, freeArms = false }) {
-  const { dur } = sourceClips.get(source);
+function buildDerived({ source, leanAdd = 0, name, yawScale = 1, stab = {}, start = 0, end = null }) {
+  const src = sourceClips.get(source);
+  const e = end ?? src.dur;
+  const dur = e - start;
   const frames = [];
   for (const t of frameTimes(dur)) {
-    locals = sampleSourceLocals(source, t === dur ? 0 : t);
-    if (freeArms) {
-      // Sprint: keep the source clip's natural arm swing, clavicles and
-      // relaxed hands untouched; only add a forward lean with a square
-      // chest (no bladed weapon stance, no arm IK, no finger curl).
-      applySpinePose({
-        leanDeg: leanAdd,
-        absoluteYawDeg: 0,
-        headLeanDeg: -leanAdd * 0.4,
-        headYawDeg: 0,
-      });
-      frames.push(snapshot(null));
-      continue;
-    }
+    locals = sampleSourceLocals(source, start + t);
     applySpinePose({
       leanDeg: leanAdd,
-      absoluteYawDeg: WEAPON_YAW,
+      absoluteYawDeg: WEAPON_YAW * yawScale,
       headLeanDeg: -leanAdd * 0.7,
-      headYawDeg: -WEAPON_YAW * 0.55,
+      headYawDeg: -WEAPON_YAW * 0.55 * yawScale,
     });
     applyClavicles({ leftDeg: HOLD.clavicleLeft, rightDeg: HOLD.clavicleRight });
-    const metrics = poseWeaponArms();
+    const metrics = poseWeaponArms(stab);
     frames.push(snapshot(metrics));
   }
   return { name, dur, frames };
 }
 
-function authoredBase() {
-  return {
-    quat: REF_LOCALS.quat.map((q) => q.clone()),
-    pos: REF_LOCALS.pos.map((p) => p.clone()),
-  };
-}
-
-const CROUCH_HIPS_Y = 0.66;
-function crouchLegs() {
-  const poleL = FWD.clone().addScaledVector(RIGHT, -0.1);
-  const poleR = FWD.clone().addScaledVector(RIGHT, 0.1);
-  const mL = poseLeg('Left', toWorld(-0.12, ANKLE_H, 0.0), poleL, footQuat('left', 0));
-  const mR = poseLeg('Right', toWorld(0.12, ANKLE_H, 0.0), poleR, footQuat('right', 0));
-  return { left: mL, right: mR };
-}
-function buildCrouchIdle() {
-  const dur = 2.0;
+// Verbatim resample of a source clip (Sprint: natural free-arm swing kept).
+function buildVerbatim({ source, name }) {
+  const { dur } = sourceClips.get(source);
   const frames = [];
   for (const t of frameTimes(dur)) {
-    locals = authoredBase();
-    const breath = Math.sin((2 * Math.PI * t) / dur);
-    setHipsWorld(0, CROUCH_HIPS_Y + breath * 0.004, 0, WEAPON_YAW * 0.2);
-    applySpinePose({
-      leanDeg: 25 + breath * 1.4,
-      absoluteYawDeg: WEAPON_YAW * 0.8,
-      headLeanDeg: -11,
-      headYawDeg: -WEAPON_YAW * 0.45,
-    });
-    applyClavicles({ leftDeg: HOLD.clavicleLeft, rightDeg: HOLD.clavicleRight });
-    const metrics = poseWeaponArms({ pitch: 0.35 });
-    const legs = crouchLegs();
-    frames.push(snapshot({ ...metrics, legs }));
+    locals = sampleSourceLocals(source, t);
+    frames.push(snapshot(null));
   }
-  return { name: 'CrouchIdle', dur, frames };
+  return { name, dur, frames };
 }
 
-// In-place gait: foot travels +A -> -A in stance, swings back with a lift.
-const GAIT = {
-  amplitude: 0.35,
-  stanceWidth: 0.12,
-  stanceFraction: 0.55,
-  lift: 0.085,
-  duration: 0.57,
-};
-const smooth01 = (u) => {
-  const c = THREE.MathUtils.clamp(u, 0, 1);
-  return c * c * (3 - 2 * c);
-};
-function gaitFoot(phase) {
-  const { amplitude: A, stanceFraction: sf, lift } = GAIT;
-  if (phase < sf) {
-    const u = phase / sf;
-    const heelRise = smooth01((u - 0.78) / 0.22) * 0.045;
-    const pitch = -14 * smooth01((u - 0.72) / 0.28);
-    return { s: A * (1 - 2 * u), y: ANKLE_H + heelRise, pitch };
+function blendLocals(a, b, u) {
+  const out = { quat: [], pos: [] };
+  for (let i = 0; i < a.quat.length; i++) {
+    out.quat.push(a.quat[i].clone().slerp(b.quat[i], u));
+    out.pos.push(a.pos[i].clone().lerp(b.pos[i], u));
   }
-  const u = (phase - sf) / (1 - sf);
-  return {
-    s: -A + 2 * A * smooth01(u),
-    y: ANKLE_H + lift * Math.pow(Math.sin(Math.PI * u), 0.85),
-    pitch: 14 * Math.sin(Math.PI * u),
-  };
-}
-function buildCrouchWalk() {
-  const dur = GAIT.duration;
-  const frames = [];
-  for (const t of frameTimes(dur)) {
-    locals = authoredBase();
-    const p = (t / dur) % 1;
-    const bob = Math.sin(2 * Math.PI * 2 * p) * 0.012;
-    const sway = Math.sin(2 * Math.PI * p);
-    setHipsWorld(sway * 0.02, CROUCH_HIPS_Y + bob, 0, WEAPON_YAW * 0.2 + sway * 4);
-    applySpinePose({
-      leanDeg: 23 + bob * 60,
-      absoluteYawDeg: WEAPON_YAW * 0.8,
-      headLeanDeg: -10,
-      headYawDeg: -WEAPON_YAW * 0.45,
-    });
-    applyClavicles({ leftDeg: HOLD.clavicleLeft, rightDeg: HOLD.clavicleRight });
-    const metrics = poseWeaponArms({ pitch: 0.35 });
-    const legs = {};
-    for (const side of ['Left', 'Right']) {
-      const offset = side === 'Left' ? 0 : 0.5;
-      const foot = gaitFoot((p + offset) % 1);
-      const x =
-        (side === 'Left' ? -1 : 1) * (GAIT.stanceWidth - (foot.y > ANKLE_H + 0.01 ? 0.015 : 0));
-      const pole = FWD.clone().addScaledVector(RIGHT, (side === 'Left' ? -1 : 1) * 0.1);
-      legs[side.toLowerCase()] = poseLeg(
-        side,
-        toWorld(x, foot.y, foot.s),
-        pole,
-        footQuat(side.toLowerCase(), foot.pitch),
-      );
-    }
-    frames.push(snapshot({ ...metrics, legs }));
-  }
-  return { name: 'CrouchWalk', dur, frames };
-}
-
-function lerpKeys(keys, t, fields) {
-  let i = 0;
-  while (i < keys.length - 2 && keys[i + 1].t < t) i++;
-  const a = keys[i];
-  const b = keys[i + 1] ?? a;
-  const u = b.t > a.t ? smooth01((t - a.t) / (b.t - a.t)) : 0;
-  const out = {};
-  for (const f of fields) out[f] = a[f] + (b[f] - a[f]) * u;
   return out;
 }
+
 function buildSlide() {
-  const dur = 0.72; // matches the slide timer in src/game.ts
-  const keys = [
-    {
-      t: 0.0,
-      hipsY: 0.9,
-      lean: 16,
-      leadS: 0.42,
-      leadY: ANKLE_H + 0.34,
-      leadPitch: -14,
-      trailS: -0.42,
-      trailY: ANKLE_H + 0.06,
-      trailPitch: -26,
-    },
-    {
-      t: 0.18,
-      hipsY: 0.62,
-      lean: 2,
-      leadS: 0.6,
-      leadY: ANKLE_H,
-      leadPitch: 32,
-      trailS: -0.16,
-      trailY: ANKLE_H + 0.02,
-      trailPitch: -6,
-    },
-    {
-      t: 0.38,
-      hipsY: 0.468,
-      lean: -18,
-      leadS: 0.64,
-      leadY: ANKLE_H + 0.01,
-      leadPitch: 36,
-      trailS: -0.3,
-      trailY: ANKLE_H,
-      trailPitch: 0,
-    },
-    {
-      t: 0.55,
-      hipsY: 0.482,
-      lean: -22,
-      leadS: 0.66,
-      leadY: ANKLE_H + 0.01,
-      leadPitch: 34,
-      trailS: -0.28,
-      trailY: ANKLE_H,
-      trailPitch: 2,
-    },
-    {
-      t: 0.72,
-      hipsY: 0.63,
-      lean: 11,
-      leadS: 0.3,
-      leadY: ANKLE_H,
-      leadPitch: 4,
-      trailS: -0.06,
-      trailY: ANKLE_H,
-      trailPitch: 0,
-    },
+  // Compose the source Slide_Start / Slide_Loop / Slide_Exit mocap into one
+  // clip: entry drop, a held low loop segment, and the rise-out, joined with
+  // short crossfades. The runtime time-scales it into the 0.72 s slide timer.
+  const segs = [
+    { source: 'Slide_Start', from: 0.0, to: 0.72 },
+    { source: 'Slide_Loop', from: 0.25, to: 0.95 },
+    { source: 'Slide_Exit', from: 0.02, to: 0.47 },
   ];
+  const XFADE = 0.12;
+  const starts = [0];
+  for (let i = 1; i < segs.length; i++)
+    starts.push(starts[i - 1] + (segs[i - 1].to - segs[i - 1].from) - XFADE);
+  const dur = starts[segs.length - 1] + (segs[segs.length - 1].to - segs[segs.length - 1].from);
   const frames = [];
   for (const t of frameTimes(dur)) {
-    locals = authoredBase();
-    const k = lerpKeys(keys, t, [
-      'hipsY',
-      'lean',
-      'leadS',
-      'leadY',
-      'leadPitch',
-      'trailS',
-      'trailY',
-      'trailPitch',
-    ]);
-    setHipsWorld(0, k.hipsY, 0, WEAPON_YAW * 0.2);
+    let si = segs.length - 1;
+    while (si > 0 && t < starts[si]) si--;
+    locals = sampleSourceLocals(segs[si].source, segs[si].from + (t - starts[si]));
+    if (si + 1 < segs.length && t > starts[si + 1]) {
+      const u = (t - starts[si + 1]) / XFADE;
+      const next = sampleSourceLocals(
+        segs[si + 1].source,
+        segs[si + 1].from + (t - starts[si + 1]),
+      );
+      locals = blendLocals(locals, next, u);
+    }
     applySpinePose({
-      leanDeg: k.lean,
-      absoluteYawDeg: WEAPON_YAW * 0.8,
-      headLeanDeg: k.lean < 0 ? -k.lean * 0.75 : -k.lean * 0.6,
-      headYawDeg: -WEAPON_YAW * 0.45,
+      leanDeg: 0,
+      absoluteYawDeg: WEAPON_YAW * 0.5,
+      headLeanDeg: 0,
+      headYawDeg: -WEAPON_YAW * 0.3,
     });
     applyClavicles({ leftDeg: HOLD.clavicleLeft, rightDeg: HOLD.clavicleRight });
     const metrics = poseWeaponArms({ pitch: 0.4, yaw: 0.7 });
-    const leadPole = FWD.clone().addScaledVector(RIGHT, 0.15).addScaledVector(UP, 0.3);
-    const trailPole = FWD.clone().addScaledVector(RIGHT, -0.35);
-    const legs = {
-      right: poseLeg(
-        'Right',
-        toWorld(0.13, k.leadY, k.leadS),
-        leadPole,
-        footQuat('right', k.leadPitch),
-      ),
-      left: poseLeg(
-        'Left',
-        toWorld(-0.13, k.trailY, k.trailS),
-        trailPole,
-        footQuat('left', k.trailPitch),
-      ),
-    };
-    frames.push(snapshot({ ...metrics, legs }));
+    frames.push(snapshot(metrics));
   }
   return { name: 'Slide', dur, frames };
-}
-
-function buildJump() {
-  const dur = 0.35;
-  const keys = [
-    { t: 0.0, hipsY: HIPS_STAND_Y, lean: 10, ankleY: ANKLE_H, ankleS: 0.0, pitch: 0 },
-    { t: 0.16, hipsY: HIPS_STAND_Y + 0.02, lean: 16, ankleY: 0.52, ankleS: -0.08, pitch: -18 },
-    { t: 0.35, hipsY: HIPS_STAND_Y + 0.01, lean: 13, ankleY: 0.58, ankleS: -0.02, pitch: -8 },
-  ];
-  const frames = [];
-  for (const t of frameTimes(dur)) {
-    locals = authoredBase();
-    const k = lerpKeys(keys, t, ['hipsY', 'lean', 'ankleY', 'ankleS', 'pitch']);
-    setHipsWorld(0, k.hipsY, 0, WEAPON_YAW * 0.2);
-    applySpinePose({
-      leanDeg: k.lean,
-      absoluteYawDeg: WEAPON_YAW * 0.8,
-      headLeanDeg: -k.lean * 0.6,
-      headYawDeg: -WEAPON_YAW * 0.45,
-    });
-    applyClavicles({ leftDeg: HOLD.clavicleLeft, rightDeg: HOLD.clavicleRight });
-    const metrics = poseWeaponArms();
-    const legs = {};
-    for (const side of ['Left', 'Right']) {
-      const x = (side === 'Left' ? -1 : 1) * 0.12;
-      const pole = FWD.clone().addScaledVector(RIGHT, (side === 'Left' ? -1 : 1) * 0.15);
-      legs[side.toLowerCase()] = poseLeg(
-        side,
-        toWorld(x, k.ankleY, k.ankleS),
-        pole,
-        footQuat(side.toLowerCase(), k.pitch),
-      );
-    }
-    frames.push(snapshot({ ...metrics, legs }));
-  }
-  return { name: 'Jump', dur, frames };
-}
-
-function buildFall() {
-  const dur = 1.2;
-  const frames = [];
-  for (const t of frameTimes(dur)) {
-    locals = authoredBase();
-    const sway = Math.sin((2 * Math.PI * t) / dur);
-    setHipsWorld(sway * 0.015, HIPS_STAND_Y - 0.04, 0, WEAPON_YAW * 0.2 + sway * 2);
-    applySpinePose({
-      leanDeg: 8 + sway * 1.5,
-      absoluteYawDeg: WEAPON_YAW * 0.8,
-      headLeanDeg: -4,
-      headYawDeg: -WEAPON_YAW * 0.45,
-    });
-    applyClavicles({ leftDeg: HOLD.clavicleLeft, rightDeg: HOLD.clavicleRight });
-    const metrics = poseWeaponArms();
-    const legs = {};
-    for (const side of ['Left', 'Right']) {
-      const x = (side === 'Left' ? -1 : 1) * 0.13;
-      const pole = FWD.clone().addScaledVector(RIGHT, (side === 'Left' ? -1 : 1) * 0.15);
-      legs[side.toLowerCase()] = poseLeg(
-        side,
-        toWorld(x, 0.3 + sway * 0.012, 0.06),
-        pole,
-        footQuat(side.toLowerCase(), -6),
-      );
-    }
-    frames.push(snapshot({ ...metrics, legs }));
-  }
-  return { name: 'Fall', dur, frames };
 }
 
 // ---------------------------------------------------------------------------
@@ -940,15 +729,15 @@ function buildFall() {
 // ---------------------------------------------------------------------------
 measureRefHold();
 const clips = [
-  buildDerived({ source: 'Idle', leanAdd: 2, name: 'Idle' }),
-  buildDerived({ source: 'Walk', leanAdd: 4, name: 'Walk' }),
-  buildDerived({ source: 'Run', leanAdd: 7, name: 'Run' }),
-  buildDerived({ source: 'Run', leanAdd: 7, name: 'Sprint', freeArms: true }),
-  buildCrouchIdle(),
-  buildCrouchWalk(),
+  buildDerived({ source: 'Idle_Loop', leanAdd: 2, name: 'Idle' }),
+  buildDerived({ source: 'Walk_Loop', leanAdd: 4, name: 'Walk' }),
+  buildDerived({ source: 'Jog_Fwd_Loop', leanAdd: 6, name: 'Run' }),
+  buildVerbatim({ source: 'Sprint_Loop', name: 'Sprint' }),
+  buildDerived({ source: 'Crouch_Idle_Loop', leanAdd: 2, yawScale: 0.8, name: 'CrouchIdle' }),
+  buildDerived({ source: 'Crouch_Fwd_Loop', leanAdd: 3, yawScale: 0.8, name: 'CrouchWalk' }),
   buildSlide(),
-  buildJump(),
-  buildFall(),
+  buildDerived({ source: 'BK_Jump', leanAdd: 4, yawScale: 0.8, start: 0, end: 0.55, name: 'Jump' }),
+  buildDerived({ source: 'Jump_Loop', leanAdd: 4, yawScale: 0.8, name: 'Fall' }),
 ];
 
 // ---------------------------------------------------------------------------
@@ -957,11 +746,15 @@ const clips = [
 // above y=0, so feet never sink through the floor in any pose.
 // ---------------------------------------------------------------------------
 function liftGroundedClips() {
-  const rootQuatInv = restQuat[0].clone().invert();
-  const rootScale = restScale[0].x;
+  const saved0 = locals;
+  locals = restLocals();
+  computeFK();
+  const hipsParentWorldInv = worldQuat[parent[HIPS]].clone().invert();
+  const hipsParentScale = cumScale[parent[HIPS]];
+  locals = saved0;
   // Sole corners measured in foot-bone space at the flat bind pose.
   const savedLocals = locals;
-  locals = sampleSourceLocals('TPose', 0);
+  locals = restLocals();
   computeFK();
   const soleOffsets = {};
   for (const side of ['Left', 'Right']) {
@@ -972,12 +765,18 @@ function liftGroundedClips() {
     fwdH.normalize();
     const inv = worldQuat[B(side + 'Foot')].clone().invert();
     const corner = (worldPt) => worldPt.clone().sub(ankle).applyQuaternion(inv);
-    soleOffsets[side] = [
-      corner(toe.clone().addScaledVector(fwdH, 0.075).addScaledVector(UP, -0.012)),
-      corner(toe.clone().addScaledVector(UP, -0.012)),
-      corner(ankle.clone().addScaledVector(fwdH, -0.09).addScaledVector(UP, -0.132)),
-      corner(ankle.clone().addScaledVector(fwdH, 0.06).addScaledVector(UP, -0.132)),
-    ];
+    // Sole plane at the bind pose: the toe (ball) joint sits just above
+    // the sole, and the heel shares that height when the foot is flat.
+    const soleY = toe.y - 0.006;
+    const toeTip = toe.clone().addScaledVector(fwdH, 0.07);
+    toeTip.y = soleY;
+    const toeBase = toe.clone();
+    toeBase.y = soleY;
+    const heelSole = ankle.clone().addScaledVector(fwdH, -0.085);
+    heelSole.y = soleY;
+    const midSole = ankle.clone().addScaledVector(fwdH, 0.05);
+    midSole.y = soleY;
+    soleOffsets[side] = [corner(toeTip), corner(toeBase), corner(heelSole), corner(midSole)];
   }
   locals = savedLocals;
   for (const clip of clips) {
@@ -1002,8 +801,8 @@ function liftGroundedClips() {
       if (minY < -0.002) {
         const lift = Math.min(-minY - 0.002, 0.03);
         const localDelta = new THREE.Vector3(0, lift, 0)
-          .applyQuaternion(rootQuatInv)
-          .divideScalar(rootScale);
+          .applyQuaternion(hipsParentWorldInv)
+          .divideScalar(hipsParentScale);
         frame.hipsPos.add(localDelta);
         for (const p of frame.jointsWorld.values()) p.y += lift;
       }
@@ -1060,12 +859,7 @@ function reportMetrics() {
       `${clip.name.padEnd(11)} dur ${clip.dur.toFixed(2)}s frames ${clip.frames.length} maxIKreachErr ${(maxReach * 1000).toFixed(1)}mm minBend ${minBend.toFixed(0)}deg minToeY ${Number.isFinite(minToeY) ? minToeY.toFixed(3) : 'n/a'}`,
     );
   }
-  const ref = (name) => clips.find((c) => c.name === name);
-  const gaitDist = 4 * GAIT.amplitude;
-  console.log(
-    `CrouchWalk authored refSpeed ${(gaitDist / GAIT.duration).toFixed(2)} m/s (cycle ${GAIT.duration}s, distance ${gaitDist.toFixed(2)}m)`,
-  );
-  const idle0 = ref('Idle').frames[0];
+  const idle0 = clips.find((c) => c.name === 'Idle').frames[0];
   console.log(
     'Idle[0] gunOrigin(char)',
     fromWorld(idle0.gun.gunOrigin),
@@ -1291,15 +1085,15 @@ function validateGlb(buf) {
   }
   const slide = json2.animations.find((a) => a.name === 'Slide');
   const slideDur = json2.accessors[slide.samplers[0].input].max[0];
-  if (Math.abs(slideDur - 0.72) > 0.02) fail(`Slide duration ${slideDur} != 0.72`);
+  if (slideDur < 1.3 || slideDur > 2.0) fail(`Slide duration ${slideDur} outside composed range`);
   const socketIdx = json2.nodes.findIndex((n) => n.name === 'weapon_socket');
   if (socketIdx < 0) fail('weapon_socket node missing');
   else {
-    const handIdx = json2.nodes.findIndex((n) => n.name === 'mixamorig:RightHand');
+    const handIdx = json2.nodes.findIndex((n) => n.name === 'hand_r');
     if (!(json2.nodes[handIdx].children ?? []).includes(socketIdx))
       fail('weapon_socket is not a child of RightHand');
     const sc = json2.nodes[socketIdx].scale?.[0] ?? 0;
-    if (Math.abs(sc - 100) > 1) fail(`weapon_socket scale ${sc} != ~100`);
+    if (Math.abs(sc - 1) > 0.05) fail(`weapon_socket scale ${sc} != ~1`);
   }
   // FK spot check on Idle frame 0.
   const idle = json2.animations.find((a) => a.name === 'Idle');

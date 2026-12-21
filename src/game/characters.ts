@@ -6,8 +6,9 @@ import { audio } from '../audio';
 import type { Actor, CharacterClipName } from './types';
 
 /**
- * The character model (public/assets/soldier-armed.glb, built by
- * scripts/build-character.mjs) ships a full weapon-ready animation set —
+ * The character model (public/assets/ual-armed.glb, built by
+ * scripts/build-character.mjs from the Quaternius UAL mannequin) ships a
+ * full weapon-ready animation set —
  * Idle, Walk, Run, Sprint, CrouchIdle, CrouchWalk, Slide, Jump, Fall — plus a
  * `weapon_socket` bone under the right hand. This factory only crossfades
  * those baked clips in the mixer and parents each weapon to the socket
@@ -25,11 +26,14 @@ const CLIP_NAMES: CharacterClipName[] = [
   'Fall',
 ];
 /** Ground speed (m/s) each locomotion cycle was authored for. */
+// The UAL clips are realistic-speed mocap, so these values are cadence
+// references: timeScale = moveSpeed / REF_SPEED lands near 1.0-1.35 at
+// each tier's game speed (ADS-walk 4.2, jog 8.0, sprint 12.5, crouch 3.8).
 const REF_SPEED: Partial<Record<CharacterClipName, number>> = {
-  Walk: 6.8,
-  Run: 9.2,
-  Sprint: 9.2,
-  CrouchWalk: 2.46,
+  Walk: 4.0,
+  Run: 7.3,
+  Sprint: 9.3,
+  CrouchWalk: 2.7,
 };
 const RELOAD_DURATION = 0.45;
 
@@ -43,7 +47,7 @@ export class CharacterFactory {
   async loadHero(actors: Actor[], onError: (message: string) => void) {
     try {
       const gltf = await this.loader.loadAsync(
-        `${import.meta.env.BASE_URL}assets/soldier-armed.glb`,
+        `${import.meta.env.BASE_URL}assets/ual-armed.glb`,
       );
       this.model = gltf.scene;
       this.clips = new Map(gltf.animations.map((clip) => [clip.name, clip]));
@@ -217,22 +221,22 @@ export class CharacterFactory {
     // right hand with no per-frame code.
     const socket = visual.getObjectByName('weapon_socket');
     actor.socket = socket ?? null;
-    // Bones the aim layer rotates (three.js sanitizes ':' out of node names).
-    for (const boneName of [
-      'Spine1',
-      'Spine2',
-      'Neck',
-      'Head',
-      'RightArm',
-      'RightForeArm',
-      'RightHand',
-      'LeftArm',
-      'LeftForeArm',
-      'LeftHand',
-    ]) {
-      const bone =
-        visual.getObjectByName('mixamorig' + boneName) ??
-        visual.getObjectByName('mixamorig:' + boneName);
+    // Bones the aim layer rotates. Keys stay canonical (used throughout
+    // applyAim); values are the UAL rig names for the same bones.
+    const AIM_BONES: Array<[string, string]> = [
+      ['Spine1', 'spine_02'],
+      ['Spine2', 'spine_03'],
+      ['Neck', 'neck_01'],
+      ['Head', 'Head'],
+      ['RightArm', 'upperarm_r'],
+      ['RightForeArm', 'lowerarm_r'],
+      ['RightHand', 'hand_r'],
+      ['LeftArm', 'upperarm_l'],
+      ['LeftForeArm', 'lowerarm_l'],
+      ['LeftHand', 'hand_l'],
+    ];
+    for (const [boneName, ualName] of AIM_BONES) {
+      const bone = visual.getObjectByName(ualName);
       if (bone) actor.aimBones[boneName] = bone;
     }
     if (socket) {
@@ -264,10 +268,16 @@ export class CharacterFactory {
       }
     }
     if (actor.activeAction && actor.activeClip) {
-      const refSpeed = REF_SPEED[actor.activeClip];
-      actor.activeAction.timeScale = refSpeed
-        ? THREE.MathUtils.clamp(actor.moveSpeed / refSpeed, 0.6, 1.7)
-        : 1;
+      if (actor.activeClip === 'Slide') {
+        // The composed mocap slide (1.63 s) is time-scaled into the
+        // 0.72 s slide timer in game.ts.
+        actor.activeAction.timeScale = actor.activeAction.getClip().duration / 0.72;
+      } else {
+        const refSpeed = REF_SPEED[actor.activeClip];
+        actor.activeAction.timeScale = refSpeed
+          ? THREE.MathUtils.clamp(actor.moveSpeed / refSpeed, 0.5, 2.2)
+          : 1;
+      }
     }
     actor.mixer.update(dt);
     // Full tracking while ADS or firing; in normal hip play the joints
