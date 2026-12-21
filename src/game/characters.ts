@@ -729,9 +729,11 @@ export class CharacterFactory {
       return renderer.domElement.toDataURL('image/png');
     };
     const out: Record<string, string> = {};
-    out.rifle = shoot(this.buildRifle(0xd4fc58), 1.17, -0.05, 320, 200);
-    out.shotgun = shoot(this.buildShotgun(0xd4fc58), 1.17, -0.05, 320, 200);
-    out.potion = shoot(this.buildShieldPotion(), 0.55, 0.04, 180, 240);
+    // Guns tilt muzzle-up diagonally (rotX pitches the barrel up after
+    // the yaw), like the angled item renders in the Fortnite hotbar.
+    out.rifle = shoot(this.buildRifle(0xd4fc58), 1.17, -0.34, 400, 250);
+    out.shotgun = shoot(this.buildShotgun(0xd4fc58), 1.17, -0.34, 400, 250);
+    out.potion = shoot(this.buildShieldPotion(), 0.55, 0.04, 216, 288);
     envTex.dispose();
     pmrem.dispose();
     renderer.dispose();

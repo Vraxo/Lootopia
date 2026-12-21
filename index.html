@@ -189,36 +189,53 @@
             </div>
           </div>
           <div class="hotbar">
-            <div class="hotbar-label">YOUR LOADOUT</div>
-            <button class="weapon-slot active" data-slot="0" aria-label="Slot 1, Striker AR">
-              <span class="weapon-key">1</span>
+            <div class="hotbar-readout" id="hotbar-readout">
+              <div class="readout-counts">
+                <b id="ammo-count">30</b
+                ><span class="readout-reserve">/ <i id="reserve-count">90</i></span>
+              </div>
+              <span class="readout-name" id="readout-name">STRIKER AR</span>
+            </div>
+            <button
+              class="weapon-slot rarity-common active"
+              data-slot="0"
+              aria-label="Slot 1, Striker AR"
+            >
               <span class="weapon-art" aria-hidden="true"
                 ><img class="item-portrait" data-item-portrait="rifle" alt="Striker AR" /></span
-              >
-              <b>STRIKER AR</b><small>COMMON</small></button
-            ><button class="weapon-slot" data-slot="1" aria-label="Slot 2, Tactical">
-              <span class="weapon-key">2</span>
+              ><span class="slot-count" data-count-for="0">30</span
+              ><span class="weapon-key">1</span></button
+            ><button class="weapon-slot rarity-uncommon" data-slot="1" aria-label="Slot 2, Tactical">
               <span class="weapon-art" aria-hidden="true"
                 ><img class="item-portrait" data-item-portrait="shotgun" alt="Tactical" /></span
-              >
-              <b>TACTICAL</b><small>UNCOMMON</small></button
-            ><button class="weapon-slot" data-slot="2" aria-label="Slot 3, Shield Potion">
-              <span class="weapon-key">3</span
-              ><span class="weapon-art potion-art" aria-hidden="true"
+              ><span class="slot-count" data-count-for="1">8</span
+              ><span class="weapon-key">2</span></button
+            ><button
+              class="weapon-slot rarity-rare"
+              data-slot="2"
+              aria-label="Slot 3, Shield Potion"
+            >
+              <span class="weapon-art potion-art" aria-hidden="true"
                 ><img class="item-portrait" data-item-portrait="potion" alt="Shield Potion" /></span
-              ><b>SHIELD POTION</b
-              ><small>RARE</small>
+              ><span class="slot-count" data-count-for="2">1</span
+              ><span class="weapon-key">3</span>
             </button>
-            <button class="weapon-slot empty-slot" type="button" disabled aria-label="Empty slot 4">
-              <span class="weapon-key">4</span><span class="empty-mark">＋</span><b>EMPTY</b>
+            <button
+              class="weapon-slot rarity-empty empty-slot"
+              type="button"
+              disabled
+              aria-label="Empty slot 4"
+            >
+              <span class="weapon-key">4</span>
             </button>
-            <button class="weapon-slot empty-slot" type="button" disabled aria-label="Empty slot 5">
-              <span class="weapon-key">5</span><span class="empty-mark">＋</span><b>EMPTY</b>
+            <button
+              class="weapon-slot rarity-empty empty-slot"
+              type="button"
+              disabled
+              aria-label="Empty slot 5"
+            >
+              <span class="weapon-key">5</span>
             </button>
-            <div class="ammo-panel">
-              <b id="ammo-count">30</b><span>/ <i id="reserve-count">90</i></span
-              ><small>AMMO</small>
-            </div>
           </div>
           <div class="control-legend">
             <span><b>W A S D</b> MOVE</span><span><b>SHIFT</b> SPRINT</span
