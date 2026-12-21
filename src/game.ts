@@ -642,10 +642,11 @@ export class IslandGame {
     // (which releases back to the toggle state when the slide ends).
     const crouched = this.crouchToggled || sliding;
     // Movement tiers: sprint (fastest) > jog (normal move) > ADS-walk —
-    // aiming slows you to a walk. ADS is impossible while sprinting (or
-    // sliding): sprinting cancels it.
-    const sprinting = shiftHeld && (x !== 0 || z !== 0) && !crouched;
-    if (sprinting || sliding) this.aiming = false;
+    // aiming slows you to a walk. ADS takes priority over sprint:
+    // pressing ADS while sprinting stops the sprint and drops to the
+    // ADS-walk tier. Sliding still cancels ADS.
+    const sprinting = shiftHeld && (x !== 0 || z !== 0) && !crouched && !this.aiming;
+    if (sliding) this.aiming = false;
     const speed = sliding ? 14.5 : crouched ? 3.8 : sprinting ? 12.5 : this.aiming ? 4.2 : 8.0;
     this.crouched = crouched;
     this.player.sprinting = sprinting;
