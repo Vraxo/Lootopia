@@ -280,6 +280,7 @@ async function startMatch() {
     game.start(config);
     running = true;
     lobby.classList.add('hidden');
+    audio.stopLobbyMusic();
     result.classList.add('hidden');
     hud.classList.remove('hidden');
     $('#match-mode').textContent = game.getMode();
@@ -319,6 +320,7 @@ function leaveMatch() {
   pauseMenu.classList.add('hidden');
   result.classList.add('hidden');
   lobby.classList.remove('hidden');
+  audio.startLobbyMusic();
   setOnlineStatus('OFFLINE READY', false);
   running = false;
   audio.play('back', 0.75);
@@ -382,6 +384,7 @@ sensitivityInput.value = String(savedSensitivity);
 volumeInput.value = String(savedVolume);
 game.setLookSensitivity(savedSensitivity);
 audio.setVolume(savedVolume);
+audio.startLobbyMusic();
 $('#sensitivity-value').textContent = `${savedSensitivity.toFixed(1)}×`;
 $('#volume-value').textContent = `${Math.round(savedVolume * 100)}%`;
 sensitivityInput.addEventListener('input', () => {
@@ -396,6 +399,7 @@ volumeInput.addEventListener('input', () => {
   $('#volume-value').textContent = `${Math.round(value * 100)}%`;
   localStorage.setItem('lootopia-volume', String(value));
 });
+window.addEventListener('pointerdown', () => void audio.unlock(), { passive: true });
 document.querySelectorAll<HTMLButtonElement>('button').forEach((button) =>
   button.addEventListener('click', () => {
     void audio.unlock();
