@@ -35,6 +35,11 @@ export interface Actor {
   remote: boolean;
   cooldown: number;
   walk: boolean;
+  sprinting: boolean;
+  crouched: boolean;
+  sliding: boolean;
+  aiming: boolean;
+  moveSpeed: number;
   name: string;
   color: string;
   targetX: number;
@@ -42,6 +47,7 @@ export interface Actor {
   targetYaw: number;
   idleAction: THREE.AnimationAction | null;
   walkAction: THREE.AnimationAction | null;
+  runAction: THREE.AnimationAction | null;
   activeAction: THREE.AnimationAction | null;
   hand: THREE.Object3D | null;
   gun: THREE.Group | null;
