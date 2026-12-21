@@ -544,4 +544,10 @@ if (!isLocalDev && 'serviceWorker' in navigator && location.protocol.startsWith(
         console.info('Offline cache is unavailable in this browser session.', error),
       ),
   );
+} else if (isLocalDev && 'serviceWorker' in navigator) {
+  // Remove any worker an earlier dev run installed so it cannot
+  // intercept Vite module requests.
+  void navigator.serviceWorker
+    .getRegistrations()
+    .then((registrations) => registrations.forEach((r) => void r.unregister()));
 }
