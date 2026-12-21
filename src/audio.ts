@@ -7,6 +7,8 @@ class AudioBus {
   private loading = false;
   private noiseBuffer: AudioBuffer | null = null;
   private volume = 0.7;
+  private lobbyMusic: HTMLAudioElement | null = null;
+  private lobbyMusicWanted = false;
   private readonly files: Record<SoundName, string> = {
     click: 'click_001.wav',
     confirm: 'confirmation_001.wav',
@@ -18,8 +20,33 @@ class AudioBus {
     this.volume = Math.max(0, Math.min(1, value));
     if (this.master)
       this.master.gain.setTargetAtTime(this.volume, this.context!.currentTime, 0.025);
+    if (this.lobbyMusic) this.lobbyMusic.volume = this.volume * 0.5;
+  }
+  private getLobbyMusic() {
+    if (!this.lobbyMusic) {
+      const music = new Audio(`${import.meta.env.BASE_URL}audio/music/lobby.m4a`);
+      music.loop = true;
+      music.preload = 'auto';
+      music.volume = this.volume * 0.5;
+      this.lobbyMusic = music;
+    }
+    return this.lobbyMusic;
+  }
+  /** Loop the lobby music. If the browser blocks autoplay, the next unlock() (user gesture) retries. */
+  startLobbyMusic() {
+    this.lobbyMusicWanted = true;
+    const music = this.getLobbyMusic();
+    music.volume = this.volume * 0.5;
+    void music.play().catch(() => undefined);
+  }
+  stopLobbyMusic() {
+    this.lobbyMusicWanted = false;
+    if (!this.lobbyMusic) return;
+    this.lobbyMusic.pause();
+    this.lobbyMusic.currentTime = 0;
   }
   async unlock() {
+    if (this.lobbyMusicWanted) void this.getLobbyMusic().play().catch(() => undefined);
     if (!this.context) {
       const Ctx = window.AudioContext;
       if (!Ctx) return;
