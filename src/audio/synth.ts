@@ -1,0 +1,139 @@
+/** Synthesized sound effects that need no audio files: footsteps, slides, gunfire. */
+export interface SynthHost {
+  readonly ctx: AudioContext | null;
+  readonly out: GainNode | null;
+  unlock(): Promise<void>;
+}
+
+let sharedNoise: AudioBuffer | null = null;
+
+function getNoise(host: SynthHost): AudioBuffer | null {
+  if (!host.ctx) return null;
+  if (!sharedNoise) {
+    const frames = host.ctx.sampleRate;
+    sharedNoise = host.ctx.createBuffer(1, frames, host.ctx.sampleRate);
+    const data = sharedNoise.getChannelData(0);
+    for (let i = 0; i < frames; i++) data[i] = Math.random() * 2 - 1;
+  }
+  return sharedNoise;
+}
+
+/**
+ * Synthesized grass footstep: band-passed noise rustle with a soft attack,
+ * a mid-step scuff, and a low ground thud. Randomized per step so it does
+ * not read as a hard tap on concrete.
+ */
+export function playStep(host: SynthHost, mode: 'walk' | 'sprint' | 'crouch' = 'walk') {
+  if (!host.ctx || !host.out) return;
+  const noise = getNoise(host);
+  if (!noise) return;
+  const c = host.ctx;
+  const t = c.currentTime;
+  const duration = 0.22;
+  const peak = mode === 'sprint' ? 0.5 : mode === 'crouch' ? 0.26 : 0.4;
+  const src = c.createBufferSource();
+  src.buffer = noise;
+  src.playbackRate.value = 0.9 + Math.random() * 0.25;
+  const bp = c.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.value = 500 + Math.random() * 280;
+  bp.Q.value = 0.6;
+  const lp = c.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = 2100;
+  const g = c.createGain();
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(peak, t + 0.012);
+  g.gain.exponentialRampToValueAtTime(peak * 0.45, t + 0.07);
+  g.gain.linearRampToValueAtTime(peak * 0.62, t + 0.1);
+  g.gain.exponentialRampToValueAtTime(0.001, t + duration);
+  src.connect(bp);
+  bp.connect(lp);
+  lp.connect(g);
+  if (c.createStereoPanner) {
+    const pan = c.createStereoPanner();
+    pan.pan.value = (Math.random() - 0.5) * 0.3;
+    g.connect(pan);
+    pan.connect(host.out);
+  } else {
+    g.connect(host.out);
+  }
+  src.start(t, Math.random() * 0.5, duration + 0.05);
+  const osc = c.createOscillator();
+  const og = c.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(95, t);
+  osc.frequency.exponentialRampToValueAtTime(52, t + 0.09);
+  og.gain.setValueAtTime(peak * 0.45, t);
+  og.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+  osc.connect(og);
+  og.connect(host.out);
+  osc.start(t);
+  osc.stop(t + 0.12);
+}
+
+/** Long filtered-noise rustle for a slide across the grass. */
+export function playSlide(host: SynthHost) {
+  if (!host.ctx || !host.out) return;
+  const noise = getNoise(host);
+  if (!noise) return;
+  const c = host.ctx;
+  const t = c.currentTime;
+  const duration = 0.65;
+  const src = c.createBufferSource();
+  src.buffer = noise;
+  src.playbackRate.value = 0.8;
+  const bp = c.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.Q.value = 0.5;
+  bp.frequency.setValueAtTime(950, t);
+  bp.frequency.exponentialRampToValueAtTime(380, t + duration);
+  const lp = c.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = 2400;
+  const g = c.createGain();
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(0.42, t + 0.04);
+  g.gain.exponentialRampToValueAtTime(0.14, t + 0.3);
+  g.gain.exponentialRampToValueAtTime(0.001, t + duration);
+  src.connect(bp);
+  bp.connect(lp);
+  lp.connect(g);
+  g.connect(host.out);
+  src.start(t, Math.random() * 0.3, duration + 0.05);
+}
+
+export function playGunshot(host: SynthHost, shotgun = false, volume = 1) {
+  void host.unlock();
+  if (!host.ctx || !host.out) return;
+  const c = host.ctx,
+    duration = shotgun ? 0.29 : 0.18,
+    frames = Math.floor(c.sampleRate * duration),
+    noiseBuffer = c.createBuffer(1, frames, c.sampleRate),
+    data = noiseBuffer.getChannelData(0);
+  for (let i = 0; i < frames; i++)
+    data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / frames, shotgun ? 2.6 : 4.5);
+  const noise = c.createBufferSource(),
+    filter = c.createBiquadFilter(),
+    noiseGain = c.createGain();
+  noise.buffer = noiseBuffer;
+  filter.type = 'lowpass';
+  filter.frequency.value = shotgun ? 1100 : 1900;
+  noiseGain.gain.setValueAtTime((shotgun ? 0.38 : 0.24) * volume, c.currentTime);
+  noiseGain.gain.exponentialRampToValueAtTime(0.001, c.currentTime + duration);
+  noise.connect(filter);
+  filter.connect(noiseGain);
+  noiseGain.connect(host.out);
+  noise.start();
+  const osc = c.createOscillator(),
+    toneGain = c.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(shotgun ? 105 : 145, c.currentTime);
+  osc.frequency.exponentialRampToValueAtTime(shotgun ? 42 : 62, c.currentTime + duration * 0.65);
+  toneGain.gain.setValueAtTime((shotgun ? 0.23 : 0.11) * volume, c.currentTime);
+  toneGain.gain.exponentialRampToValueAtTime(0.001, c.currentTime + duration * 0.7);
+  osc.connect(toneGain);
+  toneGain.connect(host.out);
+  osc.start();
+  osc.stop(c.currentTime + duration);
+}

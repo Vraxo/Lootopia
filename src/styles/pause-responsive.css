@@ -1,0 +1,127 @@
+@media (max-width: 760px) {
+  .hud-bottom {
+    left: 10px;
+    right: 10px;
+    bottom: 29px;
+  }
+  .player-status {
+    width: 220px;
+    padding: 9px 10px 7px;
+    margin-bottom: 80px;
+  }
+  .shield-bar > div,
+  .health-bar > div {
+    width: 132px;
+    height: 10px;
+  }
+  .shield-bar > span,
+  .health-bar > span {
+    font-size: 15px;
+    width: 16px;
+  }
+  .shield-bar b,
+  .health-bar b {
+    font-size: 13px;
+  }
+  .materials {
+    font-size: 7px;
+  }
+  .hotbar {
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    bottom: 0;
+    gap: 3px;
+    padding: 4px 4px 10px;
+  }
+  .weapon-slot {
+    width: 69px;
+    height: 73px;
+    padding: 5px;
+  }
+  .weapon-slot.active {
+    height: 81px;
+  }
+  .weapon-art {
+    font-size: 31px;
+    right: 10px;
+  }
+  .weapon-slot b {
+    font-size: 6px;
+  }
+  .weapon-slot small {
+    font-size: 5px;
+  }
+  .ammo-panel {
+    width: 67px;
+    height: 73px;
+    padding: 20px 6px 4px;
+  }
+  .ammo-panel b {
+    font-size: 27px;
+  }
+  .ammo-panel span {
+    font-size: 9px;
+  }
+  .ammo-panel small {
+    font-size: 6px;
+  }
+  .control-legend {
+    display: none;
+  }
+  .hotbar-label {
+    font-size: 7px;
+    top: -16px;
+  }
+  .pause-panel {
+    padding: 24px 20px 19px;
+  }
+  .pause-eyebrow {
+    margin-top: 40px;
+  }
+}
+@media (max-width: 430px) {
+  .player-status {
+    width: 185px;
+    margin-bottom: 74px;
+  }
+  .shield-bar > div,
+  .health-bar > div {
+    width: 98px;
+  }
+  .hotbar {
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    bottom: 0;
+    gap: 2px;
+    padding-inline: 3px;
+  }
+  .weapon-slot {
+    width: clamp(42px, 11vw, 58px);
+    height: 68px;
+  }
+  .weapon-slot.active {
+    height: 74px;
+  }
+  .ammo-panel {
+    width: 56px;
+    height: 68px;
+    padding-top: 19px;
+  }
+  .weapon-slot b {
+    font-size: 5.5px;
+  }
+  .weapon-slot small {
+    font-size: 4.5px;
+  }
+  .weapon-key {
+    font-size: 8px;
+  }
+  .weapon-art {
+    font-size: 27px;
+  }
+  .ammo-panel b {
+    font-size: 22px;
+  }
+}

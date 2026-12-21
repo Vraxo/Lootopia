@@ -1,0 +1,82 @@
+/* Party cards floating over the 3D pads. */
+.party-row {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: 13%;
+  width: min(920px, 94vw);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  pointer-events: none;
+}
+.party-card {
+  width: 158px;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 12px;
+  background: rgba(6, 9, 20, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  color: #fff;
+  pointer-events: auto;
+  backdrop-filter: blur(4px);
+}
+.party-card.empty {
+  justify-content: center;
+  border-style: dashed;
+  cursor: pointer;
+}
+.party-card.empty:hover {
+  border-color: var(--lime);
+}
+.party-plus-ring {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  color: #fff;
+}
+.slot-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: linear-gradient(145deg, #d4fc58, #6fae3f);
+  color: #18211a;
+  display: grid;
+  place-items: center;
+  font-weight: 900;
+  font-size: 18px;
+  flex: none;
+}
+.party-copy {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+}
+.party-copy b {
+  font-family: 'Barlow Condensed', Impact, sans-serif;
+  font-size: 17px;
+  letter-spacing: 0.5px;
+  line-height: 1;
+}
+.party-copy small {
+  font-size: 8px;
+  letter-spacing: 1px;
+  color: #63f58a;
+  font-weight: 800;
+}
+.party-dot {
+  margin-left: auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #3dff7a;
+  box-shadow: 0 0 8px #3dff7a;
+  flex: none;
+}

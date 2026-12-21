@@ -31,3 +31,9 @@ export function smoothDampAngle(
     return { angle: adjustedTarget, velocity: 0 };
   return { angle, velocity: newVelocity };
 }
+
+/** XZ distance between two positions (screen-plane hypot on x/z). */
+export const distance = (
+  a: { x: number; z: number },
+  b: { x: number; z: number },
+) => Math.hypot(a.x - b.x, a.z - b.z);
