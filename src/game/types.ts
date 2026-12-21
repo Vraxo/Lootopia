@@ -104,6 +104,8 @@ export interface Actor {
   steadyRightForeArm: THREE.Quaternion | null;
   steadyRightHand: THREE.Quaternion | null;
   steadyHipsY: number | null;
+  /** Seconds after a clip switch during which steady refs track tightly. */
+  steadySettle?: number;
 }
 
 export interface HudState {
