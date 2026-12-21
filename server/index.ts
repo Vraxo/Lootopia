@@ -60,6 +60,7 @@ type Player = {
   face: number;
   speed: number;
   crouched: boolean;
+  dir: number;
   sliding: boolean;
   aiming: boolean;
   airborne: boolean;
@@ -89,6 +90,7 @@ function roster(room: string) {
     face: p.face,
     speed: p.speed,
     crouched: p.crouched,
+    dir: p.dir,
     sliding: p.sliding,
     aiming: p.aiming,
     airborne: p.airborne,
@@ -132,6 +134,7 @@ wss.on('connection', (socket) => {
         face: 0,
         speed: 0,
         crouched: false,
+        dir: 0,
         sliding: false,
         aiming: false,
         airborne: false,
@@ -184,6 +187,7 @@ wss.on('connection', (socket) => {
       player.face = finite(msg.face, player.face, -Math.PI, Math.PI);
       player.speed = finite(msg.speed, player.speed, 0, 16);
       player.crouched = msg.crouched === true;
+      player.dir = Math.round(finite(msg.dir, player.dir, 0, 7));
       player.sliding = msg.sliding === true;
       player.aiming = msg.aiming === true;
       player.airborne = msg.airborne === true;

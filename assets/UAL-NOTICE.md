@@ -14,3 +14,9 @@ The mesh and rig are unchanged.
   https://quaternius.com/packs/universalanimationlibrary.html
 - **License:** CC0 1.0 public domain (no attribution required; credited
   here for provenance).
+
+The directional walk clips (`Walk_L_Loop`, `Walk_R_Loop`, `Walk_Bwd_Loop`,
+`Walk_Bwd_L_Loop`, `Walk_Bwd_R_Loop`, `Walk_Fwd_L_Loop`, `Walk_Fwd_R_Loop`)
+were grafted in from the Quaternius Universal Animation Library 2 (UAL2,
+CC0) `UAL2.glb` — same skeleton, so channels remap by bone name. They power
+the game's 8-way directional walk gait at walk speed.

@@ -10,6 +10,9 @@
  *   Idle, Walk, Run        Idle_Loop / Walk_Loop / Jog_Fwd_Loop, arms re-posed holding a rifle
  *   Sprint                 Sprint_Loop verbatim (natural free-arm swing)
  *   IdleUnarmed            Idle_Loop verbatim (relaxed arms, lobby hero)
+ *   WalkLeft/Right, WalkBack(+L/R), WalkFwdLeft/Right
+ *                          UAL2 directional walk set (CC0, grafted into the
+ *                          source asset), arms re-posed; used at walk speed
  *   Dance                  Dance_Loop verbatim (emote wheel)
  *   CrouchIdle, CrouchWalk Crouch_Idle_Loop / Crouch_Fwd_Loop, arms re-posed
  *   Slide                  Slide_Start+Loop+Exit composed (runtime time-scales it to the slide timer)
@@ -736,6 +739,13 @@ const clips = [
   buildDerived({ source: 'Jog_Fwd_Loop', leanAdd: 6, name: 'Run' }),
   buildVerbatim({ source: 'Sprint_Loop', name: 'Sprint' }),
   buildVerbatim({ source: 'Idle_Loop', name: 'IdleUnarmed' }),
+  buildDerived({ source: 'Walk_L_Loop', leanAdd: 2, name: 'WalkLeft' }),
+  buildDerived({ source: 'Walk_R_Loop', leanAdd: 2, name: 'WalkRight' }),
+  buildDerived({ source: 'Walk_Bwd_Loop', leanAdd: 2, name: 'WalkBack' }),
+  buildDerived({ source: 'Walk_Bwd_L_Loop', leanAdd: 2, name: 'WalkBackLeft' }),
+  buildDerived({ source: 'Walk_Bwd_R_Loop', leanAdd: 2, name: 'WalkBackRight' }),
+  buildDerived({ source: 'Walk_Fwd_L_Loop', leanAdd: 2, name: 'WalkFwdLeft' }),
+  buildDerived({ source: 'Walk_Fwd_R_Loop', leanAdd: 2, name: 'WalkFwdRight' }),
   buildVerbatim({ source: 'Dance_Loop', name: 'Dance' }),
   buildDerived({ source: 'Crouch_Idle_Loop', leanAdd: 2, yawScale: 0.8, name: 'CrouchIdle' }),
   buildDerived({ source: 'Crouch_Fwd_Loop', leanAdd: 3, yawScale: 0.8, name: 'CrouchWalk' }),
@@ -1069,7 +1079,7 @@ function validateGlb(buf) {
         out[i * n + c] = dv.getFloat32(base + i * stride + c * size, true);
     return out;
   };
-  const expected = ['Idle', 'Walk', 'Run', 'Sprint', 'CrouchIdle', 'CrouchWalk', 'Slide', 'Jump', 'Fall', 'IdleUnarmed', 'Dance'];
+  const expected = ['Idle', 'Walk', 'Run', 'Sprint', 'CrouchIdle', 'CrouchWalk', 'Slide', 'Jump', 'Fall', 'IdleUnarmed', 'Dance', 'WalkLeft', 'WalkRight', 'WalkBack', 'WalkBackLeft', 'WalkBackRight', 'WalkFwdLeft', 'WalkFwdRight'];
   const names = json2.animations.map((a) => a.name);
   for (const n of expected) if (!names.includes(n)) fail(`missing animation ${n}`);
   for (const anim of json2.animations) {

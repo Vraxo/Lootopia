@@ -211,6 +211,7 @@ export class IslandGame {
       actor.alive = peer.alive;
       actor.root.visible = peer.alive;
       actor.crouched = peer.crouched ?? false;
+      actor.moveSector = peer.dir ?? 0;
       actor.sliding = peer.sliding ?? false;
       actor.aiming = peer.aiming ?? false;
       actor.airborne = peer.airborne ?? false;
@@ -740,6 +741,20 @@ export class IslandGame {
     }
     this.player.moveSpeed = actualSpeed;
     this.player.walk = actualSpeed > 0.35;
+    if (actualSpeed > 0.35) {
+      // Directional-walk sector relative to the camera facing (0 =
+      // forward, clockwise in 45 deg steps), from the smoothed
+      // velocity so it tracks the body smoothly through reversals.
+      const fwdX = Math.sin(this.yaw),
+        fwdZ = Math.cos(this.yaw),
+        rgtX = -Math.cos(this.yaw),
+        rgtZ = Math.sin(this.yaw);
+      const rel = Math.atan2(
+        this.moveVelocityX * rgtX + this.moveVelocityZ * rgtZ,
+        this.moveVelocityX * fwdX + this.moveVelocityZ * fwdZ,
+      );
+      this.player.moveSector = ((Math.round(rel / (Math.PI / 4)) % 8) + 8) % 8;
+    }
     if (this.jumpVelocity !== 0) {
       p.y += this.jumpVelocity * dt;
       this.jumpVelocity -= 22 * dt;
@@ -1168,6 +1183,7 @@ export class IslandGame {
               Math.PI,
             speed: this.player.moveSpeed,
             crouched: this.player.crouched,
+            dir: this.player.moveSector,
             sliding: this.player.sliding,
             aiming: this.player.aiming,
             airborne: this.player.airborne,
