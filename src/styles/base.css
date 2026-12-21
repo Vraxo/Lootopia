@@ -44,15 +44,8 @@ button {
   position: absolute;
   inset: 0;
   z-index: -2;
-  background:
-    linear-gradient(
-      90deg,
-      rgba(9, 18, 19, 0.78) 0%,
-      rgba(9, 18, 19, 0.42) 31%,
-      rgba(9, 18, 19, 0.06) 66%,
-      rgba(9, 18, 19, 0.35) 100%
-    ),
-    linear-gradient(0deg, rgba(8, 15, 17, 0.85), transparent 32%, rgba(7, 13, 16, 0.37));
+  /* No static darkening overlay: edge gradients here made the corners
+     look shadowed and the whole frame dingy for no gameplay reason. */
   pointer-events: none;
 }
 .topbar {
