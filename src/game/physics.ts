@@ -253,6 +253,21 @@ export class PhysicsWorld {
     return best === -Infinity ? 0 : best;
   }
 
+  /**
+   * Top of the highest collider containing the point (x, y, z), or
+   * the terrain slab top (0) when the point is inside the slab.
+   * Used to eject capsules whose support cast starts inside
+   * geometry. Null when nothing contains the point.
+   */
+  private ejectHeight(x: number, z: number, y: number): number | null {
+    let top: number | null = y < 0 ? 0 : null;
+    for (const c of this.colliders) {
+      if (y < c.minY || y > c.maxY) continue;
+      if ((top === null || c.maxY > top) && this.containsXZ(c, x, z)) top = c.maxY;
+    }
+    return top;
+  }
+
   /** Analytic equivalent of castUp for the no-Rapier fallback. */
   private analyticCeiling(x: number, z: number, fromY: number, maxDist: number): number | null {
     let room: number | null = null;
@@ -349,12 +364,18 @@ export class PhysicsWorld {
     const rawSupport = this.groundHeightAt(nx, nz, feetBefore + 0.62);
     // A reading saturated at the lookahead ceiling means the cast
     // origin is inside geometry (Rapier reports TOI 0 there), not a
-    // real ledge — clamping onto it would launch the capsule by the
-    // lookahead amount every frame. Climbable ledges top out at the
-    // autostep height (0.6 < 0.62 lookahead), so a saturated reading
-    // is treated as "no step": the feet stay where they are.
+    // real ledge — clamping onto the raw reading would launch the
+    // capsule by the lookahead amount every frame, while ignoring it
+    // freezes the capsule inside the geometry. Instead, eject: treat
+    // the top of whatever contains the cast origin as the support, so
+    // the clamp below lands the feet on top of the stack in one
+    // frame. (Climbable ledges top out at autostep height 0.6 < 0.62
+    // lookahead, so real supports never saturate.)
     const supportSaturated = rawSupport >= feetBefore + 0.62 - 1e-9;
-    const support = supportSaturated ? feetBefore : rawSupport;
+    let support = rawSupport;
+    if (supportSaturated) {
+      support = this.ejectHeight(nx, nz, feetBefore + 0.62) ?? feetBefore;
+    }
     const stepUp = support > feetBefore + 1e-9;
     let grounded = false;
     if (feetY <= support + SKIN_OFFSET && (!stepUp || state.velY <= 0)) {

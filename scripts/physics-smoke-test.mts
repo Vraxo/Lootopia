@@ -132,6 +132,20 @@ runFlat('backpedal', 0, -8, { x: 0, y: 0, z: -16 });
   check('jump apex ~1.76m and lands', approx(apex, 1.76, 0.1) && approx(pos.y, 0.01, 0.015), `apex=${apex.toFixed(2)} y=${pos.y.toFixed(3)}`);
 }
 
+// Inside-geometry eject: a capsule that ends up inside a collider
+// stack (or under the terrain slab) must pop back on top in a frame
+// or two — never freeze inside the geometry.
+{
+  const pos = { x: 5, y: 0.01, z: 0 };
+  const st = { velY: 0, grounded: false };
+  for (let i = 0; i < 5; i++) step(pos, st, 0, 0);
+  check('inside wall box: ejected on top', approx(pos.y, 3.01, 0.05) && st.grounded, `y=${pos.y.toFixed(3)}`);
+  const pos2 = { x: 0, y: -2, z: 0 };
+  const st2 = { velY: 0, grounded: false };
+  for (let i = 0; i < 5; i++) step(pos2, st2, 0, 0);
+  check('under terrain slab: ejected back on surface', approx(pos2.y, 0.01, 0.02) && st2.grounded, `y=${pos2.y.toFixed(3)}`);
+}
+
 // Wall block + slide (horizontal collision unaffected by Y ownership)
 {
   const pos = { x: 0, y: 0, z: 0 };
