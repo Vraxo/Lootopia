@@ -16,6 +16,7 @@ import type { Actor, CharacterClipName } from './types';
  */
 const CLIP_NAMES: CharacterClipName[] = [
   'Idle',
+  'IdleUnarmed',
   'Walk',
   'Run',
   'Sprint',
@@ -207,7 +208,10 @@ export class CharacterFactory {
       }
       actor.actions[name] = action;
     }
-    const idle = actor.actions.Idle ?? Object.values(actor.actions)[0];
+    const idle =
+      (actor.isLobbyHero ? actor.actions.IdleUnarmed : actor.actions.Idle) ??
+      actor.actions.Idle ??
+      Object.values(actor.actions)[0];
     if (idle) {
       idle.play();
       actor.activeAction = idle;
@@ -220,7 +224,7 @@ export class CharacterFactory {
     // transform is baked into the model, so the gun follows the animated
     // right hand with no per-frame code.
     const socket = visual.getObjectByName('weapon_socket');
-    actor.socket = socket ?? null;
+    actor.socket = actor.isLobbyHero ? null : (socket ?? null);
     // Bones the aim layer rotates. Keys stay canonical (used throughout
     // applyAim); values are the UAL rig names for the same bones.
     const AIM_BONES: Array<[string, string]> = [
@@ -239,7 +243,7 @@ export class CharacterFactory {
       const bone = visual.getObjectByName(ualName);
       if (bone) actor.aimBones[boneName] = bone;
     }
-    if (socket) {
+    if (socket && !actor.isLobbyHero) {
       const accent = actor.bot ? 0xd1a844 : 0xd4fc58;
       actor.rifle = this.buildRifle(accent);
       actor.shotgun = this.buildShotgun(accent);
@@ -296,7 +300,7 @@ export class CharacterFactory {
     if (actor.shotgun) actor.shotgun.visible = weaponVisible;
     if (actor.aimAmount > 0.001 && actor.socket && (!actor.sprinting || actor.firing))
       this.applyAim(actor, dt);
-    this.updateWeaponMotion(actor, dt);
+    if (actor.rifle) this.updateWeaponMotion(actor, dt);
     if (!actor.bot && !actor.remote && actor.walk && !actor.sliding && !actor.airborne) {
       actor.footstepTimer -= dt;
       if (actor.footstepTimer <= 0) {
@@ -528,6 +532,7 @@ export class CharacterFactory {
   }
 
   private selectClip(actor: Actor): CharacterClipName {
+    if (actor.isLobbyHero) return 'IdleUnarmed'; // lobby presentation: empty hands
     if (actor.airborne) return actor.airTime > 0.3 ? 'Fall' : 'Jump';
     if (actor.sliding) return 'Slide';
     if (actor.crouched) return actor.walk ? 'CrouchWalk' : 'CrouchIdle';
