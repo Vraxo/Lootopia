@@ -386,7 +386,7 @@ export class IslandGame {
         pickup.mesh.rotation.y += dt * 0.7;
       }
     });
-    this.island?.update(dt, this.elapsed);
+    this.island?.update(dt, this.elapsed, this.player ? this.player.root.position : null);
     if (this.mapOpen) drawMap(this);
     updatePickupPrompt(this);
     if (this.lobby) {
