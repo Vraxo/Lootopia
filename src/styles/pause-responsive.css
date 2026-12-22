@@ -42,10 +42,6 @@
     height: 73px;
     padding: 5px;
   }
-  .weapon-slot.active {
-    width: clamp(44px, 10vw, 64px);
-    height: 81px;
-  }
   .weapon-art {
     font-size: 31px;
     right: 10px;
@@ -108,10 +104,6 @@
   .weapon-slot {
     width: clamp(42px, 11vw, 58px);
     height: 68px;
-  }
-  .weapon-slot.active {
-    width: clamp(42px, 11vw, 58px);
-    height: 74px;
   }
   .ammo-panel {
     width: 56px;

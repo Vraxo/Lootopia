@@ -85,9 +85,7 @@
 }
 
 .weapon-slot.active {
-  width: 88px;
-  height: 92px;
-  transform: scale(1.12, 1.18);
+  transform: scale(1.2, 1.28);
   transform-origin: bottom left;
   border: 3px solid #fff;
   border-radius: 3px;
