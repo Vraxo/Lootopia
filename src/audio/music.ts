@@ -17,7 +17,10 @@ export class MusicPlayer {
 
   /** Retry lobby playback if wanted (called on user-gesture unlock). */
   retry() {
-    if (this.lobbyMusicWanted) void this.getLobbyMusic().play().catch(() => undefined);
+    if (this.lobbyMusicWanted)
+      void this.getLobbyMusic()
+        .play()
+        .catch(() => undefined);
   }
 
   private getLobbyMusic() {
@@ -69,6 +72,10 @@ export class MusicPlayer {
     music.currentTime = 0;
     void music.play().catch(() => undefined);
   }
+  isDanceEmoteEnded() {
+    return this.danceMusic?.ended ?? false;
+  }
+
   stopDanceEmote() {
     if (!this.danceMusic) return;
     this.danceMusic.pause();

@@ -11,8 +11,8 @@
   }
   .shield-bar > div,
   .health-bar > div {
-    width: 132px;
-    height: 10px;
+    width: 175px;
+    height: 14px;
   }
   .shield-bar > span,
   .health-bar > span {
@@ -90,7 +90,8 @@
   }
   .shield-bar > div,
   .health-bar > div {
-    width: 98px;
+    width: 125px;
+    height: 14px;
   }
   .hotbar {
     left: auto;

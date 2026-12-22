@@ -44,21 +44,24 @@ export function selectWeapon(host: CombatHost, slot: number) {
   const ammo = document.getElementById('ammo-count'),
     reserve = document.getElementById('reserve-count');
   if (ammo)
-    ammo.textContent = String(
-      slot === 0 ? host.ammo : slot === 1 ? host.shotgunAmmo : host.potions,
-    );
+    ammo.textContent =
+      slot === 0
+        ? String(host.ammo)
+        : slot === 1
+          ? String(host.shotgunAmmo)
+          : slot === 2
+            ? String(host.potions)
+            : '—';
   if (reserve)
     reserve.textContent =
       slot === 0 ? String(host.reserve) : slot === 1 ? String(host.shotgunReserve) : '—';
   // Fortnite-style selected-item readout + per-slot counts. Every
   // ammo/potion mutation funnels back through selectWeapon(), so
   // refreshing the counts here keeps the whole hotbar in sync.
-  const names = ['STRIKER AR', 'TACTICAL', 'SHIELD POTION'];
+  const names = ['STRIKER AR', 'TACTICAL', 'SHIELD POTION', 'EMPTY SLOT', 'EMPTY SLOT'];
   const readoutName = document.getElementById('readout-name');
   if (readoutName) readoutName.textContent = names[slot] ?? '';
-  document
-    .getElementById('hotbar-readout')
-    ?.classList.toggle('no-reserve', slot === 2);
+  document.getElementById('hotbar-readout')?.classList.toggle('no-reserve', slot >= 2);
   const counts = [host.ammo, host.shotgunAmmo, host.potions];
   document.querySelectorAll<HTMLElement>('[data-count-for]').forEach((el) => {
     const i = Number(el.dataset.countFor);
@@ -80,7 +83,7 @@ export function reload(host: CombatHost) {
   selectWeapon(host, host.weapon);
 }
 export function shoot(host: CombatHost) {
-  if (!host.active || !host.player || host.weapon === 2) return;
+  if (!host.active || !host.player || host.weapon >= 2) return;
   const now = performance.now();
   if (now - host.lastShot < (host.weapon === 0 ? 140 : 650)) return;
   host.lastShot = now;
@@ -170,7 +173,8 @@ export function shoot(host: CombatHost) {
   host.networkSend?.({ type: 'shoot', yaw: shotYaw, pitch: shotPitch, weapon: host.weapon });
   host.syncHUD();
 }
-export function makeMuzzle(host: { scene: THREE.Scene }, 
+export function makeMuzzle(
+  host: { scene: THREE.Scene },
   pos: THREE.Vector3,
   dir: THREE.Vector3,
   audible = true,

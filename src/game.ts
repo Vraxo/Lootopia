@@ -29,7 +29,6 @@ import { updateStorm } from './game/storm';
 import type { Actor, GameConfig, NetworkPeer, Pickup } from './game/types';
 export type { GameConfig, NetworkPeer, Playlist } from './game/types';
 
-
 export class IslandGame {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 500);
@@ -49,7 +48,7 @@ export class IslandGame {
   lobby = true;
   private disposed = false;
   fireHeld = false;
-   yaw= 0;
+  yaw = 0;
   cameraPitch = 0.18;
   private lookSensitivity = 0.0028;
   readonly cameraDistance = 3.4;
@@ -69,13 +68,13 @@ export class IslandGame {
   moveVelocityX = 0;
   moveVelocityZ = 0;
   paused = false;
-   elapsed= 0;
-   nextStorm= 65;
-   stormRadius= 56;
-   stormDamageTimer= 0;
+  elapsed = 0;
+  nextStorm = 65;
+  stormRadius = 56;
+  stormDamageTimer = 0;
   island: IslandWorld | null = null;
   lobbyStage: THREE.Group | null = null;
-   mapOpen= false;
+  mapOpen = false;
   lastShot = 0;
   ammo = 30;
   reserve = 90;
@@ -101,10 +100,10 @@ export class IslandGame {
     () => {};
   private onFinish: (won: boolean) => void = () => {};
   networkSend: ((message: Record<string, unknown>) => void) | null = null;
-   shield= 50;
-   health= 100;
+  shield = 50;
+  health = 100;
   matchMode = 'SOLO · ZERO BUILD';
-   onlineMode= false;
+  onlineMode = false;
   networkId = 'local';
 
   constructor(canvas: HTMLCanvasElement) {
@@ -220,6 +219,7 @@ export class IslandGame {
   dispose() {
     this.disposed = true;
     removeEventListener('resize', this.onResize);
+    removeEventListener('wheel', this.onWheel);
     this.renderer.dispose();
   }
   removeActor(actor: Actor) {
@@ -243,6 +243,7 @@ export class IslandGame {
     addEventListener('keyup', this.onKeyUp);
     addEventListener('mousemove', this.onMouseMove);
     this.renderer.domElement.addEventListener('mousedown', this.onMouseDown);
+    addEventListener('wheel', this.onWheel, { passive: false });
     addEventListener('mouseup', this.onMouseUp);
     this.renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
   }
@@ -256,6 +257,8 @@ export class IslandGame {
     if (e.code === 'Digit1') this.selectWeapon(0);
     if (e.code === 'Digit2') this.selectWeapon(1);
     if (e.code === 'Digit3') this.selectWeapon(2);
+    if (e.code === 'Digit4') this.selectWeapon(3);
+    if (e.code === 'Digit5') this.selectWeapon(4);
     if (e.code === 'Space' && this.active && this.player && this.player.grounded) {
       this.player.velY = 8.8;
       this.player.grounded = false;
@@ -264,13 +267,7 @@ export class IslandGame {
     if (e.code === 'KeyM' && this.active) this.setMapOpen(!this.mapOpen);
     if (e.code === 'ControlLeft' || e.code === 'ControlRight') {
       const sprinting = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
-      if (
-        sprinting &&
-        this.active &&
-        this.player &&
-        this.slideTime <= 0 &&
-        this.player.grounded
-      ) {
+      if (sprinting && this.active && this.player && this.slideTime <= 0 && this.player.grounded) {
         const forwardX = Math.sin(this.yaw),
           forwardZ = Math.cos(this.yaw);
         this.slideX = forwardX;
@@ -309,12 +306,18 @@ export class IslandGame {
     }
     if (e.button === 2) {
       if (this.weapon === 2) this.usePotion();
-      else this.aiming = true;
+      else if (this.weapon < 2) this.aiming = true;
     }
   };
   private onMouseUp = (e: MouseEvent) => {
     if (e.button === 0) this.fireHeld = false;
     if (e.button === 2) this.aiming = false;
+  };
+  private onWheel = (e: WheelEvent) => {
+    if (!this.active || this.paused || this.emoteWheelOpen || e.deltaY === 0) return;
+    e.preventDefault();
+    const direction = e.deltaY > 0 ? 1 : -1;
+    this.selectWeapon((this.weapon + direction + 5) % 5);
   };
   private onResize = () => {
     this.camera.aspect = innerWidth / innerHeight;

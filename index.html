@@ -54,17 +54,17 @@
           </div>
         </aside>
         <div class="party-row" aria-label="Your party">
-          <button id="invite-button" class="party-card empty" title="Invite a friend"
-            ><span class="party-plus-ring">+</span></button
-          >
+          <button id="invite-button" class="party-card empty" title="Invite a friend">
+            <span class="party-plus-ring">+</span>
+          </button>
           <div class="party-card self">
             <span class="slot-avatar">R</span
             ><span class="party-copy"><b>RANGER</b><small>YOU · READY!</small></span
             ><i class="party-dot"></i>
           </div>
-          <button class="party-card empty party-plus-alt" title="Invite a friend"
-            ><span class="party-plus-ring">+</span></button
-          >
+          <button class="party-card empty party-plus-alt" title="Invite a friend">
+            <span class="party-plus-ring">+</span>
+          </button>
         </div>
         <section class="lobby-bottom">
           <button id="mode-card" class="mode-card" aria-label="Choose game mode">
@@ -166,7 +166,9 @@
           <div class="map-caption"><span>THE WILDS</span><small>STORM EYE · 260M</small></div>
         </div>
         <div id="world-map" class="world-map hidden">
-          <div class="world-map-head"><b>THE ISLAND</b><span>PRESS <b>M</b> TO CLOSE</span></div>
+          <div class="world-map-head">
+            <b>THE ISLAND</b><span>PRESS <b>M</b> TO CLOSE</span>
+          </div>
           <canvas id="map-canvas" width="900" height="900"></canvas>
         </div>
         <div class="hud-bottom">
@@ -205,7 +207,11 @@
                 ><img class="item-portrait" data-item-portrait="rifle" alt="Striker AR" /></span
               ><span class="slot-count" data-count-for="0">30</span
               ><span class="weapon-key">1</span></button
-            ><button class="weapon-slot rarity-uncommon" data-slot="1" aria-label="Slot 2, Tactical">
+            ><button
+              class="weapon-slot rarity-uncommon"
+              data-slot="1"
+              aria-label="Slot 2, Tactical"
+            >
               <span class="weapon-art" aria-hidden="true"
                 ><img class="item-portrait" data-item-portrait="shotgun" alt="Tactical" /></span
               ><span class="slot-count" data-count-for="1">8</span
@@ -217,13 +223,11 @@
             >
               <span class="weapon-art potion-art" aria-hidden="true"
                 ><img class="item-portrait" data-item-portrait="potion" alt="Shield Potion" /></span
-              ><span class="slot-count" data-count-for="2">1</span
-              ><span class="weapon-key">3</span>
+              ><span class="slot-count" data-count-for="2">1</span><span class="weapon-key">3</span>
             </button>
             <button
               class="weapon-slot rarity-empty empty-slot"
               type="button"
-              disabled
               aria-label="Empty slot 4"
             >
               <span class="weapon-key">4</span>
@@ -231,7 +235,6 @@
             <button
               class="weapon-slot rarity-empty empty-slot"
               type="button"
-              disabled
               aria-label="Empty slot 5"
             >
               <span class="weapon-key">5</span>
