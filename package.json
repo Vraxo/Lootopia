@@ -25,6 +25,8 @@
     "@dimforge/rapier3d-compat": "^0.21.0",
     "@fontsource/barlow-condensed": "^5.3.1",
     "@fontsource/inter": "^5.3.2",
+    "n8ao": "^2.1.2",
+    "postprocessing": "^6.39.6",
     "three": "^0.180.0",
     "ws": "^8.18.0"
   },

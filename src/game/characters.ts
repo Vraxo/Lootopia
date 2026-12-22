@@ -132,18 +132,6 @@ export class CharacterFactory {
       steadyHipsY: null,
     };
     this.attachModel(actor);
-    const shadow = new THREE.Mesh(
-      new THREE.CircleGeometry(0.55, 18),
-      new THREE.MeshBasicMaterial({
-        color: 0x10160f,
-        transparent: true,
-        opacity: 0.28,
-        depthWrite: false,
-      }),
-    );
-    shadow.rotation.x = -Math.PI / 2;
-    shadow.position.y = 0.025;
-    group.add(shadow);
     if (bot) {
       const marker = new THREE.Mesh(
         new THREE.ConeGeometry(0.18, 0.42, 5),
