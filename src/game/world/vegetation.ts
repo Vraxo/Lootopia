@@ -386,6 +386,79 @@ export function makePine(
   );
 }
 
+/**
+ * Builds a drooping, fluted snow-laden spruce tier geometry with vertex-colored
+ * alpine teal-spruce undersides, cool periwinkle snow shadows, and bright white snow tops.
+ */
+function createSnowPineTierGeometry(radius: number, height: number, branches: number) {
+  const geo = new THREE.ConeGeometry(radius, height, branches * 2, 4, false);
+  const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+    const t = Math.max(0, Math.min(1, (y + height / 2) / height)); // 0=rim, 1=apex
+    const ang = Math.atan2(z, x);
+    // Scalloped radial bough lobes drooping heavier at the tips
+    const lobe = Math.cos(ang * branches);
+    const flare = (1 - t) * (1 - t) * 0.28;
+    const radialScale = 1 + (0.24 * lobe + flare) * (1 - t * 0.85);
+    x *= radialScale;
+    z *= radialScale;
+    y -= (0.18 + 0.14 * Math.max(0, lobe)) * height * (1 - t) * (1 - t);
+    pos.setXYZ(i, x, y, z);
+  }
+  geo.computeVertexNormals();
+  const norm = geo.getAttribute('normal') as THREE.BufferAttribute;
+  const cols = new Float32Array(pos.count * 3);
+  const spruceDark = new THREE.Color(0x0f3b36);
+  const spruceMid = new THREE.Color(0x1b5a4e);
+  const snowShadow = new THREE.Color(0x8db6e4);
+  const snowBright = new THREE.Color(0xf2f9ff);
+  const tmp = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const ny = norm.getY(i);
+    const px = pos.getX(i);
+    const py = pos.getY(i);
+    const pz = pos.getZ(i);
+    const t = Math.max(0, Math.min(1, (py + height / 2) / height));
+    const ang = Math.atan2(pz, px);
+    const lobe = Math.cos(ang * branches) * 0.5 + 0.5;
+    // Heavy powdery snow settles strongly across upward faces, apexes, and outer bough crests
+    const snowAmt = Math.max(0, Math.min(1, ny * 1.15 + t * 0.42 + lobe * 0.28 - 0.18));
+    tmp.copy(spruceDark).lerp(spruceMid, t * 0.75 + lobe * 0.25);
+    if (snowAmt > 0.25) {
+      const st = Math.min(1, (snowAmt - 0.25) / 0.52);
+      const snowCol = snowShadow.clone().lerp(snowBright, Math.min(1, st * 0.85 + ny * 0.3));
+      tmp.lerp(snowCol, st);
+    }
+    cols[i * 3] = tmp.r;
+    cols[i * 3 + 1] = tmp.g;
+    cols[i * 3 + 2] = tmp.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  return geo;
+}
+
+const snowPineMat = new THREE.MeshStandardMaterial({
+  vertexColors: true,
+  roughness: 0.86,
+  metalness: 0.0,
+});
+const snowPineBarkMat = new THREE.MeshStandardMaterial({
+  map: createBarkTexture(),
+  color: 0x8f6b4e,
+  roughness: 0.94,
+});
+const snowAoGeo = new THREE.CircleGeometry(1, 16);
+snowAoGeo.rotateX(-Math.PI / 2);
+const snowAoMat = new THREE.MeshBasicMaterial({
+  color: 0x4b74a8,
+  transparent: true,
+  opacity: 0.22,
+  depthWrite: false,
+});
+
 export function makeSnowPine(
   group: THREE.Group,
   colliders: Collider[],
@@ -395,40 +468,48 @@ export function makeSnowPine(
 ) {
   const groundY = terrainHeightAt(x, z);
   const trunk = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.16 * s, 0.3 * s, 2.2 * s, 7),
-    new THREE.MeshStandardMaterial({ color: 0x634229, roughness: 0.95 }),
+    new THREE.CylinderGeometry(0.14 * s, 0.34 * s, 2.4 * s, 8),
+    snowPineBarkMat,
   );
-  trunk.position.set(x, groundY + 1.1 * s, z);
+  trunk.position.set(x, groundY + 1.15 * s, z);
   trunk.castShadow = true;
+  trunk.receiveShadow = true;
   group.add(trunk);
-  const greens = [0x1b6335, 0x267942, 0x2e8c4c];
-  for (let j = 0; j < 3; j++) {
-    const cone = new THREE.Mesh(
-      new THREE.ConeGeometry((1.42 - j * 0.24) * s, (2.5 - j * 0.12) * s, 9),
-      new THREE.MeshStandardMaterial({ color: greens[j], roughness: 0.9 }),
+
+  // 4 lush snow-laden drooping alpine spruce tiers (zero flat party-hat cone!)
+  const tiers = [
+    { r: 1.72, h: 2.15, y: 1.65, b: 8, rot: 0.1 },
+    { r: 1.42, h: 2.0, y: 2.55, b: 7, rot: 0.52 },
+    { r: 1.08, h: 1.85, y: 3.45, b: 7, rot: 0.94 },
+    { r: 0.72, h: 1.55, y: 4.3, b: 6, rot: 0.35 },
+  ];
+  for (const tier of tiers) {
+    const mesh = new THREE.Mesh(
+      createSnowPineTierGeometry(tier.r * s, tier.h * s, tier.b),
+      snowPineMat,
     );
-    cone.position.set(x, groundY + (2.0 + j * 0.85) * s, z);
-    cone.castShadow = true;
-    cone.receiveShadow = true;
-    group.add(cone);
+    mesh.position.set(x, groundY + tier.y * s, z);
+    mesh.rotation.y = tier.rot + (x + z) * 0.1;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
   }
+
+  // Soft cool periwinkle contact shadow anchoring the tree in the snow
+  const ao = new THREE.Mesh(snowAoGeo, snowAoMat);
+  ao.position.set(x, groundY + 0.032, z);
+  ao.scale.setScalar(1.95 * s);
+  group.add(ao);
+
   colliders.push(
-    { kind: 'cylinder', x, z, r: 0.3 * s, minY: groundY, maxY: groundY + 2.2 * s },
+    { kind: 'cylinder', x, z, r: 0.32 * s, minY: groundY, maxY: groundY + 2.2 * s },
     {
       kind: 'cylinder',
       x,
       z,
-      r: 1.15 * s,
-      minY: groundY + 1.9 * s,
-      maxY: groundY + 4.8 * s,
+      r: 1.25 * s,
+      minY: groundY + 1.8 * s,
+      maxY: groundY + 5.1 * s,
     },
   );
-  // Soft rounded snow cap matching the top tier's slope
-  const cap = new THREE.Mesh(
-    new THREE.ConeGeometry(0.68 * s, 1.55 * s, 9),
-    new THREE.MeshStandardMaterial({ color: 0xf4fafe, roughness: 0.9 }),
-  );
-  cap.position.set(x, groundY + 4.25 * s, z);
-  cap.castShadow = true;
-  group.add(cap);
 }
