@@ -3,7 +3,10 @@
    readout to the left, per-slot counts, and key chips below the slots.
    This layer intentionally wins over every earlier hotbar rule. */
 .hotbar {
-  bottom: -4px;
+  right: 24px;
+  bottom: 26px;
+  left: auto;
+  transform: none;
   gap: 3px;
   padding: 0;
   background: none;
