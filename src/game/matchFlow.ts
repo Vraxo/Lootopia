@@ -99,7 +99,7 @@ export function startMatch(host: MatchFlowHost, config: GameConfig) {
   host.player.alive = true;
   host.player.root.position.set(0, 0, 0);
   host.yaw = 0;
-  host.cameraPitch = -0.08;
+  host.cameraPitch = 0.06;
   host.paused = false;
   host.player.root.rotation.y = host.yaw; // UAL model faces +Z: no PI offset
   host.yawVelocity = 0;

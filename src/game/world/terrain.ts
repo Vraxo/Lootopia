@@ -36,7 +36,7 @@ const SUN_DIR = SUN_POS.clone().normalize();
 
 /** Builds a smooth painterly sky dome with azure zenith, pale horizon, and warm sun halo. */
 function buildSkyDome(group: THREE.Group) {
-  const skyGeo = new THREE.SphereGeometry(420, 32, 18);
+  const skyGeo = new THREE.SphereGeometry(480, 32, 18);
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
@@ -59,11 +59,11 @@ function buildSkyDome(group: THREE.Group) {
       void main() {
         vec3 dir = normalize(vWorldDir);
         float h = clamp(dir.y, -0.1, 1.0);
-        vec3 zenith = vec3(0.09, 0.36, 0.78);
-        vec3 midSky = vec3(0.24, 0.62, 0.92);
-        vec3 horizon = vec3(0.76, 0.91, 0.99);
-        vec3 col = mix(horizon, midSky, smoothstep(0.0, 0.32, h));
-        col = mix(col, zenith, smoothstep(0.28, 0.92, h));
+        vec3 zenith = vec3(0.08, 0.36, 0.84);
+        vec3 midSky = vec3(0.24, 0.64, 0.96);
+        vec3 horizon = vec3(0.76, 0.92, 1.0);
+        vec3 col = mix(horizon, midSky, smoothstep(0.0, 0.28, h));
+        col = mix(col, zenith, smoothstep(0.24, 0.86, h));
 
         // Warm Fortnite-style sun halo and crisp glowing sun disc
         float sunAmt = max(dot(dir, uSunDir), 0.0);
@@ -84,7 +84,7 @@ function buildSkyDome(group: THREE.Group) {
   group.add(sky);
 }
 
-/** Stylized fluffy cumulus cloud ring slowly drifting high above the island. */
+/** Stylized fluffy cumulus cloud banks framed right across the visible horizon sky. */
 function buildClouds(group: THREE.Group): THREE.Group {
   const clouds = new THREE.Group();
   clouds.name = 'stylizedClouds';
@@ -93,7 +93,7 @@ function buildClouds(group: THREE.Group): THREE.Group {
   const puffGeo = new THREE.IcosahedronGeometry(1, 2);
   const pos = puffGeo.getAttribute('position') as THREE.BufferAttribute;
   const cols = new Float32Array(pos.count * 3);
-  const bottomCol = new THREE.Color(0xcde6f8);
+  const bottomCol = new THREE.Color(0xc6e4fa);
   const topCol = new THREE.Color(0xffffff);
   const tmp = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
@@ -108,28 +108,31 @@ function buildClouds(group: THREE.Group): THREE.Group {
   const cloudMat = new THREE.MeshBasicMaterial({
     vertexColors: true,
     transparent: true,
-    opacity: 0.92,
+    opacity: 0.94,
     fog: false,
+    toneMapped: false,
   });
 
-  const puffCount = 16 * 5;
+  const bankCount = 18;
+  const puffCount = bankCount * 5;
   const inst = new THREE.InstancedMesh(puffGeo, cloudMat, puffCount);
   const dummy = new THREE.Object3D();
   let idx = 0;
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2 + (rng() - 0.5) * 0.2;
-    const dist = 110 + rng() * 95;
+  for (let i = 0; i < bankCount; i++) {
+    const a = (i / bankCount) * Math.PI * 2 + (rng() - 0.5) * 0.16;
+    const dist = 160 + rng() * 120;
     const cx = Math.cos(a) * dist;
     const cz = Math.sin(a) * dist;
-    const cy = 54 + rng() * 26;
-    const baseS = 7 + rng() * 7;
+    // Place clouds at ~6–18 degrees above the horizon so they frame the sky in normal gameplay view
+    const cy = 24 + rng() * 34;
+    const baseS = 8 + rng() * 8;
     for (let p = 0; p < 5; p++) {
       const ox = (p - 2) * baseS * 0.72 + (rng() - 0.5) * 2.5;
       const oy = (p === 2 ? 0.38 : Math.max(0, 1 - Math.abs(p - 2) * 0.45) * 0.2) * baseS;
       const oz = (rng() - 0.5) * baseS * 0.65;
       const s = baseS * (p === 2 ? 1.15 : 0.78 + rng() * 0.28);
       dummy.position.set(cx + ox, cy + oy, cz + oz);
-      dummy.scale.set(s * 1.25, s * 0.62, s);
+      dummy.scale.set(s * 1.25, s * 0.56, s);
       dummy.rotation.set(0, rng() * Math.PI, 0);
       dummy.updateMatrix();
       inst.setMatrixAt(idx++, dummy.matrix);
@@ -617,14 +620,17 @@ export function buildTerrain(group: THREE.Group, colliders: Collider[]): Terrain
   buildRoadFences(group, colliders);
 
   // -------------------------------------------------------------------------
-  // SCULPTED STRATIFIED PERIMETER CLIFFS
+  // LOW SCULPTED COASTAL BLUFFS WITH OPEN SKY & OCEAN VISTAS
   // -------------------------------------------------------------------------
   const rockTex = createRockTexture();
   const rng = createRng(4419);
   for (let i = 0; i < 24; i++) {
     const a = (i / 24) * Math.PI * 2;
-    const r = 80 + rng() * 8;
-    const h = 10 + rng() * 16;
+    const r = 82 + rng() * 8;
+    const h = 3.8 + rng() * 5.0;
+    // Leave wide scenic coastal gaps along the cardinal axes (+Z spawn vista, -Z, ±X)
+    const isVistaGap = i % 3 === 1 || Math.abs(Math.sin(a)) < 0.28 || Math.abs(Math.cos(a)) < 0.28;
+    if (isVistaGap) continue;
     const cliffGeo = new THREE.DodecahedronGeometry(10, 1);
     const cp = cliffGeo.getAttribute('position') as THREE.BufferAttribute;
     cliffGeo.computeVertexNormals();
@@ -704,17 +710,17 @@ export function buildBackdrop(group: THREE.Group) {
   shallows.position.y = -4.08;
   group.add(shallows);
 
-  // Layered rolling distant hills (soft sculpted domes instead of bare cones)
+  // Distant gentle horizon hills (kept low so the wide azure sky & clouds dominate the frame)
   const hillGeo = new THREE.SphereGeometry(1, 14, 10);
   const hillMat1 = new THREE.MeshStandardMaterial({ color: 0x5aa674, roughness: 0.96 });
   const hillMat2 = new THREE.MeshStandardMaterial({ color: 0x6ab39b, roughness: 0.98 });
-  for (let i = 0; i < 24; i++) {
-    const a = (i / 24) * Math.PI * 2 + (rng() - 0.5) * 0.18;
-    const dist = 132 + (i % 2) * 32 + rng() * 14;
+  for (let i = 0; i < 20; i++) {
+    const a = (i / 20) * Math.PI * 2 + (rng() - 0.5) * 0.16;
+    const dist = 195 + (i % 2) * 38 + rng() * 20;
     const hill = new THREE.Mesh(hillGeo, i % 2 === 0 ? hillMat1 : hillMat2);
-    const rx = 20 + rng() * 16;
-    const ry = 16 + rng() * 20;
-    const rz = 18 + rng() * 16;
+    const rx = 24 + rng() * 18;
+    const ry = 10 + rng() * 7;
+    const rz = 20 + rng() * 16;
     hill.scale.set(rx, ry, rz);
     hill.position.set(Math.cos(a) * dist, -6 + ry * 0.25, Math.sin(a) * dist);
     group.add(hill);

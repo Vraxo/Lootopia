@@ -147,6 +147,8 @@ export function scatterPines(group: THREE.Group, colliders: Collider[]) {
     const x = (rng() - 0.5) * 144;
     const z = (rng() - 0.5) * 144;
     if (Math.hypot(x, z) < 11.5) continue;
+    // Keep a scenic sky-framing sightline corridor straight ahead of spawn (+Z)
+    if (z > 0 && z < 34 && Math.abs(x) < 5.5) continue;
     if (Math.hypot(x, z) > 74) continue;
     if (snowFactor(x, z) > 0.25) continue;
     if (nearestPoiDistance(x, z) < 12.2) continue;

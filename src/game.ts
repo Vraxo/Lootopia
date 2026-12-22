@@ -31,7 +31,7 @@ export type { GameConfig, NetworkPeer, Playlist } from './game/types';
 
 export class IslandGame {
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 500);
+  readonly camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 1000);
   readonly renderer: THREE.WebGLRenderer;
   private readonly clock = new THREE.Clock();
   readonly characters: CharacterFactory;
