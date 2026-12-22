@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Collider } from '../physics';
+import { terrainHeightAt } from './terrainHeight';
 
 /** Scatter ~130 pines across the island (same placement loop as before). */
 export function scatterPines(group: THREE.Group, colliders: Collider[]) {
@@ -23,15 +24,16 @@ export function scatterRocks(group: THREE.Group, colliders: Collider[]) {
       new THREE.DodecahedronGeometry(rockR, 0),
       new THREE.MeshStandardMaterial({ color: 0x9c8f7a, roughness: 1 }),
     );
-    rock.position.set(x, 0.45, z);
+    const groundY = terrainHeightAt(x, z);
+    rock.position.set(x, groundY + 0.45, z);
     rock.scale.y = 0.6;
     colliders.push({
       kind: 'cylinder',
       x,
       z,
       r: rockR * 0.95,
-      minY: 0,
-      maxY: 0.45 + rockR * 0.6,
+      minY: groundY,
+      maxY: groundY + 0.45 + rockR * 0.6,
     });
     rock.castShadow = true;
     group.add(rock);
@@ -45,11 +47,12 @@ export function makePine(
   z: number,
   s: number,
 ) {
+  const groundY = terrainHeightAt(x, z);
   const trunk = new THREE.Mesh(
     new THREE.CylinderGeometry(0.16 * s, 0.28 * s, 2.2 * s, 6),
     new THREE.MeshStandardMaterial({ color: 0x7d5636, roughness: 1 }),
   );
-  trunk.position.set(x, 1.1 * s, z);
+  trunk.position.set(x, groundY + 1.1 * s, z);
   trunk.castShadow = true;
   group.add(trunk);
   const greens = [0x2e7f45, 0x3f9c57, 0x256e3a];
@@ -63,13 +66,20 @@ export function makePine(
         roughness: 0.95,
       }),
     );
-    cone.position.set(x, (2 + j * 0.8) * s, z);
+    cone.position.set(x, groundY + (2 + j * 0.8) * s, z);
     cone.castShadow = true;
     group.add(cone);
   }
   colliders.push(
-    { kind: 'cylinder', x, z, r: 0.3 * s, minY: 0, maxY: 2.2 * s },
-    { kind: 'cylinder', x, z, r: 1.25 * s, minY: 1.9 * s, maxY: 4.8 * s },
+    { kind: 'cylinder', x, z, r: 0.3 * s, minY: groundY, maxY: groundY + 2.2 * s },
+    {
+      kind: 'cylinder',
+      x,
+      z,
+      r: 1.25 * s,
+      minY: groundY + 1.9 * s,
+      maxY: groundY + 4.8 * s,
+    },
   );
 }
 
@@ -80,11 +90,12 @@ export function makeSnowPine(
   z: number,
   s: number,
 ) {
+  const groundY = terrainHeightAt(x, z);
   const trunk = new THREE.Mesh(
     new THREE.CylinderGeometry(0.16 * s, 0.28 * s, 2.2 * s, 6),
     new THREE.MeshStandardMaterial({ color: 0x6e4a2e, roughness: 1 }),
   );
-  trunk.position.set(x, 1.1 * s, z);
+  trunk.position.set(x, groundY + 1.1 * s, z);
   trunk.castShadow = true;
   group.add(trunk);
   const greens = [0x1f6b3a, 0x2a7d46, 0x1a5c31];
@@ -93,20 +104,27 @@ export function makeSnowPine(
       new THREE.ConeGeometry((1.35 - j * 0.22) * s, (2.5 - j * 0.12) * s, 7),
       new THREE.MeshStandardMaterial({ color: greens[j], roughness: 0.95 }),
     );
-    cone.position.set(x, (2 + j * 0.8) * s, z);
+    cone.position.set(x, groundY + (2 + j * 0.8) * s, z);
     cone.castShadow = true;
     group.add(cone);
   }
   colliders.push(
-    { kind: 'cylinder', x, z, r: 0.3 * s, minY: 0, maxY: 2.2 * s },
-    { kind: 'cylinder', x, z, r: 1.15 * s, minY: 1.9 * s, maxY: 4.8 * s },
+    { kind: 'cylinder', x, z, r: 0.3 * s, minY: groundY, maxY: groundY + 2.2 * s },
+    {
+      kind: 'cylinder',
+      x,
+      z,
+      r: 1.15 * s,
+      minY: groundY + 1.9 * s,
+      maxY: groundY + 4.8 * s,
+    },
   );
   // Snow cap matched to the top tier's slope
   const cap = new THREE.Mesh(
     new THREE.ConeGeometry(0.6 * s, 1.5 * s, 7),
     new THREE.MeshStandardMaterial({ color: 0xf4fafe, roughness: 0.95 }),
   );
-  cap.position.set(x, 4.15 * s, z);
+  cap.position.set(x, groundY + 4.15 * s, z);
   cap.castShadow = true;
   group.add(cap);
 }

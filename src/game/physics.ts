@@ -18,6 +18,7 @@
  */
 
 import RAPIER from '@dimforge/rapier3d-compat';
+import { terrainHeightAt } from './world/terrainHeight';
 
 export interface Vec3Like {
   x: number;
@@ -102,11 +103,12 @@ export class PhysicsWorld {
         this.controller.setApplyImpulsesToDynamicBodies(false);
         this.controller.enableAutostep(0.6, 0.2, false);
         this.controller.setMaxSlopeClimbAngle(0.9);
-        // Terrain slab (top at y=0) so characters and rays ground on it.
-        const terrain = this.world.createRigidBody(
+        // The shallow base collider supports autostep at flat clearings;
+        // the shared height field supplies the raised terrain surface.
+        const terrainBase = this.world.createRigidBody(
           RAPIER.RigidBodyDesc.fixed().setTranslation(0, -1, 0),
         );
-        this.world.createCollider(RAPIER.ColliderDesc.cuboid(160, 1, 160), terrain);
+        this.world.createCollider(RAPIER.ColliderDesc.cuboid(160, 1, 160), terrainBase);
         for (const c of colliders) {
           const midY = (c.minY + c.maxY) / 2;
           const halfH = Math.max(0.01, (c.maxY - c.minY) / 2);
@@ -173,10 +175,7 @@ export class PhysicsWorld {
       entry.height = height;
       entry.radius = radius;
       // Keep the center anchored to the feet at the new height.
-      entry.body.setTranslation(
-        { x: pos.x, y: pos.y + height / 2, z: pos.z },
-        true,
-      );
+      entry.body.setTranslation({ x: pos.x, y: pos.y + height / 2, z: pos.z }, true);
     }
     return entry;
   }
@@ -206,7 +205,9 @@ export class PhysicsWorld {
       undefined,
       (c) => !this.characterHandles.has(c.handle),
     );
-    return hit ? maxTop - hit.timeOfImpact : 0;
+    return hit
+      ? Math.max(maxTop - hit.timeOfImpact, terrainHeightAt(x, z))
+      : this.analyticSupport(x, z, maxTop);
   }
 
   /** Distance to the nearest ceiling above (x, z), or null within maxDist. */
@@ -241,26 +242,28 @@ export class PhysicsWorld {
 
   /**
    * Analytic equivalent of the groundHeightAt raycast, used before
-   * (or without) the Rapier world: highest collider top (or the
-   * terrain plane y=0) at (x, z) that is not above maxTop.
+   * (or without) the Rapier world: highest collider top or terrain
+   * height at (x, z) that is not above maxTop.
    */
   private analyticSupport(x: number, z: number, maxTop: number): number {
-    let best = maxTop >= 0 && Math.abs(x) <= 160 && Math.abs(z) <= 160 ? 0 : -Infinity;
+    const terrain = terrainHeightAt(x, z);
+    let best = terrain <= maxTop ? terrain : -Infinity;
     for (const c of this.colliders) {
       if (c.maxY <= best || c.maxY > maxTop) continue;
       if (this.containsXZ(c, x, z)) best = c.maxY;
     }
-    return best === -Infinity ? 0 : best;
+    return best === -Infinity ? terrain : best;
   }
 
   /**
    * Top of the highest collider containing the point (x, y, z), or
-   * the terrain slab top (0) when the point is inside the slab.
+   * the terrain surface when the point is below it.
    * Used to eject capsules whose support cast starts inside
    * geometry. Null when nothing contains the point.
    */
   private ejectHeight(x: number, z: number, y: number): number | null {
-    let top: number | null = y < 0 ? 0 : null;
+    const terrain = terrainHeightAt(x, z);
+    let top: number | null = y < terrain ? terrain : null;
     for (const c of this.colliders) {
       if (y < c.minY || y > c.maxY) continue;
       if ((top === null || c.maxY > top) && this.containsXZ(c, x, z)) top = c.maxY;
@@ -268,9 +271,9 @@ export class PhysicsWorld {
     return top;
   }
 
-  /** True when the point (x, y, z) is inside the terrain slab or any collider. */
+  /** True when the point (x, y, z) is below the terrain or inside a collider. */
   private pointInAnySolid(x: number, y: number, z: number): boolean {
-    if (y < 0) return true;
+    if (y < terrainHeightAt(x, z)) return true;
     for (const c of this.colliders) {
       if (y >= c.minY && y <= c.maxY && this.containsXZ(c, x, z)) return true;
     }
@@ -396,8 +399,14 @@ export class PhysicsWorld {
         : this.analyticSupport(nx, nz, feetBefore + 0.62);
     }
     const stepUp = support > feetBefore + 1e-9;
+    const gentleStepDown =
+      wasGrounded &&
+      state.velY <= 0 &&
+      movement.y <= 0 &&
+      support < feetBefore &&
+      feetBefore - support <= 0.08;
     let grounded = false;
-    if (feetY <= support + SKIN_OFFSET && (!stepUp || state.velY <= 0)) {
+    if ((feetY <= support + SKIN_OFFSET || gentleStepDown) && (!stepUp || state.velY <= 0)) {
       feetY = support + SKIN_OFFSET;
       grounded = true;
     }
@@ -461,7 +470,8 @@ export class PhysicsWorld {
    * bodies excluded — the game tests actors itself), or null.
    */
   raycast(origin: Vec3Like, dir: Vec3Like, maxDist: number): number | null {
-    if (!this.world) return null;
+    const terrainHit = this.raycastTerrain(origin, dir, maxDist);
+    if (!this.world) return terrainHit;
     const hit = this.world.castRay(
       new RAPIER.Ray(origin, dir),
       maxDist,
@@ -472,6 +482,34 @@ export class PhysicsWorld {
       undefined,
       (c) => !this.characterHandles.has(c.handle),
     );
-    return hit ? hit.timeOfImpact : null;
+    return hit ? Math.min(hit.timeOfImpact, terrainHit ?? Infinity) : terrainHit;
+  }
+
+  /** First ray/terrain intersection, found by sampling then bisecting. */
+  private raycastTerrain(origin: Vec3Like, dir: Vec3Like, maxDist: number): number | null {
+    const signedHeight = (t: number) => {
+      const x = origin.x + dir.x * t;
+      const y = origin.y + dir.y * t;
+      const z = origin.z + dir.z * t;
+      return y - terrainHeightAt(x, z);
+    };
+    let previousT = 0;
+    if (signedHeight(0) <= 0) return 0;
+    const samples = Math.max(1, Math.ceil(maxDist / 0.5));
+    for (let i = 1; i <= samples; i++) {
+      const t = (maxDist * i) / samples;
+      if (signedHeight(t) <= 0) {
+        let low = previousT;
+        let high = t;
+        for (let j = 0; j < 12; j++) {
+          const mid = (low + high) / 2;
+          if (signedHeight(mid) > 0) low = mid;
+          else high = mid;
+        }
+        return high;
+      }
+      previousT = t;
+    }
+    return null;
   }
 }

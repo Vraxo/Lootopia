@@ -5,6 +5,7 @@ import { distance } from './math';
 import type { PhysicsWorld } from './physics';
 import type { Actor, GameConfig, Pickup } from './types';
 import type { IslandWorld } from './world';
+import { terrainHeightAt } from './world/terrainHeight';
 
 export interface MatchFlowHost {
   actors: Actor[];
@@ -135,6 +136,7 @@ export function startMatch(host: MatchFlowHost, config: GameConfig) {
     );
     bot.root.position.set((Math.random() - 0.5) * 76, 0, (Math.random() - 0.5) * 76);
     if (distance(bot.root.position, host.player.root.position) < 17) bot.root.position.x += 20;
+    bot.root.position.y = terrainHeightAt(bot.root.position.x, bot.root.position.z);
     host.actors.push(bot);
   }
   host.matchMode = `${config.playlist.toUpperCase()} · ZERO BUILD`;
