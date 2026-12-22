@@ -34,15 +34,25 @@ export interface TerrainScene {
 const SUN_POS = new THREE.Vector3(-32, 52, 25);
 const SUN_DIR = SUN_POS.clone().normalize();
 
-/** Builds a smooth painterly sky dome with azure zenith, pale horizon, and warm sun halo. */
-function buildSkyDome(group: THREE.Group) {
-  const skyGeo = new THREE.SphereGeometry(420, 32, 18);
+/**
+ * Painterly Fortnite Chapter 4 sky dome with:
+ * - Deep electric-azure zenith -> vivid cerulean mid-sky -> luminous cyan horizon
+ * - Procedural animated multi-layer volumetric cumulus clouds (soft feathered edges,
+ *   directional sun self-shadowing with warm golden-cream sunlit tops & cool blue undersides)
+ * - High wispy cirrus streaks drifting with subtle parallax
+ * - Glowing sun disc, warm Mie halo, and subtle horizon haze
+ */
+function buildSkyDome(group: THREE.Group): { update: (elapsed: number) => void } {
+  const uTime = { value: 0 };
+  const skyGeo = new THREE.SphereGeometry(480, 48, 28);
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
+    toneMapped: false,
     uniforms: {
       uSunDir: { value: SUN_DIR },
+      uTime,
     },
     vertexShader: /* glsl */ `
       varying vec3 vWorldDir;
@@ -54,27 +64,143 @@ function buildSkyDome(group: THREE.Group) {
     `,
     fragmentShader: /* glsl */ `
       uniform vec3 uSunDir;
+      uniform float uTime;
       varying vec3 vWorldDir;
+
+      // Fast, artifact-free 2D hash & smooth value noise for painted clouds
+      float hash21(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+
+      float noise2D(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        float a = hash21(i);
+        float b = hash21(i + vec2(1.0, 0.0));
+        float c = hash21(i + vec2(0.0, 1.0));
+        float d = hash21(i + vec2(1.0, 1.0));
+        return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+      }
+
+      // Rotated-octave FBM prevents grid/axis alignment artifacts in cloud silhouettes
+      float fbm5(vec2 p) {
+        mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
+        float v = 0.0;
+        float a = 0.52;
+        for (int i = 0; i < 5; i++) {
+          v += a * noise2D(p);
+          p = rot * p * 2.06 + vec2(11.3, 7.1);
+          a *= 0.5;
+        }
+        return v;
+      }
+
+      float fbm3(vec2 p) {
+        mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
+        float v = 0.0;
+        float a = 0.55;
+        for (int i = 0; i < 3; i++) {
+          v += a * noise2D(p);
+          p = rot * p * 2.12 + vec2(5.7, 13.4);
+          a *= 0.5;
+        }
+        return v;
+      }
 
       void main() {
         vec3 dir = normalize(vWorldDir);
-        float h = clamp(dir.y, -0.1, 1.0);
-        vec3 zenith = vec3(0.09, 0.36, 0.78);
-        vec3 midSky = vec3(0.24, 0.62, 0.92);
-        vec3 horizon = vec3(0.76, 0.91, 0.99);
-        vec3 col = mix(horizon, midSky, smoothstep(0.0, 0.32, h));
-        col = mix(col, zenith, smoothstep(0.28, 0.92, h));
+        float h = clamp(dir.y, -0.15, 1.0);
+        vec3 cloudSunDir = normalize(vec3(-0.52, 0.42, 0.74));
 
-        // Warm Fortnite-style sun halo and crisp glowing sun disc
-        float sunAmt = max(dot(dir, uSunDir), 0.0);
-        col += vec3(1.0, 0.88, 0.62) * pow(sunAmt, 12.0) * 0.28;
-        col += vec3(1.0, 0.96, 0.82) * smoothstep(0.9965, 0.9992, sunAmt) * 0.95;
+        // Rich Fortnite Chapter 4 electric-azure sky gradient
+        vec3 zenith   = vec3(0.06, 0.30, 0.78); // deep royal azure
+        vec3 upperSky = vec3(0.11, 0.48, 0.90); // vibrant sapphire-blue
+        vec3 midSky   = vec3(0.27, 0.68, 0.97); // bright cerulean
+        vec3 horizon  = vec3(0.76, 0.93, 1.00); // luminous pale cyan horizon
 
-        // Soft warm horizon haze band
-        float haze = exp(-abs(h - 0.02) * 14.0);
-        col = mix(col, vec3(0.86, 0.95, 1.0), haze * 0.35);
+        vec3 sky = mix(horizon, midSky, smoothstep(0.0, 0.16, h));
+        sky = mix(sky, upperSky, smoothstep(0.12, 0.46, h));
+        sky = mix(sky, zenith, smoothstep(0.42, 0.92, h));
 
-        gl_FragColor = vec4(col, 1.0);
+        // Subtle warm golden-white Mie scatter near the sun & warm horizon edge
+        float sunAmt = max(dot(dir, normalize(uSunDir)), 0.0);
+        float cloudSunAmt = max(dot(dir, cloudSunDir), 0.0);
+        float horizonGlow = exp(-max(h, 0.0) * 8.5);
+        sky += vec3(1.0, 0.85, 0.58) * pow(cloudSunAmt, 5.0) * 0.22 * (0.4 + 0.6 * horizonGlow);
+        sky += vec3(1.0, 0.94, 0.78) * pow(sunAmt, 42.0) * 0.32;
+        sky += vec3(1.0, 0.98, 0.88) * smoothstep(0.9968, 0.9992, sunAmt) * 0.95;
+
+        // Soft glowing blue-cyan horizon atmospheric band
+        float hazeBand = exp(-abs(h - 0.015) * 14.0);
+        sky = mix(sky, vec3(0.80, 0.94, 1.00), hazeBand * 0.42);
+
+        // --- Procedural volumetric billowing cumulus & high cirrus clouds ---
+        if (dir.y > -0.02) {
+          // Curved dome projection brings dramatic puffy cumulus clouds low toward the horizon
+          vec2 domeUV = dir.xz / (max(dir.y, 0.0) + 0.22);
+          float horizonFade = smoothstep(-0.01, 0.14, dir.y);
+          float farFade = 1.0 - smoothstep(2.6, 5.8, length(domeUV));
+          float cloudMask = horizonFade * farFade;
+
+          // Layer 1: High wispy cirrus streaks drifting gently with parallax
+          vec2 cirrusUV = domeUV * 0.58 + vec2(uTime * 0.0045, -uTime * 0.0022);
+          float cirrusNoise = fbm3(cirrusUV * vec2(1.0, 2.2) + vec2(3.1, -8.4));
+          float cirrus = smoothstep(0.56, 0.84, cirrusNoise) * 0.28 * cloudMask;
+          vec3 cirrusCol = mix(vec3(0.88, 0.94, 1.0), vec3(1.0, 0.95, 0.88), pow(cloudSunAmt, 2.0) * 0.65);
+          sky = mix(sky, cirrusCol, cirrus);
+
+          // Layer 2: Dramatic billowing painterly cumulus banks with sun self-shadowing
+          vec2 drift = vec2(uTime * 0.009, uTime * 0.003);
+          vec2 cUV = domeUV * 0.68 + drift;
+          // Domain warp slightly for organic cauliflower puffs instead of flat blobs
+          vec2 warp = vec2(fbm3(cUV * 0.9 + 1.7), fbm3(cUV * 0.9 + 9.2)) - 0.5;
+          float densityBase = fbm5(cUV + warp * 0.42);
+
+          // Offset sample toward the sun direction to carve sunlit crests & shadowed undersides
+          vec2 sunStep = normalize(cloudSunDir.xz + vec2(0.001, 0.001)) * 0.16;
+          float densitySun = fbm5(cUV + warp * 0.42 + sunStep);
+
+          // Crisp fluffy cumulus coverage threshold (leaving rich expanses of deep blue sky!)
+          float cumulus = smoothstep(0.47, 0.72, densityBase);
+          float puffEdge = smoothstep(0.47, 0.60, densityBase);
+
+          // Compute directional thickness / lighting across each cloud bank
+          float lightDelta = clamp((densityBase - densitySun) * 2.8 + 0.52, 0.0, 1.0);
+          float heightLight = smoothstep(0.04, 0.36, dir.y);
+          float sunlit = clamp(lightDelta * 0.72 + heightLight * 0.28 + pow(cloudSunAmt, 2.5) * 0.25, 0.0, 1.0);
+
+          // Warm cream/peach sunlit rim & bright white tops over cool periwinkle-blue bellies
+          vec3 cloudShadow = vec3(0.46, 0.67, 0.90);
+          vec3 cloudMid    = vec3(0.84, 0.92, 0.99);
+          vec3 cloudBright = vec3(1.00, 0.98, 0.93);
+          vec3 cloudWarm   = vec3(1.00, 0.84, 0.62);
+
+          vec3 cloudCol = mix(cloudShadow, cloudMid, smoothstep(0.15, 0.62, sunlit));
+          cloudCol = mix(cloudCol, cloudBright, smoothstep(0.55, 0.92, sunlit));
+          // Golden-peach sunlit rim echoing Chapter 4 late-afternoon sky warmth
+          float rimGlow = (1.0 - smoothstep(0.50, 0.76, densityBase)) * smoothstep(0.46, 0.56, densityBase);
+          float warmFactor = clamp(pow(cloudSunAmt, 1.8) * 0.85 + (1.0 - heightLight) * 0.45, 0.0, 1.0);
+          cloudCol = mix(cloudCol, cloudWarm, rimGlow * warmFactor * 0.82);
+
+          // Forward-scatter silver lining right near the sun
+          cloudCol += vec3(1.0, 0.92, 0.76) * pow(cloudSunAmt, 6.0) * (1.0 - cumulus * 0.6) * puffEdge * 0.45;
+
+          float alpha = clamp(cumulus * 0.95 * cloudMask, 0.0, 1.0);
+          // Feather distant low horizon clouds gently into atmospheric haze
+          cloudCol = mix(vec3(0.80, 0.93, 1.00), cloudCol, smoothstep(0.02, 0.20, dir.y));
+          sky = mix(sky, cloudCol, alpha);
+        }
+
+        // Below horizon smoothly matches bright coastal ocean sky reflection
+        if (dir.y < 0.0) {
+          vec3 lowCol = vec3(0.60, 0.84, 0.96);
+          sky = mix(sky, lowCol, smoothstep(0.0, -0.18, dir.y));
+        }
+
+        gl_FragColor = vec4(sky, 1.0);
       }
     `,
   });
@@ -82,63 +208,11 @@ function buildSkyDome(group: THREE.Group) {
   sky.position.y = -12;
   sky.name = 'skyDome';
   group.add(sky);
-}
-
-/** Stylized fluffy cumulus cloud ring slowly drifting high above the island. */
-function buildClouds(group: THREE.Group): THREE.Group {
-  const clouds = new THREE.Group();
-  clouds.name = 'stylizedClouds';
-  const rng = createRng(7741);
-
-  const puffGeo = new THREE.IcosahedronGeometry(1, 2);
-  const pos = puffGeo.getAttribute('position') as THREE.BufferAttribute;
-  const cols = new Float32Array(pos.count * 3);
-  const bottomCol = new THREE.Color(0xcde6f8);
-  const topCol = new THREE.Color(0xffffff);
-  const tmp = new THREE.Color();
-  for (let i = 0; i < pos.count; i++) {
-    const y = pos.getY(i);
-    const t = Math.max(0, Math.min(1, (y + 0.85) / 1.7));
-    tmp.copy(bottomCol).lerp(topCol, t);
-    cols[i * 3] = tmp.r;
-    cols[i * 3 + 1] = tmp.g;
-    cols[i * 3 + 2] = tmp.b;
-  }
-  puffGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-  const cloudMat = new THREE.MeshBasicMaterial({
-    vertexColors: true,
-    transparent: true,
-    opacity: 0.92,
-    fog: false,
-  });
-
-  const puffCount = 16 * 5;
-  const inst = new THREE.InstancedMesh(puffGeo, cloudMat, puffCount);
-  const dummy = new THREE.Object3D();
-  let idx = 0;
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2 + (rng() - 0.5) * 0.2;
-    const dist = 110 + rng() * 95;
-    const cx = Math.cos(a) * dist;
-    const cz = Math.sin(a) * dist;
-    const cy = 54 + rng() * 26;
-    const baseS = 7 + rng() * 7;
-    for (let p = 0; p < 5; p++) {
-      const ox = (p - 2) * baseS * 0.72 + (rng() - 0.5) * 2.5;
-      const oy = (p === 2 ? 0.38 : Math.max(0, 1 - Math.abs(p - 2) * 0.45) * 0.2) * baseS;
-      const oz = (rng() - 0.5) * baseS * 0.65;
-      const s = baseS * (p === 2 ? 1.15 : 0.78 + rng() * 0.28);
-      dummy.position.set(cx + ox, cy + oy, cz + oz);
-      dummy.scale.set(s * 1.25, s * 0.62, s);
-      dummy.rotation.set(0, rng() * Math.PI, 0);
-      dummy.updateMatrix();
-      inst.setMatrixAt(idx++, dummy.matrix);
-    }
-  }
-  inst.instanceMatrix.needsUpdate = true;
-  clouds.add(inst);
-  group.add(clouds);
-  return clouds;
+  return {
+    update(elapsed: number) {
+      uTime.value = elapsed;
+    },
+  };
 }
 
 /** Builds the scenic curving asphalt loop road hugging the terrain surface. */
@@ -435,8 +509,7 @@ export function buildTerrain(group: THREE.Group, colliders: Collider[]): Terrain
   rim.position.set(36, 28, -34);
   group.add(rim);
 
-  buildSkyDome(group);
-  const clouds = buildClouds(group);
+  const sky = buildSkyDome(group);
 
   // -------------------------------------------------------------------------
   // MULTI-LAYER PAINTERLY TERRAIN MESH (exact shared grid for physics!)
@@ -617,14 +690,17 @@ export function buildTerrain(group: THREE.Group, colliders: Collider[]): Terrain
   buildRoadFences(group, colliders);
 
   // -------------------------------------------------------------------------
-  // SCULPTED STRATIFIED PERIMETER CLIFFS
+  // LOW SCULPTED COASTAL BLUFFS WITH OPEN SKY & OCEAN VISTAS
   // -------------------------------------------------------------------------
   const rockTex = createRockTexture();
   const rng = createRng(4419);
   for (let i = 0; i < 24; i++) {
     const a = (i / 24) * Math.PI * 2;
-    const r = 80 + rng() * 8;
-    const h = 10 + rng() * 16;
+    const r = 82 + rng() * 8;
+    const h = 3.8 + rng() * 5.0;
+    // Leave wide scenic coastal gaps along the cardinal axes (+Z spawn vista, -Z, ±X)
+    const isVistaGap = i % 3 === 1 || Math.abs(Math.sin(a)) < 0.28 || Math.abs(Math.cos(a)) < 0.28;
+    if (isVistaGap) continue;
     const cliffGeo = new THREE.DodecahedronGeometry(10, 1);
     const cp = cliffGeo.getAttribute('position') as THREE.BufferAttribute;
     cliffGeo.computeVertexNormals();
@@ -668,8 +744,8 @@ export function buildTerrain(group: THREE.Group, colliders: Collider[]): Terrain
   }
 
   return {
-    update(dt: number, _elapsed: number) {
-      clouds.rotation.y += dt * 0.008;
+    update(_dt: number, elapsed: number) {
+      sky.update(elapsed);
     },
   };
 }
@@ -704,17 +780,17 @@ export function buildBackdrop(group: THREE.Group) {
   shallows.position.y = -4.08;
   group.add(shallows);
 
-  // Layered rolling distant hills (soft sculpted domes instead of bare cones)
+  // Distant gentle horizon hills (kept low so the wide azure sky & clouds dominate the frame)
   const hillGeo = new THREE.SphereGeometry(1, 14, 10);
   const hillMat1 = new THREE.MeshStandardMaterial({ color: 0x5aa674, roughness: 0.96 });
   const hillMat2 = new THREE.MeshStandardMaterial({ color: 0x6ab39b, roughness: 0.98 });
-  for (let i = 0; i < 24; i++) {
-    const a = (i / 24) * Math.PI * 2 + (rng() - 0.5) * 0.18;
-    const dist = 132 + (i % 2) * 32 + rng() * 14;
+  for (let i = 0; i < 20; i++) {
+    const a = (i / 20) * Math.PI * 2 + (rng() - 0.5) * 0.16;
+    const dist = 195 + (i % 2) * 38 + rng() * 20;
     const hill = new THREE.Mesh(hillGeo, i % 2 === 0 ? hillMat1 : hillMat2);
-    const rx = 20 + rng() * 16;
-    const ry = 16 + rng() * 20;
-    const rz = 18 + rng() * 16;
+    const rx = 24 + rng() * 18;
+    const ry = 10 + rng() * 7;
+    const rz = 20 + rng() * 16;
     hill.scale.set(rx, ry, rz);
     hill.position.set(Math.cos(a) * dist, -6 + ry * 0.25, Math.sin(a) * dist);
     group.add(hill);
