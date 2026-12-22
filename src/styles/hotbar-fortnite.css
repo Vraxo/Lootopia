@@ -157,7 +157,7 @@
 
 .weapon-slot .weapon-key {
   top: auto;
-  bottom: -20px;
+  bottom: -24px;
   left: 50%;
   transform: translateX(-50%);
   min-width: 20px;

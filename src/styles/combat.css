@@ -6,13 +6,12 @@
   align-items: flex-end;
 }
 .player-status {
-  width: 330px;
-  padding: 15px 18px 12px;
-  background: linear-gradient(100deg, rgba(9, 18, 28, 0.92), rgba(15, 28, 39, 0.76));
-  border: 1px solid rgba(255, 255, 255, 0.4);
-  border-left: 4px solid #65d8ef;
-  clip-path: polygon(0 0, 96% 0, 100% 18%, 100% 100%, 0 100%);
-  filter: drop-shadow(0 7px 12px #0008);
+  width: 370px;
+  padding: 0;
+  background: none;
+  border: 0;
+  clip-path: none;
+  filter: none;
   margin-bottom: 8px;
 }
 .bars {
@@ -30,23 +29,17 @@
 }
 .shield-bar > div,
 .health-bar > div {
-  height: 13px;
-  width: 238px;
-  background: rgba(4, 9, 16, 0.85);
-  border: 1px solid #ffffff70;
+  height: 18px;
+  width: 270px;
+  background: rgba(4, 9, 16, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.72);
   transform: skewX(-8deg);
-}
-.shield-bar i,
-.health-bar i {
-  box-shadow: 0 0 10px currentColor;
 }
 .shield-bar i {
   background: #32b9ee;
-  color: #68d5ff;
 }
 .health-bar i {
   background: #76d943;
-  color: #9cff60;
 }
 .shield-bar b,
 .health-bar b {

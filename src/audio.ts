@@ -45,6 +45,9 @@ class AudioBus {
   stopDanceEmote() {
     this.music.stopDanceEmote();
   }
+  isDanceEmoteEnded() {
+    return this.music.isDanceEmoteEnded();
+  }
   playStep(mode: 'walk' | 'sprint' | 'crouch' = 'walk') {
     playStep(this, mode);
   }

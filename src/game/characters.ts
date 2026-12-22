@@ -266,7 +266,7 @@ export class CharacterFactory {
     // Emotes run for the length of their track, then stop on their own.
     if (actor.emoting) {
       actor.emoteTimer = (actor.emoteTimer ?? 0) - dt;
-      if (actor.emoteTimer <= 0) {
+      if (actor.emoteTimer <= 0 || (!actor.remote && !actor.bot && audio.isDanceEmoteEnded())) {
         actor.emoting = false;
         actor.emoteTimer = 0;
         if (!actor.remote && !actor.bot) audio.stopDanceEmote();
