@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Collider } from '../physics';
 import { makeWorldLabel } from './poi';
+import { createSnowTexture } from './textures';
 import { makeSnowPine } from './vegetation';
 
 export interface SnowScene {
@@ -11,18 +12,23 @@ export function makeSnowPOI(group: THREE.Group, colliders: Collider[], cx: numbe
   let snowPoints: THREE.Points | null = null;
   let snowSpeeds: Float32Array | null = null;
   const snowCx = cx;
-  const snowMat = new THREE.MeshStandardMaterial({ color: 0xeaf3fa, roughness: 0.95 });
-  const groundDisc = new THREE.Mesh(new THREE.CircleGeometry(16, 28), snowMat);
+  const snowTex = createSnowTexture();
+  const snowMat = new THREE.MeshStandardMaterial({
+    map: snowTex,
+    color: 0xf4f9fe,
+    roughness: 0.92,
+  });
+  const groundDisc = new THREE.Mesh(new THREE.CircleGeometry(15.5, 32), snowMat);
   groundDisc.rotation.x = -Math.PI / 2;
-  groundDisc.position.set(cx, 0.015, cz);
+  groundDisc.position.set(cx, 0.02, cz);
   groundDisc.receiveShadow = true;
   group.add(groundDisc);
   const inner = new THREE.Mesh(
-    new THREE.CircleGeometry(9.5, 24),
-    new THREE.MeshStandardMaterial({ color: 0xf4fafe, roughness: 0.95 }),
+    new THREE.CircleGeometry(9.5, 28),
+    new THREE.MeshStandardMaterial({ map: snowTex, color: 0xf8fcff, roughness: 0.88 }),
   );
   inner.rotation.x = -Math.PI / 2;
-  inner.position.set(cx, 0.022, cz);
+  inner.position.set(cx, 0.026, cz);
   inner.receiveShadow = true;
   group.add(inner);
   // Frozen pond

@@ -1,4 +1,5 @@
 import type { Actor } from './types';
+import { getRoadSamples, ROAD_WIDTH } from './world/terrainHeight';
 
 export interface MinimapHost {
   mapOpen: boolean;
@@ -43,7 +44,7 @@ export function drawMap(host: MinimapHost) {
   const patchCols = [
     'rgba(116,188,78,0.55)',
     'rgba(78,156,63,0.5)',
-    'rgba(168,194,86,0.5)',
+    'rgba(244,218,64,0.42)',
     'rgba(202,166,107,0.45)',
   ];
   for (let i = 0; i < 46; i++) {
@@ -55,9 +56,31 @@ export function drawMap(host: MinimapHost) {
     const rad = Math.sqrt(fb) * 74;
     c.fillStyle = patchCols[i % 4];
     c.beginPath();
-    c.arc(center + Math.cos(ang) * rad * scale, center + Math.sin(ang) * rad * scale, (3 + fr * 8) * scale, 0, Math.PI * 2);
+    c.arc(
+      center + Math.cos(ang) * rad * scale,
+      center + Math.sin(ang) * rad * scale,
+      (3 + fr * 8) * scale,
+      0,
+      Math.PI * 2,
+    );
     c.fill();
   }
+  // Scenic curving asphalt loop road
+  const roadPts = getRoadSamples(120);
+  c.beginPath();
+  roadPts.forEach(([rx, rz], idx) => {
+    if (idx === 0) c.moveTo(X(rx), Y(rz));
+    else c.lineTo(X(rx), Y(rz));
+  });
+  c.closePath();
+  c.strokeStyle = '#50565f';
+  c.lineWidth = ROAD_WIDTH * scale;
+  c.stroke();
+  c.strokeStyle = 'rgba(247, 198, 52, 0.78)';
+  c.lineWidth = Math.max(1.2, 0.35 * scale);
+  c.setLineDash([6, 6]);
+  c.stroke();
+  c.setLineDash([]);
   // Snowy region (Frosty Peaks)
   c.fillStyle = '#eef6fc';
   c.beginPath();
@@ -72,7 +95,13 @@ export function drawMap(host: MinimapHost) {
   for (let i = 0; i < 36; i++) {
     const a = (i / 36) * Math.PI * 2;
     c.beginPath();
-    c.arc(center + Math.cos(a) * 85 * scale, center + Math.sin(a) * 85 * scale, 2.4, 0, Math.PI * 2);
+    c.arc(
+      center + Math.cos(a) * 85 * scale,
+      center + Math.sin(a) * 85 * scale,
+      2.4,
+      0,
+      Math.PI * 2,
+    );
     c.fill();
   }
   // Grid (20m)

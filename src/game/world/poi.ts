@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import type { Collider } from '../physics';
+import { createDirtAlbedoTexture } from './textures';
+
+const sharedPadTex = createDirtAlbedoTexture();
 
 export function makePOI(
   group: THREE.Group,
@@ -10,8 +13,12 @@ export function makePOI(
   color: number,
 ) {
   const base = new THREE.Mesh(
-    new THREE.CylinderGeometry(12, 15, 0.35, 8),
-    new THREE.MeshStandardMaterial({ color: 0xa8ad68, roughness: 1 }),
+    new THREE.CylinderGeometry(12, 15, 0.35, 16),
+    new THREE.MeshStandardMaterial({
+      map: sharedPadTex,
+      color: 0xd8c398,
+      roughness: 0.96,
+    }),
   );
   base.position.set(x, 0.15, z);
   base.receiveShadow = true;
@@ -24,13 +31,6 @@ export function makePOI(
     { r: 14.6, top: 0.12 },
   ])
     colliders.push({ kind: 'cylinder', x, z, r: ring.r, minY: -0.4, maxY: ring.top });
-  const path = new THREE.Mesh(
-    new THREE.BoxGeometry(1.4, 0.06, 23),
-    new THREE.MeshStandardMaterial({ color: 0xcaa66b, roughness: 1 }),
-  );
-  path.position.set(x * 0.5, 0.05, z * 0.5);
-  path.rotation.y = Math.atan2(x, z);
-  group.add(path);
   for (let i = 0; i < 5; i++) {
     const w = 3 + Math.random() * 2,
       h = 2.5 + Math.random() * 2.5,
