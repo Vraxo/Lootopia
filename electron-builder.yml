@@ -1,0 +1,19 @@
+appId: com.lootopia.game
+productName: Lootopia
+directories:
+  output: release
+files:
+  - dist/**/*
+  - electron/**/*
+  - package.json
+win:
+  target:
+    - nsis
+    - portable
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  shortcutName: Lootopia
+portable:
+  artifactName: '${productName}-${version}-portable.exe'

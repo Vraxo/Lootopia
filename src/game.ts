@@ -11,6 +11,8 @@ import { N8AOPostPass } from 'n8ao';
 import { audio } from './audio';
 import { CharacterFactory } from './game/characters';
 import { IslandWorld } from './game/world';
+import { createWorldAssetLoader, type WorldAssetLoader } from './game/world/assetLoader';
+import { createIslandCsm, type IslandCsmController } from './game/world/csm';
 import { buildSkyEnvironment } from './game/world/sky';
 import { PhysicsWorld, type Collider } from './game/physics';
 import { buildLobbyStage } from './game/lobby-stage';
@@ -45,6 +47,8 @@ export class IslandGame {
   readonly renderer: THREE.WebGLRenderer;
   private composer: EffectComposer | null = null;
   private skyEnv: THREE.Texture | null = null;
+  private csm: IslandCsmController | null = null;
+  private worldAssets: WorldAssetLoader | null = null;
   private readonly clock = new THREE.Clock();
   readonly characters: CharacterFactory;
   readonly actors: Actor[] = [];
@@ -170,6 +174,18 @@ export class IslandGame {
     }
     this.island = new IslandWorld(this.scene, this.colliders, this.pickups);
     this.island.buildIsland();
+    try {
+      this.csm = createIslandCsm(this.camera, this.island.group);
+    } catch (err) {
+      console.warn('[Lootopia] CSM unavailable, keeping standard shadow map.', err);
+      this.csm = null;
+    }
+    this.worldAssets = createWorldAssetLoader(this.renderer);
+    void this.worldAssets.loadManifestIfPresent(
+      './assets/world/manifest.json',
+      this.island.group,
+      (obj) => this.csm?.setupSubtree(obj),
+    );
     this.physics = PhysicsWorld.create(this.colliders);
     this.island.group.visible = false;
     this.lobbyStage = buildLobbyStage();
@@ -266,6 +282,10 @@ export class IslandGame {
     this.disposed = true;
     removeEventListener('resize', this.onResize);
     removeEventListener('wheel', this.onWheel);
+    this.csm?.dispose();
+    this.csm = null;
+    this.worldAssets?.dispose();
+    this.worldAssets = null;
     this.composer?.dispose();
     this.composer = null;
     this.skyEnv?.dispose();
@@ -375,6 +395,7 @@ export class IslandGame {
     this.renderer.setSize(innerWidth, innerHeight, false);
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8));
     this.composer?.setSize(innerWidth, innerHeight);
+    this.csm?.onResize();
   };
   selectWeapon(slot: number) {
     selectWeaponImpl(this, slot);
@@ -457,10 +478,12 @@ export class IslandGame {
       if (this.fireHeld) this.shoot();
       this.actors.forEach((a) => {
         if (!a.remote) this.characters.tickActor(a, dt);
+        this.csm?.setupSubtree(a.root);
       });
       tickPeers(this, dt);
       if (this.player) {
         updateFollowCamera(this, dt);
+        this.csm?.update();
         sendPlayerState(this);
         if (Math.floor(this.elapsed * 2) !== Math.floor((this.elapsed - dt) * 2)) this.syncHUD();
       }

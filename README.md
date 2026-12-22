@@ -54,6 +54,18 @@ The server is intentionally small and stateless: room membership is the playlist
 - `npm run test:character` — verifies the shipped character model matches the generator output and passes structural/placement checks.
 - `npm run test:multiplayer` — spins up the server and checks room matching, roster replication, and authoritative player damage.
 - `npm run check` — type-check, multiplayer smoke test, and production build.
+- `npm run electron` — builds `dist/` and launches Lootopia as a Windows desktop app via Electron (press **F11** for borderless fullscreen). Or double-click `launch-desktop.cmd` on Windows.
+- `npm run dist:win` — builds Windows installers/portable executables (`release/Lootopia-*-portable.exe` and NSIS installer).
+
+## Stylized PBR Asset & Lightmap Pipeline
+
+Drop Blender-authored or CC0 `.glb` world kits (Meshopt/KTX2 supported) into `public/assets/world/` and register them in `public/assets/world/manifest.json` — `src/game/world/assetLoader.ts` automatically loads them, attaches Cascaded Shadow Maps (`CSM`), and binds baked UV2 (`uv1`) lightmaps and AO maps.
+
+To bake Cycles global illumination lightmaps locally with Blender:
+
+```bash
+blender --background island.blend --python blender/bake_lightmaps.py -- --out public/assets/world --res 2048 --samples 64
+```
 
 ## Third-party asset attribution
 

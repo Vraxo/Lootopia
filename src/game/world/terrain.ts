@@ -33,6 +33,8 @@ function addDaylightRig(group: THREE.Group) {
   // Natural cool sky / warm olive-meadow hemisphere bounce (prevents crushed dark shadows)
   group.add(new THREE.HemisphereLight(0xaad6ff, 0x4b6e32, 1.35));
   const sun = new THREE.DirectionalLight(0xfff0d1, 2.85);
+  sun.name = 'mainSun';
+  sun.userData.isMainSun = true;
   sun.position.copy(SUN_POS);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);

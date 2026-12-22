@@ -1,6 +1,7 @@
 node_modules/
 dist/
 dist-server/
+release/
 coverage/
 playwright-report/
 .DS_Store
