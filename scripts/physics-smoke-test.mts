@@ -1,11 +1,12 @@
 // Physics smoke test: Rapier-backed capsule movement regression checks.
 //
-// The critical one is #1: while walking on flat ground the feet height
-// must not pop frame-to-frame. (The controller's own snap-to-ground /
+// The critical one is #1: while walking over the height field the feet
+// must track the rendered ground without popping. (The controller's own snap-to-ground /
 // contact nudges used to limit-cycle ±30mm several times a second —
 // visible as constant character jitter. Vertical motion is therefore
 // resolved analytically in PhysicsWorld.moveBody; this test guards it.)
 import { PhysicsWorld } from '../src/game/physics.ts';
+import { terrainHeightAt } from '../src/game/world/terrainHeight.ts';
 
 let failures = 0;
 const check = (name: string, cond: boolean, extra = '') => {
@@ -37,13 +38,25 @@ const world = PhysicsWorld.create([
   const pos = { x: 0, y: 0, z: 0 };
   const st = { velY: 0, grounded: false };
   for (let i = 0; i < 60; i++) fb(pos, st, 0, 4);
-  check('fallback: settles and walks on terrain', approx(pos.y, 0.01, 0.015) && st.grounded, `y=${pos.y.toFixed(3)}`);
+  check(
+    'fallback: settles and walks on terrain',
+    approx(pos.y, terrainHeightAt(pos.x, pos.z) + 0.01, 0.02) && st.grounded,
+    `y=${pos.y.toFixed(3)} ground=${terrainHeightAt(pos.x, pos.z).toFixed(3)}`,
+  );
   const pos2 = { x: 0, y: 0, z: -13 };
   const st2 = { velY: 0, grounded: true };
   for (let i = 0; i < 96; i++) fb(pos2, st2, 0, 4);
-  check('fallback: stands on platform top', approx(pos2.y, 0.36, 0.02) && st2.grounded, `y=${pos2.y.toFixed(3)}`);
+  check(
+    'fallback: stands on platform top',
+    approx(pos2.y, 0.36, 0.02) && st2.grounded,
+    `y=${pos2.y.toFixed(3)}`,
+  );
   for (let i = 0; i < 110; i++) fb(pos2, st2, 0, -4);
-  check('fallback: walks off platform, lands on terrain', approx(pos2.y, 0.01, 0.015) && st2.grounded, `y=${pos2.y.toFixed(3)}`);
+  check(
+    'fallback: walks off platform, lands on terrain',
+    approx(pos2.y, 0.01, 0.015) && st2.grounded,
+    `y=${pos2.y.toFixed(3)}`,
+  );
   const pos3 = { x: 0, y: 0, z: 2 };
   const st3 = { velY: 8.8, grounded: false };
   let apex = 0;
@@ -51,7 +64,11 @@ const world = PhysicsWorld.create([
     fb(pos3, st3, 0, 0);
     apex = Math.max(apex, pos3.y);
   }
-  check('fallback: jump apex and landing', approx(apex, 1.76, 0.12) && approx(pos3.y, 0.01, 0.015), `apex=${apex.toFixed(2)} y=${pos3.y.toFixed(3)}`);
+  check(
+    'fallback: jump apex and landing',
+    approx(apex, 1.76, 0.12) && approx(pos3.y, 0.01, 0.015),
+    `apex=${apex.toFixed(2)} y=${pos3.y.toFixed(3)}`,
+  );
   const pos4 = { x: 20, y: 0.01, z: 20 };
   const st4 = { velY: 8.8, grounded: false };
   let apex4 = 0;
@@ -59,7 +76,11 @@ const world = PhysicsWorld.create([
     fb(pos4, st4, 0, 0, 1 / 60, 1.3);
     apex4 = Math.max(apex4, pos4.y);
   }
-  check('fallback: ceiling caps jump', apex4 < 0.1 && approx(pos4.y, 0.01, 0.015), `apex=${apex4.toFixed(3)} y=${pos4.y.toFixed(3)}`);
+  check(
+    'fallback: ceiling caps jump',
+    apex4 < 0.1 && approx(pos4.y, 0.01, 0.015),
+    `apex=${apex4.toFixed(3)} y=${pos4.y.toFixed(3)}`,
+  );
 }
 
 await world.ready;
@@ -67,23 +88,48 @@ await world.ready;
 const step = (pos: any, st: any, vx: number, vz: number, dt = 1 / 60, height = 1.8) =>
   world.moveBody(pos, st, { x: vx, z: vz }, dt, { height, worldRadius: 78 });
 
+// The live Rapier terrain mesh must ground actors at hill height, not at y=0.
+{
+  const x = 20,
+    z = 0;
+  const pos = { x, y: 0, z };
+  const st = { velY: 0, grounded: false };
+  for (let i = 0; i < 60; i++) step(pos, st, 0, 0);
+  const expectedY = terrainHeightAt(x, z) + 0.01;
+  check(
+    'Rapier: grounds on raised terrain mesh',
+    terrainHeightAt(x, z) > 0.4 && approx(pos.y, expectedY, 0.02) && st.grounded,
+    `y=${pos.y.toFixed(3)} expected=${expectedY.toFixed(3)}`,
+  );
+  const terrainHit = world.raycast({ x, y: 5, z }, { x: 0, y: -1, z: 0 }, 10);
+  check(
+    'raycasts: raised terrain blocks shots',
+    terrainHit !== null && approx(terrainHit, 5 - terrainHeightAt(x, z), 0.02),
+    `hit=${terrainHit?.toFixed(3) ?? 'none'}`,
+  );
+}
+
 /** Run at constant velocity; track the largest per-frame feet-height
  *  change after the settle window. Returns final pos/state. */
 function runFlat(name: string, vx: number, vz: number, start = { x: 0, y: 0, z: 0 }, secs = 3) {
   const pos = { ...start };
   const st = { velY: 0, grounded: true };
-  let prevY = pos.y;
-  let maxDy = 0;
+  let maxGroundError = 0;
   const frames = Math.round(secs * 60);
   for (let i = 0; i < frames; i++) {
     step(pos, st, vx, vz);
-    if (i >= 30) maxDy = Math.max(maxDy, Math.abs(pos.y - prevY));
-    prevY = pos.y;
+    if (i >= 30) {
+      maxGroundError = Math.max(
+        maxGroundError,
+        Math.abs(pos.y - terrainHeightAt(pos.x, pos.z) - 0.01),
+      );
+    }
   }
+  const expectedY = terrainHeightAt(pos.x, pos.z) + 0.01;
   check(
-    `${name}: no vertical popping while moving`,
-    maxDy <= 0.002 && approx(pos.y, 0.01, 0.015) && st.grounded,
-    `max|dy|=${(maxDy * 1000).toFixed(2)}mm endY=${(pos.y * 1000).toFixed(1)}mm`,
+    `${name}: follows terrain without popping`,
+    maxGroundError <= 0.02 && approx(pos.y, expectedY, 0.015) && st.grounded,
+    `max ground error=${(maxGroundError * 1000).toFixed(2)}mm endY=${pos.y.toFixed(3)} expected=${expectedY.toFixed(3)}`,
   );
 }
 
@@ -98,7 +144,11 @@ runFlat('backpedal', 0, -8, { x: 0, y: 0, z: -16 });
   const pos = { x: 0, y: 0, z: -13 };
   const st = { velY: 0, grounded: true };
   for (let t = 0; t < 1.6; t += 1 / 60) step(pos, st, 0, 4);
-  check('steps onto 0.35 platform', approx(pos.y, 0.36, 0.03) && st.grounded, `y=${pos.y.toFixed(3)}`);
+  check(
+    'steps onto 0.35 platform',
+    approx(pos.y, 0.36, 0.03) && st.grounded,
+    `y=${pos.y.toFixed(3)}`,
+  );
 }
 
 // Walk off the platform edge: falls, lands grounded, stable afterwards
@@ -130,7 +180,11 @@ runFlat('backpedal', 0, -8, { x: 0, y: 0, z: -16 });
     step(pos, st, 0, 0);
     apex = Math.max(apex, pos.y);
   }
-  check('jump apex ~1.76m and lands', approx(apex, 1.76, 0.1) && approx(pos.y, 0.01, 0.015), `apex=${apex.toFixed(2)} y=${pos.y.toFixed(3)}`);
+  check(
+    'jump apex ~1.76m and lands',
+    approx(apex, 1.76, 0.1) && approx(pos.y, 0.01, 0.015),
+    `apex=${apex.toFixed(2)} y=${pos.y.toFixed(3)}`,
+  );
 }
 
 // Inside-geometry eject: a capsule that ends up inside a collider
@@ -140,11 +194,19 @@ runFlat('backpedal', 0, -8, { x: 0, y: 0, z: -16 });
   const pos = { x: 5, y: 0.01, z: 0 };
   const st = { velY: 0, grounded: false };
   for (let i = 0; i < 5; i++) step(pos, st, 0, 0);
-  check('inside wall box: ejected on top', approx(pos.y, 3.01, 0.05) && st.grounded, `y=${pos.y.toFixed(3)}`);
+  check(
+    'inside wall box: ejected on top',
+    approx(pos.y, 3.01, 0.05) && st.grounded,
+    `y=${pos.y.toFixed(3)}`,
+  );
   const pos2 = { x: 0, y: -2, z: 0 };
   const st2 = { velY: 0, grounded: false };
   for (let i = 0; i < 5; i++) step(pos2, st2, 0, 0);
-  check('under terrain slab: ejected back on surface', approx(pos2.y, 0.01, 0.02) && st2.grounded, `y=${pos2.y.toFixed(3)}`);
+  check(
+    'under terrain slab: ejected back on surface',
+    approx(pos2.y, 0.01, 0.02) && st2.grounded,
+    `y=${pos2.y.toFixed(3)}`,
+  );
 }
 
 // Overhead poke is NOT entrapment: feet in free space under the
@@ -154,7 +216,11 @@ runFlat('backpedal', 0, -8, { x: 0, y: 0, z: -16 });
   const pos = { x: 20, y: 0.9, z: 20 };
   const st = { velY: 2, grounded: false };
   for (let i = 0; i < 90; i++) step(pos, st, 0, 0, 1 / 60, 1.3);
-  check('overhead poke: falls past lintel to terrain', approx(pos.y, 0.01, 0.02) && st.grounded, `y=${pos.y.toFixed(3)}`);
+  check(
+    'overhead poke: falls past lintel to terrain',
+    approx(pos.y, 0.01, 0.02) && st.grounded,
+    `y=${pos.y.toFixed(3)}`,
+  );
 }
 
 // Jump apex just under a canopy: soles in free space below the
@@ -164,7 +230,11 @@ runFlat('backpedal', 0, -8, { x: 0, y: 0, z: -16 });
   const pos = { x: 30.8, y: 1.7, z: 30 };
   const st = { velY: 0.5, grounded: false };
   for (let i = 0; i < 120; i++) step(pos, st, 0, 0);
-  check('jump apex under canopy: no eject to treetop', approx(pos.y, 0.01, 0.02) && st.grounded, `y=${pos.y.toFixed(3)}`);
+  check(
+    'jump apex under canopy: no eject to treetop',
+    approx(pos.y, 0.01, 0.02) && st.grounded,
+    `y=${pos.y.toFixed(3)}`,
+  );
 }
 
 // Wall block + slide (horizontal collision unaffected by Y ownership)
@@ -176,7 +246,11 @@ runFlat('backpedal', 0, -8, { x: 0, y: 0, z: -16 });
   const pos2 = { x: 3, y: 0, z: -5 };
   const st2 = { velY: 0, grounded: true };
   for (let t = 0; t < 1.2; t += 1 / 60) step(pos2, st2, 8, 8);
-  check('wall slide preserves tangent', approx(pos2.x, 4.5 - 0.42, 0.05) && pos2.z > 1, `x=${pos2.x.toFixed(2)} z=${pos2.z.toFixed(2)}`);
+  check(
+    'wall slide preserves tangent',
+    approx(pos2.x, 4.5 - 0.42, 0.05) && pos2.z > 1,
+    `x=${pos2.x.toFixed(2)} z=${pos2.z.toFixed(2)}`,
+  );
 }
 
 // Rotated box: capsule must never penetrate; sliding around the corner
@@ -185,9 +259,12 @@ runFlat('backpedal', 0, -8, { x: 0, y: 0, z: -16 });
   const pos = { x: 4, y: 0, z: 12 };
   const st = { velY: 0, grounded: true };
   const distToBox = (x: number, z: number) => {
-    const dx = x - 8, dz = z - 12;
-    const c = Math.cos(-Math.PI / 4), s = Math.sin(-Math.PI / 4);
-    const lx = dx * c - dz * s, lz = dx * s + dz * c;
+    const dx = x - 8,
+      dz = z - 12;
+    const c = Math.cos(-Math.PI / 4),
+      s = Math.sin(-Math.PI / 4);
+    const lx = dx * c - dz * s,
+      lz = dx * s + dz * c;
     return Math.hypot(Math.max(Math.abs(lx) - 1.5, 0), Math.max(Math.abs(lz) - 1.5, 0));
   };
   let minD = Infinity;
@@ -195,7 +272,11 @@ runFlat('backpedal', 0, -8, { x: 0, y: 0, z: -16 });
     step(pos, st, 6, 0);
     minD = Math.min(minD, distToBox(pos.x, pos.z));
   }
-  check('rotated box: no penetration', minD >= 0.4 && pos.x < 7, `minDist=${minD.toFixed(3)} endX=${pos.x.toFixed(2)}`);
+  check(
+    'rotated box: no penetration',
+    minD >= 0.4 && pos.x < 7,
+    `minDist=${minD.toFixed(3)} endX=${pos.x.toFixed(2)}`,
+  );
 }
 
 if (failures) {

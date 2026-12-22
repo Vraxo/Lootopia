@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Collider } from '../physics';
+import { createTerrainGrid } from './terrainHeight';
 
 /** Lights, sky, ground, grass patches, and the perimeter boulders. */
 export function buildTerrain(group: THREE.Group, colliders: Collider[]) {
@@ -40,29 +41,34 @@ export function buildTerrain(group: THREE.Group, colliders: Collider[]) {
   );
   sky.position.y = -12;
   group.add(sky);
+  const { positions, indices } = createTerrainGrid();
+  const colors = new Float32Array(positions.length);
+  const low = new THREE.Color(0x4e8d3f);
+  const meadow = new THREE.Color(0x72ad48);
+  const high = new THREE.Color(0x9a9a64);
+  const color = new THREE.Color();
+  for (let i = 0; i < positions.length; i += 3) {
+    const elevation = positions[i + 1];
+    if (elevation < 0.45)
+      color.copy(low).lerp(meadow, THREE.MathUtils.clamp((elevation + 1) / 1.45, 0, 1));
+    else color.copy(meadow).lerp(high, THREE.MathUtils.clamp((elevation - 0.45) / 1.2, 0, 0.55));
+    colors[i] = color.r;
+    colors[i + 1] = color.g;
+    colors[i + 2] = color.b;
+  }
+  const terrainGeometry = new THREE.BufferGeometry();
+  terrainGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  terrainGeometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  terrainGeometry.setIndex(new THREE.BufferAttribute(indices, 1));
+  terrainGeometry.computeVertexNormals();
   const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(240, 240),
-    new THREE.MeshStandardMaterial({ color: 0x61a945, roughness: 1 }),
+    terrainGeometry,
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }),
   );
-  ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   ground.name = 'terrain';
   group.add(ground);
-  const patchColors = [0x74bc4e, 0x4e9c3f, 0xa8c256, 0x86bd52];
-  for (let i = 0; i < 64; i++) {
-    const x = (Math.random() - 0.5) * 190,
-      z = (Math.random() - 0.5) * 190;
-    if (Math.hypot(x, z) < 42) continue;
-    const radius = 3 + Math.random() * 9;
-    const m = new THREE.Mesh(
-      new THREE.CircleGeometry(radius, 9),
-      new THREE.MeshStandardMaterial({ color: patchColors[i % 4], roughness: 1 }),
-    );
-    m.rotation.x = -Math.PI / 2;
-    m.position.set(x, 0.012 + i * 0.00001, z);
-    m.receiveShadow = true;
-    group.add(m);
-  }
+
   // Softly faceted rocky ridges define the playable island perimeter.
   for (let i = 0; i < 24; i++) {
     const a = (i / 24) * Math.PI * 2,

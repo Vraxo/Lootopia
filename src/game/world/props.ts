@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import type { Collider } from '../physics';
 import type { Pickup } from '../types';
+import { terrainHeightAt } from './terrainHeight';
 
 export function makeLootChest(group: THREE.Group, colliders: Collider[], x: number, z: number) {
+  const groundY = terrainHeightAt(x, z);
   const chest = new THREE.Group();
   const box = new THREE.Mesh(
     new THREE.BoxGeometry(1.2, 0.68, 0.78),
@@ -27,7 +29,7 @@ export function makeLootChest(group: THREE.Group, colliders: Collider[], x: numb
   const glow = new THREE.PointLight(0xffd36a, 1.3, 4);
   glow.position.y = 1.2;
   chest.add(glow);
-  chest.position.set(x, 0.05, z);
+  chest.position.set(x, groundY + 0.05, z);
   group.add(chest);
   colliders.push({
     kind: 'box',
@@ -36,8 +38,8 @@ export function makeLootChest(group: THREE.Group, colliders: Collider[], x: numb
     halfX: 0.62,
     halfZ: 0.42,
     yaw: 0,
-    minY: 0,
-    maxY: 1.05,
+    minY: groundY,
+    maxY: groundY + 1.05,
   });
 }
 
@@ -70,8 +72,9 @@ export function makePickup(
   mesh.add(ring);
   const light = new THREE.PointLight(color, 1.6, 5);
   mesh.add(light);
-  mesh.position.set(x, 1, z);
-  mesh.userData.baseY = 1;
+  const groundY = terrainHeightAt(x, z);
+  mesh.position.set(x, groundY + 1, z);
+  mesh.userData.baseY = groundY + 1;
   group.add(mesh);
   pickups.push({ mesh, kind, available: true, phase: Math.random() * Math.PI * 2 });
 }
