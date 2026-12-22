@@ -27,15 +27,18 @@
     font-size: 7px;
   }
   .hotbar {
-    left: 50%;
-    right: auto;
-    transform: translateX(-50%);
-    bottom: 0;
+    left: auto;
+    right: 8px;
+    transform: none;
+    bottom: 26px;
     gap: 3px;
-    padding: 4px 4px 10px;
+    padding: 4px;
+  }
+  .hotbar-readout {
+    display: none;
   }
   .weapon-slot {
-    width: 69px;
+    width: clamp(44px, 10vw, 64px);
     height: 73px;
     padding: 5px;
   }
@@ -90,12 +93,15 @@
     width: 98px;
   }
   .hotbar {
-    left: 50%;
-    right: auto;
-    transform: translateX(-50%);
-    bottom: 0;
+    left: auto;
+    right: 8px;
+    transform: none;
+    bottom: 26px;
     gap: 2px;
     padding-inline: 3px;
+  }
+  .hotbar-readout {
+    display: none;
   }
   .weapon-slot {
     width: clamp(42px, 11vw, 58px);
