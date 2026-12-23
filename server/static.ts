@@ -10,13 +10,19 @@ export function createStaticServer(roomCount: () => number): Server {
     '.js': 'text/javascript; charset=utf-8',
     '.css': 'text/css; charset=utf-8',
     '.json': 'application/json',
+    '.wasm': 'application/wasm',
     '.svg': 'image/svg+xml',
     '.png': 'image/png',
     '.jpg': 'image/jpeg',
+    '.webp': 'image/webp',
+    '.ktx2': 'image/ktx2',
     '.glb': 'model/gltf-binary',
+    '.gltf': 'model/gltf+json',
+    '.woff': 'font/woff',
     '.woff2': 'font/woff2',
     '.ogg': 'audio/ogg',
     '.wav': 'audio/wav',
+    '.mp3': 'audio/mpeg',
   };
   const http = createServer((req, res) => {
     const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);

@@ -169,6 +169,8 @@ export function buildSkyDome(group: THREE.Group): { update: (elapsed: number) =>
           sky = mix(sky, lowCol, smoothstep(0.0, -0.18, dir.y));
         }
 
+        // Convert calibrated sRGB sky palette to linear HDR for EffectComposer + AgX tone mapping
+        sky = pow(max(sky, vec3(0.0)), vec3(2.2)) * 1.15;
         gl_FragColor = vec4(sky, 1.0);
       }
     `,
@@ -182,4 +184,46 @@ export function buildSkyDome(group: THREE.Group): { update: (elapsed: number) =>
       uTime.value = elapsed;
     },
   };
+}
+
+/**
+ * Generates a lightweight sky-derived PMREM environment map (blue zenith, bright cyan horizon,
+ * warm olive meadow ground bounce) so rocks, leaves, asphalt, water, and characters never crush to black.
+ */
+export function buildSkyEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+  const envScene = new THREE.Scene();
+  const envDome = new THREE.Mesh(
+    new THREE.SphereGeometry(20, 24, 14),
+    new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      vertexShader: /* glsl */ `
+        varying vec3 vDir;
+        void main() {
+          vDir = normalize(position);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        varying vec3 vDir;
+        void main() {
+          float y = vDir.y;
+          vec3 skyTop = vec3(0.09, 0.34, 0.82);
+          vec3 skyHor = vec3(0.55, 0.80, 0.98);
+          vec3 ground = vec3(0.18, 0.34, 0.10);
+          vec3 col = y >= 0.0
+            ? mix(skyHor, skyTop, smoothstep(0.0, 0.7, y))
+            : mix(skyHor * 0.7, ground, smoothstep(0.0, -0.35, y));
+          gl_FragColor = vec4(col * 1.15, 1.0);
+        }
+      `,
+    }),
+  );
+  envScene.add(envDome);
+  const rt = pmrem.fromScene(envScene, 0.04);
+  envDome.geometry.dispose();
+  (envDome.material as THREE.Material).dispose();
+  pmrem.dispose();
+  return rt.texture;
 }
