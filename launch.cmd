@@ -1,8 +1,9 @@
 @echo off
+setlocal
 cd /d "%~dp0"
 title Lootopia
 echo ==========================================
-echo   LOOTOPIA - launching...
+echo   LOOTOPIA - Desktop Launcher
 echo ==========================================
 where node >nul 2>nul
 if errorlevel 1 (
@@ -10,20 +11,10 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-if not exist node_modules (
-  echo First run: installing dependencies with npm ci...
-  call npm ci
-  if errorlevel 1 (
-    echo Dependency installation failed. See the errors above.
-    pause
-    exit /b 1
-  )
+call node scripts/launch-desktop.mjs
+if errorlevel 1 (
+  echo.
+  echo Lootopia exited with an error. See the messages above.
+  pause
+  exit /b 1
 )
-echo Starting the game server and dev server...
-echo The game will open in your browser at http://localhost:5173
-echo Close this window or press Ctrl+C to stop the game.
-start /b cmd /c "timeout /t 6 /nobreak >nul && start http://localhost:5173"
-call npm run launch
-echo.
-echo Lootopia stopped.
-pause

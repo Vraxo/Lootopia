@@ -54,7 +54,8 @@ The server is intentionally small and stateless: room membership is the playlist
 - `npm run test:character` — verifies the shipped character model matches the generator output and passes structural/placement checks.
 - `npm run test:multiplayer` — spins up the server and checks room matching, roster replication, and authoritative player damage.
 - `npm run check` — type-check, multiplayer smoke test, and production build.
-- `npm run electron` — builds `dist/` and launches Lootopia as a Windows desktop app via Electron (press **F11** for borderless fullscreen). Or double-click `launch-desktop.cmd` on Windows.
+- `npm run electron` — builds `dist/` and launches Lootopia as a Windows desktop app via Electron (press **F11** for borderless fullscreen).
+- `launch.cmd` / `npm run launch:desktop` — automatically syncs `node_modules` when `package.json`/`package-lock.json` change or packages/Electron binary are missing, clears stale Vite cache when reinstalling, starts the local multiplayer server (`4173`) + Vite dev server (`5173`), and launches the Electron desktop window (stopping all servers when the window closes).
 - `npm run dist:win` — builds Windows installers/portable executables (`release/Lootopia-*-portable.exe` and NSIS installer).
 
 ## Stylized PBR Asset & Lightmap Pipeline
