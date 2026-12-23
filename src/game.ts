@@ -18,7 +18,13 @@ import { PhysicsWorld, type Collider } from './game/physics';
 import { buildLobbyStage } from './game/lobby-stage';
 import { separateActors, updateBots } from './game/bots';
 import { updateFollowCamera } from './game/cameraRig';
-import { showLobby as showLobbyImpl, startMatch } from './game/matchFlow';
+import {
+  showLobby as showLobbyImpl,
+  startMatch,
+  startMatchAsync,
+  type MatchLoadProgress,
+} from './game/matchFlow';
+import { yieldToUI } from './game/loadingScreen';
 import { movePlayer } from './game/movement';
 import { clamp } from './game/math';
 import { drawMap, setMapOpen as setMapOpenImpl } from './game/minimap';
@@ -84,6 +90,7 @@ export class IslandGame {
   moveVelocityX = 0;
   moveVelocityZ = 0;
   paused = false;
+  private loading = false;
   elapsed = 0;
   nextStorm = 65;
   stormRadius = 56;
@@ -269,6 +276,46 @@ export class IslandGame {
     startMatch(this, config);
   }
 
+  /**
+   * Starts a match cooperatively across multiple frames, compiling shaders and rendering
+   * a warmup frame before revealing the island so the UI never freezes.
+   */
+  async startAsync(config: GameConfig, onProgress: MatchLoadProgress) {
+    if (this.loading) return;
+    this.loading = true;
+    try {
+      await startMatchAsync(this, config, onProgress, async () => {
+        this.actors.forEach((a) => this.csm?.setupSubtree(a.root));
+        this.csm?.onResize();
+        this.csm?.update();
+        this.scene.environmentIntensity = 0.65;
+        this.scene.traverse((o) => {
+          if (o instanceof THREE.Mesh && o.userData.billboard) {
+            o.quaternion.copy(this.camera.quaternion);
+          }
+        });
+        try {
+          if (typeof this.renderer.compileAsync === 'function') {
+            await this.renderer.compileAsync(this.scene, this.camera);
+          } else {
+            this.renderer.compile(this.scene, this.camera);
+          }
+        } catch {
+          this.renderer.compile(this.scene, this.camera);
+        }
+        onProgress(86, 'Warming up lighting & shadows…');
+        await yieldToUI();
+        if (this.composer) {
+          this.composer.render(0);
+        } else {
+          this.renderer.render(this.scene, this.camera);
+        }
+      });
+    } finally {
+      this.loading = false;
+    }
+  }
+
   getMode() {
     return this.matchMode;
   }
@@ -451,6 +498,10 @@ export class IslandGame {
   private animate = () => {
     if (this.disposed) return;
     requestAnimationFrame(this.animate);
+    if (this.loading) {
+      this.clock.getDelta();
+      return;
+    }
     const dt = Math.min(this.clock.getDelta(), 0.05);
     this.pickups.forEach((pickup) => {
       if (pickup.available) {
