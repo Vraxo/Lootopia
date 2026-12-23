@@ -140,10 +140,10 @@ export function createDirtAlbedoTexture(): THREE.CanvasTexture {
   const ctx = c.getContext('2d')!;
   const rng = createRng(7331);
 
-  ctx.fillStyle = '#a48155';
+  ctx.fillStyle = '#8b5726';
   ctx.fillRect(0, 0, size, size);
 
-  const patches = ['#8e6d45', '#b89464', '#9a784e', '#c6a270', '#7e5f3b'];
+  const patches = ['#76471e', '#9f6630', '#824f22', '#ad7339', '#663c18'];
   for (let i = 0; i < 200; i++) {
     const x = rng() * size;
     const y = rng() * size;
@@ -274,12 +274,12 @@ export function createTrailTexture(): THREE.CanvasTexture {
 
   ctx.clearRect(0, 0, w, h);
   const grad = ctx.createLinearGradient(0, 0, w, 0);
-  grad.addColorStop(0.0, 'rgba(170,136,88,0.0)');
-  grad.addColorStop(0.2, 'rgba(178,144,92,0.75)');
-  grad.addColorStop(0.36, 'rgba(196,162,106,0.96)');
-  grad.addColorStop(0.64, 'rgba(196,162,106,0.96)');
-  grad.addColorStop(0.8, 'rgba(178,144,92,0.75)');
-  grad.addColorStop(1.0, 'rgba(170,136,88,0.0)');
+  grad.addColorStop(0.0, 'rgba(138,84,36,0.0)');
+  grad.addColorStop(0.2, 'rgba(148,92,40,0.75)');
+  grad.addColorStop(0.36, 'rgba(166,106,48,0.96)');
+  grad.addColorStop(0.64, 'rgba(166,106,48,0.96)');
+  grad.addColorStop(0.8, 'rgba(148,92,40,0.75)');
+  grad.addColorStop(1.0, 'rgba(138,84,36,0.0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
 
@@ -287,7 +287,7 @@ export function createTrailTexture(): THREE.CanvasTexture {
     const x = w * (0.14 + rng() * 0.72);
     const y = rng() * h;
     const edgeFade = Math.sin(Math.min(1, Math.max(0, x / w)) * Math.PI);
-    ctx.fillStyle = rng() < 0.5 ? '#d8b77e' : '#8d6c43';
+    ctx.fillStyle = rng() < 0.5 ? '#c78a4a' : '#6c411d';
     ctx.globalAlpha = 0.45 * edgeFade;
     ctx.beginPath();
     ctx.ellipse(x, y, 2 + rng() * 4, 1.5 + rng() * 3, rng() * Math.PI, 0, Math.PI * 2);

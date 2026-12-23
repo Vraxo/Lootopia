@@ -30,9 +30,9 @@ export interface TerrainScene {
 
 /** Builds the daylight lighting rig aligned to the sky dome sun. */
 function addDaylightRig(group: THREE.Group) {
-  // Natural cool sky / warm olive-meadow hemisphere bounce (prevents crushed dark shadows)
-  group.add(new THREE.HemisphereLight(0xaad6ff, 0x4b6e32, 1.35));
-  const sun = new THREE.DirectionalLight(0xfff0d1, 2.85);
+  // Punchy cool sky / deep meadow bounce for crisp Fortnite Chapter 4 contrast
+  group.add(new THREE.HemisphereLight(0x7ec0ff, 0x2b4a18, 0.72));
+  const sun = new THREE.DirectionalLight(0xffecc4, 3.25);
   sun.name = 'mainSun';
   sun.userData.isMainSun = true;
   sun.position.copy(SUN_POS);
@@ -48,8 +48,8 @@ function addDaylightRig(group: THREE.Group) {
   sun.shadow.normalBias = 0.035;
   group.add(sun);
 
-  // Subtle cool sky rim fill from the opposite side to keep shadowed foliage vibrant
-  const rim = new THREE.DirectionalLight(0x88caff, 0.45);
+  // Subtle cool sky rim fill from the opposite side to keep shadowed silhouettes readable
+  const rim = new THREE.DirectionalLight(0x6cb4f8, 0.34);
   rim.position.set(36, 28, -34);
   group.add(rim);
 }
@@ -62,15 +62,15 @@ function createTerrainMesh(): THREE.Mesh {
   const colors = new Float32Array(positions.length);
   const splat = new Float32Array(vertexCount * 4); // x=yellow, y=purple, z=dirt, w=snow
 
-  // Macro splat colors calibrated for AgX tone mapping (matching Fortnite Chapter 4 olive-sage meadow):
-  const deepGrass = new THREE.Color(0x284e22);
-  const lushGrass = new THREE.Color(0x3f6e2b);
-  const sunlitGrass = new THREE.Color(0x6c963b);
-  const yellowBlush = new THREE.Color(0xead249);
-  const purpleBlush = new THREE.Color(0xbd84d6);
-  const dirtEdge = new THREE.Color(0x9e7e56);
-  const snowCol = new THREE.Color(0xeef6fc);
-  const cliffTint = new THREE.Color(0x9c9282);
+  // Rich saturated Fortnite Chapter 4 meadow palette calibrated for AgX + vibrance grade:
+  const deepGrass = new THREE.Color(0x164212);
+  const lushGrass = new THREE.Color(0x286b1a);
+  const sunlitGrass = new THREE.Color(0x4b9924);
+  const yellowBlush = new THREE.Color(0xe6c82e);
+  const purpleBlush = new THREE.Color(0xb06cd4);
+  const dirtEdge = new THREE.Color(0x8f5d2b);
+  const snowCol = new THREE.Color(0xe6f2fc);
+  const cliffTint = new THREE.Color(0x8a7e6e);
   const color = new THREE.Color();
 
   for (let i = 0; i < vertexCount; i++) {

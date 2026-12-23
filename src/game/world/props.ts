@@ -2,34 +2,118 @@ import * as THREE from 'three';
 import type { Collider } from '../physics';
 import type { Pickup } from '../types';
 import { terrainHeightAt } from './terrainHeight';
+import { createWoodTexture } from './textures';
 
-export function makeLootChest(group: THREE.Group, colliders: Collider[], x: number, z: number) {
+const chestWoodTex = createWoodTexture();
+
+/**
+ * Returns the chest resting surface height, accounting for raised POI dirt pads
+ * (radius 12, top y = 0.325) so chests inside villages never sink into the pad.
+ */
+function chestSurfaceY(x: number, z: number): number {
   const groundY = terrainHeightAt(x, z);
+  const poiCenters: Array<[number, number]> = [
+    [-31, -19],
+    [31, 20],
+    [4, -39],
+    [-34, 34],
+  ];
+  for (const [px, pz] of poiCenters) {
+    if (Math.hypot(x - px, z - pz) < 12.1) return Math.max(groundY, 0.325);
+  }
+  return groundY;
+}
+
+/**
+ * Grounded stylized golden Fortnite-style loot chest (base sits flush on terrain —
+ * fixes the floating box look from earlier builds).
+ */
+export function makeLootChest(group: THREE.Group, colliders: Collider[], x: number, z: number) {
+  const groundY = chestSurfaceY(x, z);
   const chest = new THREE.Group();
-  const box = new THREE.Mesh(
-    new THREE.BoxGeometry(1.2, 0.68, 0.78),
-    new THREE.MeshStandardMaterial({ color: 0x95603a, roughness: 0.6, metalness: 0.12 }),
-  );
-  box.position.y = 0.46;
+
+  const bodyMat = new THREE.MeshStandardMaterial({
+    map: chestWoodTex,
+    color: 0xb56d2a,
+    roughness: 0.58,
+    metalness: 0.14,
+  });
+  const ironMat = new THREE.MeshStandardMaterial({
+    color: 0x3b3835,
+    roughness: 0.45,
+    metalness: 0.65,
+  });
+  const goldMat = new THREE.MeshStandardMaterial({
+    color: 0xf7c948,
+    emissive: 0x8f5d00,
+    emissiveIntensity: 0.42,
+    roughness: 0.28,
+    metalness: 0.72,
+  });
+
+  // Lower timber chest base resting cleanly at y = 0
+  const baseH = 0.56;
+  const box = new THREE.Mesh(new THREE.BoxGeometry(1.16, baseH, 0.76), bodyMat);
+  box.position.y = baseH / 2;
   box.castShadow = true;
+  box.receiveShadow = true;
   chest.add(box);
-  const lid = new THREE.Mesh(
-    new THREE.BoxGeometry(1.24, 0.23, 0.83),
-    new THREE.MeshStandardMaterial({ color: 0xc18743, roughness: 0.5, metalness: 0.2 }),
-  );
-  lid.position.y = 0.9;
+
+  // Curved barrel-top lid
+  const lidGeo = new THREE.CylinderGeometry(0.39, 0.39, 1.18, 12, 1, false, 0, Math.PI);
+  lidGeo.rotateZ(Math.PI / 2);
+  const lid = new THREE.Mesh(lidGeo, bodyMat);
+  lid.position.y = baseH;
   lid.castShadow = true;
+  lid.receiveShadow = true;
   chest.add(lid);
-  const stripe = new THREE.Mesh(
-    new THREE.BoxGeometry(0.14, 0.78, 0.86),
-    new THREE.MeshStandardMaterial({ color: 0xe4cf79, metalness: 0.4, roughness: 0.35 }),
-  );
-  stripe.position.y = 0.59;
-  chest.add(stripe);
-  const glow = new THREE.PointLight(0xffd36a, 1.3, 4);
-  glow.position.y = 1.2;
+
+  // Forged metal rim & side straps wrapping the lid and base
+  const rim = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.08, 0.82), goldMat);
+  rim.position.y = baseH;
+  rim.castShadow = true;
+  chest.add(rim);
+
+  for (const sx of [-0.46, 0.46]) {
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.09, baseH + 0.02, 0.8), ironMat);
+    strap.position.set(sx, baseH / 2, 0);
+    chest.add(strap);
+
+    const lidStrap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.41, 0.41, 0.09, 12, 1, false, 0, Math.PI),
+      ironMat,
+    );
+    lidStrap.rotation.z = Math.PI / 2;
+    lidStrap.position.set(sx, baseH, 0);
+    chest.add(lidStrap);
+  }
+
+  // Glowing golden front clasp & warm seam
+  const lockPlate = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.24, 0.09), goldMat);
+  lockPlate.position.set(0, baseH - 0.02, 0.4);
+  chest.add(lockPlate);
+
+  const glow = new THREE.PointLight(0xffcb52, 2.2, 5.5);
+  glow.position.set(0, 0.9, 0.2);
   chest.add(glow);
-  chest.position.set(x, groundY + 0.05, z);
+
+  // Subtle grounded golden shimmer ring
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.68, 0.82, 28),
+    new THREE.MeshBasicMaterial({
+      color: 0xfad256,
+      transparent: true,
+      opacity: 0.4,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.03;
+  chest.add(ring);
+
+  // Sink slightly (-0.03) so slopes never leave an air gap beneath the corner
+  chest.position.set(x, groundY - 0.03, z);
   group.add(chest);
   colliders.push({
     kind: 'box',
@@ -39,7 +123,7 @@ export function makeLootChest(group: THREE.Group, colliders: Collider[], x: numb
     halfZ: 0.42,
     yaw: 0,
     minY: groundY,
-    maxY: groundY + 1.05,
+    maxY: groundY + 0.98,
   });
 }
 

@@ -84,27 +84,27 @@ export function buildSkyDome(group: THREE.Group): { update: (elapsed: number) =>
         float h = clamp(dir.y, -0.15, 1.0);
         vec3 cloudSunDir = normalize(vec3(-0.52, 0.42, 0.74));
 
-        // Rich Fortnite Chapter 4 electric-azure sky gradient
-        vec3 zenith   = vec3(0.06, 0.30, 0.78); // deep royal azure
-        vec3 upperSky = vec3(0.11, 0.48, 0.90); // vibrant sapphire-blue
-        vec3 midSky   = vec3(0.27, 0.68, 0.97); // bright cerulean
-        vec3 horizon  = vec3(0.76, 0.93, 1.00); // luminous pale cyan horizon
+        // Dramatic Fortnite Chapter 4 royal-cobalt sky gradient (matches 1402-02-24-8.png)
+        vec3 zenith   = vec3(0.025, 0.13, 0.52); // deep dramatic royal blue
+        vec3 upperSky = vec3(0.055, 0.28, 0.72); // saturated sapphire
+        vec3 midSky   = vec3(0.16, 0.50, 0.88);  // crisp cerulean
+        vec3 horizon  = vec3(0.50, 0.78, 0.96);  // clean bright blue horizon (not milky white!)
 
-        vec3 sky = mix(horizon, midSky, smoothstep(0.0, 0.16, h));
-        sky = mix(sky, upperSky, smoothstep(0.12, 0.46, h));
-        sky = mix(sky, zenith, smoothstep(0.42, 0.92, h));
+        vec3 sky = mix(horizon, midSky, smoothstep(0.0, 0.18, h));
+        sky = mix(sky, upperSky, smoothstep(0.14, 0.48, h));
+        sky = mix(sky, zenith, smoothstep(0.44, 0.90, h));
 
         // Subtle warm golden-white Mie scatter near the sun & warm horizon edge
         float sunAmt = max(dot(dir, normalize(uSunDir)), 0.0);
         float cloudSunAmt = max(dot(dir, cloudSunDir), 0.0);
         float horizonGlow = exp(-max(h, 0.0) * 8.5);
-        sky += vec3(1.0, 0.85, 0.58) * pow(cloudSunAmt, 5.0) * 0.22 * (0.4 + 0.6 * horizonGlow);
-        sky += vec3(1.0, 0.94, 0.78) * pow(sunAmt, 42.0) * 0.32;
-        sky += vec3(1.0, 0.98, 0.88) * smoothstep(0.9968, 0.9992, sunAmt) * 0.95;
+        sky += vec3(1.0, 0.85, 0.58) * pow(cloudSunAmt, 5.0) * 0.18 * (0.4 + 0.6 * horizonGlow);
+        sky += vec3(1.0, 0.94, 0.78) * pow(sunAmt, 42.0) * 0.30;
+        sky += vec3(1.0, 0.98, 0.88) * smoothstep(0.9968, 0.9992, sunAmt) * 1.05;
 
         // Soft glowing blue-cyan horizon atmospheric band
-        float hazeBand = exp(-abs(h - 0.015) * 14.0);
-        sky = mix(sky, vec3(0.80, 0.94, 1.00), hazeBand * 0.42);
+        float hazeBand = exp(-abs(h - 0.015) * 16.0);
+        sky = mix(sky, vec3(0.58, 0.82, 0.98), hazeBand * 0.28);
 
         // --- Procedural volumetric billowing cumulus & high cirrus clouds ---
         if (dir.y > -0.02) {
@@ -133,19 +133,19 @@ export function buildSkyDome(group: THREE.Group): { update: (elapsed: number) =>
           float densitySun = fbm5(cUV + warp * 0.42 + sunStep);
 
           // Crisp fluffy cumulus coverage threshold (leaving rich expanses of deep blue sky!)
-          float cumulus = smoothstep(0.47, 0.72, densityBase);
-          float puffEdge = smoothstep(0.47, 0.60, densityBase);
+          float cumulus = smoothstep(0.51, 0.68, densityBase);
+          float puffEdge = smoothstep(0.51, 0.59, densityBase);
 
           // Compute directional thickness / lighting across each cloud bank
-          float lightDelta = clamp((densityBase - densitySun) * 2.8 + 0.52, 0.0, 1.0);
-          float heightLight = smoothstep(0.04, 0.36, dir.y);
-          float sunlit = clamp(lightDelta * 0.72 + heightLight * 0.28 + pow(cloudSunAmt, 2.5) * 0.25, 0.0, 1.0);
+          float lightDelta = clamp((densityBase - densitySun) * 3.1 + 0.52, 0.0, 1.0);
+          float heightLight = smoothstep(0.04, 0.34, dir.y);
+          float sunlit = clamp(lightDelta * 0.74 + heightLight * 0.26 + pow(cloudSunAmt, 2.5) * 0.25, 0.0, 1.0);
 
-          // Warm cream/peach sunlit rim & bright white tops over cool periwinkle-blue bellies
-          vec3 cloudShadow = vec3(0.46, 0.67, 0.90);
-          vec3 cloudMid    = vec3(0.84, 0.92, 0.99);
-          vec3 cloudBright = vec3(1.00, 0.98, 0.93);
-          vec3 cloudWarm   = vec3(1.00, 0.84, 0.62);
+          // Higher-contrast slate-cobalt cloud undersides vs luminous warm-cream tops
+          vec3 cloudShadow = vec3(0.24, 0.41, 0.68);
+          vec3 cloudMid    = vec3(0.68, 0.80, 0.94);
+          vec3 cloudBright = vec3(0.98, 0.97, 0.92);
+          vec3 cloudWarm   = vec3(1.00, 0.86, 0.64);
 
           vec3 cloudCol = mix(cloudShadow, cloudMid, smoothstep(0.15, 0.62, sunlit));
           cloudCol = mix(cloudCol, cloudBright, smoothstep(0.55, 0.92, sunlit));
@@ -170,7 +170,7 @@ export function buildSkyDome(group: THREE.Group): { update: (elapsed: number) =>
         }
 
         // Convert calibrated sRGB sky palette to linear HDR for EffectComposer + AgX tone mapping
-        sky = pow(max(sky, vec3(0.0)), vec3(2.2)) * 1.15;
+        sky = pow(max(sky, vec3(0.0)), vec3(2.2)) * 1.05;
         gl_FragColor = vec4(sky, 1.0);
       }
     `,
