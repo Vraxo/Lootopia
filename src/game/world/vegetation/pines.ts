@@ -74,6 +74,50 @@ const snowAoMat = new THREE.MeshBasicMaterial({
   depthWrite: false,
 });
 
+function createGreenPineTierGeometry(radius: number, height: number, branches: number) {
+  const geo = new THREE.ConeGeometry(radius, height, branches * 2, 4, false);
+  const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+    const t = Math.max(0, Math.min(1, (y + height / 2) / height));
+    const ang = Math.atan2(z, x);
+    const lobe = Math.cos(ang * branches);
+    const flare = (1 - t) * (1 - t) * 0.3;
+    const radialScale = 1 + (0.24 * lobe + flare) * (1 - t * 0.85);
+    x *= radialScale;
+    z *= radialScale;
+    y -= (0.18 + 0.14 * Math.max(0, lobe)) * height * (1 - t) * (1 - t);
+    pos.setXYZ(i, x, y, z);
+  }
+  geo.computeVertexNormals();
+  const norm = geo.getAttribute('normal') as THREE.BufferAttribute;
+  const cols = new Float32Array(pos.count * 3);
+  const darkCol = new THREE.Color(0x0b361c);
+  const midCol = new THREE.Color(0x185c27);
+  const sunCol = new THREE.Color(0x3a8c2d);
+  const tmp = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const ny = norm.getY(i);
+    const t = Math.max(0, Math.min(1, (pos.getY(i) + height / 2) / height));
+    const lit = Math.max(0, Math.min(1, t * 0.65 + (ny * 0.5 + 0.5) * 0.45));
+    if (lit < 0.5) tmp.copy(darkCol).lerp(midCol, lit * 2);
+    else tmp.copy(midCol).lerp(sunCol, (lit - 0.5) * 2);
+    cols[i * 3] = tmp.r;
+    cols[i * 3 + 1] = tmp.g;
+    cols[i * 3 + 2] = tmp.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  return geo;
+}
+
+const greenPineMat = new THREE.MeshStandardMaterial({
+  vertexColors: true,
+  roughness: 0.86,
+  metalness: 0.0,
+});
+
 export function makePine(
   group: THREE.Group,
   colliders: Collider[],
@@ -83,26 +127,29 @@ export function makePine(
 ) {
   const groundY = terrainHeightAt(x, z);
   const trunk = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.16 * s, 0.3 * s, 2.3 * s, 7),
-    new THREE.MeshStandardMaterial({ color: 0x6f4a2e, roughness: 0.95 }),
+    new THREE.CylinderGeometry(0.14 * s, 0.34 * s, 2.4 * s, 8),
+    snowPineBarkMat,
   );
   trunk.position.set(x, groundY + 1.15 * s, z);
   trunk.castShadow = true;
+  trunk.receiveShadow = true;
   group.add(trunk);
-  const greens = [0x225c2e, 0x2f7539, 0x458e3f];
-  for (let j = 0; j < 3; j++) {
-    const cone = new THREE.Mesh(
-      new THREE.ConeGeometry((1.48 - j * 0.25) * s, (2.6 - j * 0.15) * s, 9),
-      new THREE.MeshStandardMaterial({
-        color: greens[j],
-        roughness: 0.88,
-      }),
+  const tiers = [
+    { r: 1.72, h: 2.15, y: 1.7, b: 8, rot: 0.1 },
+    { r: 1.4, h: 2.0, y: 2.6, b: 7, rot: 0.52 },
+    { r: 1.06, h: 1.85, y: 3.5, b: 7, rot: 0.94 },
+    { r: 0.7, h: 1.55, y: 4.35, b: 6, rot: 0.35 },
+  ];
+  for (const tier of tiers) {
+    const mesh = new THREE.Mesh(
+      createGreenPineTierGeometry(tier.r * s, tier.h * s, tier.b),
+      greenPineMat,
     );
-    cone.position.set(x, groundY + (2.05 + j * 0.9) * s, z);
-    cone.rotation.y = j * 0.7;
-    cone.castShadow = true;
-    cone.receiveShadow = true;
-    group.add(cone);
+    mesh.position.set(x, groundY + tier.y * s, z);
+    mesh.rotation.y = tier.rot + (x + z) * 0.1;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
   }
   colliders.push(
     { kind: 'cylinder', x, z, r: 0.32 * s, minY: groundY, maxY: groundY + 2.3 * s },
@@ -112,7 +159,7 @@ export function makePine(
       z,
       r: 1.25 * s,
       minY: groundY + 1.9 * s,
-      maxY: groundY + 4.9 * s,
+      maxY: groundY + 5.1 * s,
     },
   );
 }

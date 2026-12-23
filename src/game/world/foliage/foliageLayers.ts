@@ -10,7 +10,7 @@ import {
   trailDistance,
   yellowFlowerMask,
 } from '../terrainHeight';
-import { createLeafClusterTexture, createRockTexture } from '../textures';
+import { createRockTexture } from '../textures';
 import {
   createFlowerClumpGeometry,
   createLeafyBushGeometry,
@@ -99,7 +99,8 @@ export function buildGrassClipmap(
 
          float mask = data.g;
          float edgeFade = 1.0 - smoothstep(uPatchHalf * 0.62, uPatchHalf * 0.98, length(rel));
-         float hScale = aGrid.z * smoothstep(0.18, 0.48, mask) * edgeFade;
+         // Feathered shorter tufts near trail/dirt borders so grass blends organically
+         float hScale = aGrid.z * smoothstep(0.10, 0.58, mask) * edgeFade;
 
          float cs = cos(aGrid.w);
          float sn = sin(aGrid.w);
@@ -141,13 +142,14 @@ export function buildGrassClipmap(
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
+         // Rich saturated Fortnite Chapter 4 emerald/clover meadow (no washed grey-sage!)
          float macro = sin(vGrassXZ.x * 0.09 + 1.2) * cos(vGrassXZ.y * 0.08 - 0.5) * 0.5 + 0.5;
-         vec3 rootCol = mix(vec3(0.055, 0.145, 0.032), vec3(0.075, 0.165, 0.035), macro);
-         vec3 midCol  = mix(vec3(0.115, 0.275, 0.048), vec3(0.185, 0.315, 0.055), macro);
-         vec3 tipCol  = mix(vec3(0.26, 0.42, 0.075), vec3(0.42, 0.46, 0.095), macro);
-         if (vGrassSeed > 1.22) tipCol = mix(tipCol, vec3(0.48, 0.39, 0.11), 0.55);
-         vec3 col = mix(rootCol, midCol, smoothstep(0.0, 0.55, vBladeH));
-         col = mix(col, tipCol, smoothstep(0.48, 1.0, vBladeH));
+         vec3 rootCol = mix(vec3(0.018, 0.068, 0.010), vec3(0.028, 0.082, 0.012), macro);
+         vec3 midCol  = mix(vec3(0.042, 0.175, 0.018), vec3(0.072, 0.215, 0.022), macro);
+         vec3 tipCol  = mix(vec3(0.135, 0.340, 0.036), vec3(0.245, 0.405, 0.044), macro);
+         if (vGrassSeed > 1.24) tipCol = mix(tipCol, vec3(0.38, 0.34, 0.055), 0.38);
+         vec3 col = mix(rootCol, midCol, smoothstep(0.0, 0.52, vBladeH));
+         col = mix(col, tipCol, smoothstep(0.45, 1.0, vBladeH));
          diffuseColor.rgb = col;`,
       );
   };
@@ -294,19 +296,10 @@ export function buildLeafyBushes(
 
   const bushGeo = createLeafyBushGeometry();
   const bushMat = new THREE.MeshStandardMaterial({
-    map: createLeafClusterTexture(),
-    alphaTest: 0.42,
     vertexColors: true,
-    roughness: 0.84,
+    roughness: 0.86,
     metalness: 0.0,
-    side: THREE.DoubleSide,
   });
-  bushMat.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <normal_fragment_begin>',
-      THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''),
-    );
-  };
   const bushMesh = new THREE.InstancedMesh(bushGeo, bushMat, bushList.length);
   bushMesh.castShadow = true;
   bushMesh.receiveShadow = true;

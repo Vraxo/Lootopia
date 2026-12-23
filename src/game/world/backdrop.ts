@@ -87,10 +87,10 @@ export function buildBackdrop(group: THREE.Group) {
   shallows.position.y = -4.08;
   group.add(shallows);
 
-  // Distant gentle horizon hills (kept low so the wide azure sky & clouds dominate the frame)
-  const hillGeo = new THREE.SphereGeometry(1, 14, 10);
-  const hillMat1 = new THREE.MeshStandardMaterial({ color: 0x5aa674, roughness: 0.96 });
-  const hillMat2 = new THREE.MeshStandardMaterial({ color: 0x6ab39b, roughness: 0.98 });
+  // Distant atmospheric mountain silhouettes (rich teal-blue depth matching 1402-02-24-8.png)
+  const hillGeo = new THREE.SphereGeometry(1, 16, 10);
+  const hillMat1 = new THREE.MeshStandardMaterial({ color: 0x2f745c, roughness: 0.94 });
+  const hillMat2 = new THREE.MeshStandardMaterial({ color: 0x3b7699, roughness: 0.96 });
   for (let i = 0; i < 20; i++) {
     const a = (i / 20) * Math.PI * 2 + (rng() - 0.5) * 0.16;
     const dist = 195 + (i % 2) * 38 + rng() * 20;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   createRng,
   meadowGrassFactor,
@@ -172,71 +173,63 @@ export function createFlowerClumpGeometry(variant: 'yellow' | 'purple'): THREE.B
 }
 
 /**
- * Builds a lush spherical leaf-card bush geometry with outward-bent normals
- * (matches the iconic round leafy bush in Fortnite Chapter 4!).
+ * Builds a lush clustered organic shrub with outward spherical normals and rich emerald shading
+ * (no floating edge-on flat card slivers!).
  */
 export function createLeafyBushGeometry(): THREE.BufferGeometry {
-  const positions: number[] = [];
-  const normals: number[] = [];
-  const uvs: number[] = [];
-  const colors: number[] = [];
-  const indices: number[] = [];
-
   const rng = createRng(6161);
-  const darkCol = new THREE.Color(0x285420);
-  const midCol = new THREE.Color(0x4f892f);
-  const sunCol = new THREE.Color(0x90be45);
+  const darkCol = new THREE.Color(0x0f3b0e);
+  const midCol = new THREE.Color(0x236c17);
+  const sunCol = new THREE.Color(0x52aa26);
   const tmp = new THREE.Color();
+  const parts: THREE.BufferGeometry[] = [];
 
-  const cardCount = 22;
-  const centerY = 0.56;
-  const dummy = new THREE.Object3D();
-  const v = new THREE.Vector3();
+  const lobes = 5;
+  for (let l = 0; l < lobes; l++) {
+    const isCenter = l === 0;
+    const ang = (l / (lobes - 1)) * Math.PI * 2 + 0.3;
+    const dist = isCenter ? 0 : 0.34 + rng() * 0.14;
+    const r = isCenter ? 0.56 : 0.38 + rng() * 0.14;
+    const lx = Math.cos(ang) * dist;
+    const lz = Math.sin(ang) * dist;
+    const ly = isCenter ? 0.44 : 0.28 + rng() * 0.16;
 
-  for (let i = 0; i < cardCount; i++) {
-    const phi = Math.acos(1 - (2 * (i + 0.5)) / cardCount);
-    const theta = Math.PI * (1 + Math.sqrt(5)) * i;
-    const rad = 0.24 + rng() * 0.22;
-    const cx = Math.sin(phi) * Math.cos(theta) * rad * 1.15;
-    const cy = Math.max(0.18, centerY + Math.cos(phi) * rad * 0.92);
-    const cz = Math.sin(phi) * Math.sin(theta) * rad * 1.15;
-
-    dummy.position.set(cx, cy, cz);
-    dummy.lookAt(cx * 2, cy + (cy - centerY) * 1.5, cz * 2);
-    dummy.rotateZ(rng() * Math.PI * 2);
-    dummy.updateMatrix();
-
-    const s = 0.42 + rng() * 0.22;
-    const baseIdx = positions.length / 3;
-    const corners: Array<[number, number, number, number]> = [
-      [-s, -s, 0, 0],
-      [s, -s, 1, 0],
-      [-s, s, 0, 1],
-      [s, s, 1, 1],
-    ];
-    for (const [lx, ly, u, uvY] of corners) {
-      v.set(lx, ly, 0).applyMatrix4(dummy.matrix);
-      positions.push(v.x, v.y, v.z);
-      const nx = v.x;
-      const ny = Math.max(0.15, v.y - centerY * 0.5);
-      const nz = v.z;
-      const len = Math.hypot(nx, ny, nz) || 1;
-      normals.push(nx / len, ny / len, nz / len);
-      uvs.push(u, uvY);
-
-      const ht = Math.max(0, Math.min(1, v.y / 1.18));
+    const puff = new THREE.IcosahedronGeometry(r, 2);
+    const pos = puff.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      let px = pos.getX(i);
+      let py = pos.getY(i);
+      let pz = pos.getZ(i);
+      const bump = 0.88 + 0.14 * Math.sin(px * 4.5 + l * 2.1 + pz * 3.8);
+      px = px * bump + lx;
+      py = Math.max(-0.02, py * bump * 0.82 + ly);
+      pz = pz * bump + lz;
+      pos.setXYZ(i, px, py, pz);
+    }
+    puff.computeVertexNormals();
+    const norm = puff.getAttribute('normal') as THREE.BufferAttribute;
+    const cols = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const vx = pos.getX(i);
+      const vy = pos.getY(i);
+      const vz = pos.getZ(i);
+      const outLen = Math.hypot(vx, vy + 0.2, vz) || 1;
+      const bx = norm.getX(i) * 0.4 + (vx / outLen) * 0.6;
+      const by = norm.getY(i) * 0.4 + ((vy + 0.2) / outLen) * 0.6;
+      const bz = norm.getZ(i) * 0.4 + (vz / outLen) * 0.6;
+      const bLen = Math.hypot(bx, by, bz) || 1;
+      norm.setXYZ(i, bx / bLen, by / bLen, bz / bLen);
+      const ht = Math.max(0, Math.min(1, vy / 0.96));
       if (ht < 0.5) tmp.copy(darkCol).lerp(midCol, ht * 2);
       else tmp.copy(midCol).lerp(sunCol, (ht - 0.5) * 2);
-      colors.push(tmp.r, tmp.g, tmp.b);
+      cols[i * 3] = tmp.r;
+      cols[i * 3 + 1] = tmp.g;
+      cols[i * 3 + 2] = tmp.b;
     }
-    indices.push(baseIdx, baseIdx + 1, baseIdx + 2, baseIdx + 1, baseIdx + 3, baseIdx + 2);
+    puff.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    parts.push(puff);
   }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geo.setIndex(indices);
-  return geo;
+  const merged = mergeGeometries(parts, false);
+  parts.forEach((p) => p.dispose());
+  return merged;
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Collider } from '../../physics';
 import {
   createRng,
@@ -9,7 +10,7 @@ import {
   terrainHeightAt,
   trailDistance,
 } from '../terrainHeight';
-import { createBarkTexture, createBirchBarkTexture, createLeafClusterTexture } from '../textures';
+import { createBarkTexture, createBirchBarkTexture } from '../textures';
 import { makePine } from './pines';
 
 /** Sculpted flared broadleaf tree trunk with subtle root buttresses & natural curve. */
@@ -51,87 +52,96 @@ function createBirchTrunkGeometry(): THREE.BufferGeometry {
 }
 
 /**
- * Builds an alpha-cutout leaf-card canopy cluster with outward spherical bent normals
- * so light wraps seamlessly across the foliage and sky peeks naturally between leaves.
+ * Builds a lush multi-lobe volumetric Fortnite-style tree canopy (overlapping sculpted
+ * foliage puffs with subtle leaf-bump displacement & outward spherical lighting wrap —
+ * zero floating edge-on flat card slivers!).
  */
 function createLeafCardCanopyGeometry(
-  cardCount: number,
-  radiusX: number,
-  radiusY: number,
-  cardSize: number,
+  lobeCount: number,
+  spreadX: number,
+  spreadY: number,
+  lobeRadius: number,
   darkHex: number,
   midHex: number,
   sunHex: number,
   seed: number,
 ): THREE.BufferGeometry {
-  const positions: number[] = [];
-  const normals: number[] = [];
-  const uvs: number[] = [];
-  const colors: number[] = [];
-  const indices: number[] = [];
-
   const rng = createRng(seed);
   const darkCol = new THREE.Color(darkHex);
   const midCol = new THREE.Color(midHex);
   const sunCol = new THREE.Color(sunHex);
   const tmp = new THREE.Color();
-  const dummy = new THREE.Object3D();
-  const v = new THREE.Vector3();
+  const parts: THREE.BufferGeometry[] = [];
 
-  for (let i = 0; i < cardCount; i++) {
-    const phi = Math.acos(1 - (2 * (i + 0.5)) / cardCount);
-    const theta = Math.PI * (1 + Math.sqrt(5)) * i;
-    const rad = 0.45 + rng() * 0.58;
-    const cx = Math.sin(phi) * Math.cos(theta) * rad * radiusX;
-    const cy = Math.cos(phi) * rad * radiusY;
-    const cz = Math.sin(phi) * Math.sin(theta) * rad * radiusX;
+  for (let l = 0; l < lobeCount; l++) {
+    const isTop = l === 0;
+    const ang = (l / Math.max(1, lobeCount - 1)) * Math.PI * 2 + (rng() - 0.5) * 0.45;
+    const dist = isTop ? 0 : spreadX * (0.42 + rng() * 0.25);
+    const lx = Math.cos(ang) * dist;
+    const lz = Math.sin(ang) * dist;
+    const ly = isTop ? spreadY * 0.48 : (rng() - 0.35) * spreadY * 0.55;
+    const r = lobeRadius * (isTop ? 1.12 : 0.72 + rng() * 0.32);
 
-    dummy.position.set(cx, cy, cz);
-    dummy.lookAt(cx * 2, cy * 2.2, cz * 2);
-    dummy.rotateZ(rng() * Math.PI * 2);
-    dummy.rotateX((rng() - 0.5) * 0.45);
-    dummy.updateMatrix();
-
-    const s = cardSize * (0.82 + rng() * 0.36);
-    const baseIdx = positions.length / 3;
-    const corners: Array<[number, number, number, number]> = [
-      [-s, -s, 0, 0],
-      [s, -s, 1, 0],
-      [-s, s, 0, 1],
-      [s, s, 1, 1],
-    ];
-    for (const [lx, ly, u, uvY] of corners) {
-      v.set(lx, ly, 0).applyMatrix4(dummy.matrix);
-      positions.push(v.x, v.y, v.z);
-      const len = Math.hypot(v.x, v.y + radiusY * 0.35, v.z) || 1;
-      normals.push(v.x / len, (v.y + radiusY * 0.35) / len, v.z / len);
-      uvs.push(u, uvY);
-
-      const h = Math.max(0, Math.min(1, (v.y + radiusY * 1.1) / (radiusY * 2.2)));
-      if (h < 0.48) tmp.copy(darkCol).lerp(midCol, h / 0.48);
-      else tmp.copy(midCol).lerp(sunCol, (h - 0.48) / 0.52);
-      colors.push(tmp.r, tmp.g, tmp.b);
+    const puff = new THREE.IcosahedronGeometry(r, 2);
+    const pos = puff.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      let px = pos.getX(i);
+      let py = pos.getY(i);
+      let pz = pos.getZ(i);
+      // Organic sculpted leaf-cluster bumps (matches painted Fortnite crown silhouette)
+      const bump =
+        0.86 +
+        0.14 * Math.sin(px * 2.4 + l * 1.7 + pz * 1.9) +
+        0.09 * Math.cos(py * 3.1 - px * 2.1 + seed) +
+        0.06 * Math.sin(pz * 3.8 + py * 2.6);
+      px = px * bump * 1.08 + lx;
+      py = py * bump * 0.8 + ly;
+      pz = pz * bump * 1.08 + lz;
+      pos.setXYZ(i, px, py, pz);
     }
-    indices.push(baseIdx, baseIdx + 1, baseIdx + 2, baseIdx + 1, baseIdx + 3, baseIdx + 2);
+    puff.computeVertexNormals();
+    const norm = puff.getAttribute('normal') as THREE.BufferAttribute;
+    const cols = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const vx = pos.getX(i);
+      const vy = pos.getY(i);
+      const vz = pos.getZ(i);
+      // Blend local puff normal with outward canopy normal for cohesive sunlit volume!
+      const nx = norm.getX(i);
+      const ny = norm.getY(i);
+      const nz = norm.getZ(i);
+      const outLen = Math.hypot(vx, vy + spreadY * 0.35, vz) || 1;
+      const bx = nx * 0.45 + (vx / outLen) * 0.55;
+      const by = ny * 0.45 + ((vy + spreadY * 0.35) / outLen) * 0.55;
+      const bz = nz * 0.45 + (vz / outLen) * 0.55;
+      const bLen = Math.hypot(bx, by, bz) || 1;
+      norm.setXYZ(i, bx / bLen, by / bLen, bz / bLen);
+
+      const h = Math.max(0, Math.min(1, (vy + spreadY * 0.85) / (spreadY * 2.05)));
+      const sunDot = Math.max(0, Math.min(1, by * 0.5 + 0.5));
+      const t = Math.max(0, Math.min(1, h * 0.68 + sunDot * 0.38));
+      if (t < 0.48) tmp.copy(darkCol).lerp(midCol, t / 0.48);
+      else tmp.copy(midCol).lerp(sunCol, (t - 0.48) / 0.52);
+      cols[i * 3] = tmp.r;
+      cols[i * 3 + 1] = tmp.g;
+      cols[i * 3 + 2] = tmp.b;
+    }
+    puff.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    parts.push(puff);
   }
 
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geo.setIndex(indices);
-  return geo;
+  const merged = mergeGeometries(parts, false);
+  parts.forEach((p) => p.dispose());
+  return merged;
 }
 
 /** Scatter lush alpha-cutout oak trees, slender white birch trees, and sculpted pines. */
 export function scatterPines(group: THREE.Group, colliders: Collider[]) {
   const rng = createRng(10421);
-  const leafTex = createLeafClusterTexture();
 
   const oakTrunkMat = new THREE.MeshStandardMaterial({
     map: createBarkTexture(),
-    color: 0xd0a884,
+    color: 0xc2936b,
     roughness: 0.94,
   });
   const birchTrunkMat = new THREE.MeshStandardMaterial({
@@ -140,7 +150,7 @@ export function scatterPines(group: THREE.Group, colliders: Collider[]) {
     roughness: 0.86,
   });
   const branchMat = new THREE.MeshStandardMaterial({
-    color: 0x7c5a3d,
+    color: 0x6f4a2e,
     roughness: 0.95,
   });
   const birchBranchMat = new THREE.MeshStandardMaterial({
@@ -148,19 +158,10 @@ export function scatterPines(group: THREE.Group, colliders: Collider[]) {
     roughness: 0.9,
   });
   const canopyMat = new THREE.MeshStandardMaterial({
-    map: leafTex,
-    alphaTest: 0.42,
     vertexColors: true,
-    roughness: 0.82,
+    roughness: 0.84,
     metalness: 0.0,
-    side: THREE.DoubleSide,
   });
-  canopyMat.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <normal_fragment_begin>',
-      THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''),
-    );
-  };
 
   const oakTrunks: Array<{ x: number; y: number; z: number; s: number; rot: number }> = [];
   const oakCanopies: Array<{
@@ -332,13 +333,13 @@ export function scatterPines(group: THREE.Group, colliders: Collider[]) {
 
   if (oakCanopies.length > 0) {
     const oakGeo = createLeafCardCanopyGeometry(
-      34,
-      2.35,
-      1.8,
-      1.28,
-      0x295922,
-      0x4f8e32,
-      0x99cc4b,
+      8,
+      2.65,
+      1.75,
+      1.68,
+      0x0e380d,
+      0x1f6b16,
+      0x50a822,
       211,
     );
     const inst = new THREE.InstancedMesh(oakGeo, canopyMat, oakCanopies.length);
@@ -384,13 +385,13 @@ export function scatterPines(group: THREE.Group, colliders: Collider[]) {
 
   if (birchCanopies.length > 0) {
     const birchGeo = createLeafCardCanopyGeometry(
-      24,
-      1.7,
-      1.45,
-      1.06,
-      0x416c24,
-      0x76a839,
-      0xc6de55,
+      6,
+      1.85,
+      1.55,
+      1.25,
+      0x1c4912,
+      0x3a841e,
+      0x74be2c,
       733,
     );
     const inst = new THREE.InstancedMesh(birchGeo, canopyMat, birchCanopies.length);

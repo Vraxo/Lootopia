@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import {
   BloomEffect,
+  BrightnessContrastEffect,
   EffectComposer,
   EffectPass,
+  HueSaturationEffect,
   RenderPass,
   ToneMappingEffect,
   ToneMappingMode,
@@ -159,9 +161,9 @@ export class IslandGame {
       });
       composer.addPass(new RenderPass(this.scene, this.camera));
       const aoPass = new N8AOPostPass(this.scene, this.camera, innerWidth, innerHeight);
-      aoPass.configuration.aoRadius = 1.8;
-      aoPass.configuration.distanceFalloff = 0.8;
-      aoPass.configuration.intensity = 1.55;
+      aoPass.configuration.aoRadius = 2.1;
+      aoPass.configuration.distanceFalloff = 0.85;
+      aoPass.configuration.intensity = 2.1;
       aoPass.configuration.halfRes = true;
       aoPass.configuration.gammaCorrection = false;
       aoPass.setQualityMode('Medium');
@@ -169,8 +171,10 @@ export class IslandGame {
       composer.addPass(
         new EffectPass(
           this.camera,
-          new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1.08, intensity: 0.2 }),
+          new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1.12, intensity: 0.18 }),
           new ToneMappingEffect({ mode: ToneMappingMode.AGX }),
+          new HueSaturationEffect({ hue: 0, saturation: 0.28 }),
+          new BrightnessContrastEffect({ brightness: -0.025, contrast: 0.16 }),
         ),
       );
       composer.setSize(innerWidth, innerHeight);
@@ -288,7 +292,7 @@ export class IslandGame {
         this.actors.forEach((a) => this.csm?.setupSubtree(a.root));
         this.csm?.onResize();
         this.csm?.update();
-        this.scene.environmentIntensity = 0.65;
+        this.scene.environmentIntensity = 0.22;
         this.scene.traverse((o) => {
           if (o instanceof THREE.Mesh && o.userData.billboard) {
             o.quaternion.copy(this.camera.quaternion);
@@ -539,7 +543,7 @@ export class IslandGame {
         if (Math.floor(this.elapsed * 2) !== Math.floor((this.elapsed - dt) * 2)) this.syncHUD();
       }
     }
-    this.scene.environmentIntensity = this.lobby ? 0.0 : 0.65;
+    this.scene.environmentIntensity = this.lobby ? 0.0 : 0.22;
     this.scene.traverse((o) => {
       if (o instanceof THREE.Mesh && o.userData.billboard)
         o.quaternion.copy(this.camera.quaternion);

@@ -143,9 +143,9 @@ function spawnBot(host: MatchFlowHost, index: number) {
 function revealIslandScene(host: MatchFlowHost) {
   if (host.lobbyStage) host.lobbyStage.visible = false;
   if (host.island) host.island.group.visible = true;
-  host.scene.background = new THREE.Color(0x9fd4ef);
-  host.scene.fog = new THREE.FogExp2(0xaadcf2, 0.0038);
-  host.scene.environmentIntensity = 0.65;
+  host.scene.background = new THREE.Color(0x3a82c9);
+  host.scene.fog = new THREE.FogExp2(0x6faee6, 0.0016);
+  host.scene.environmentIntensity = 0.22;
 }
 
 export function startMatch(host: MatchFlowHost, config: GameConfig) {
