@@ -21,6 +21,7 @@
     "build:character": "node scripts/build-character.mjs",
     "test:character": "node scripts/build-character.mjs --check",
     "launch": "node scripts/launch.mjs",
+    "launch:desktop": "node scripts/launch-desktop.mjs",
     "electron": "npm run build && electron .",
     "electron:dev": "electron .",
     "dist:win": "npm run build && electron-builder --win"
