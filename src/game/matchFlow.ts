@@ -1,11 +1,32 @@
 import * as THREE from 'three';
 import { updateFollowCamera } from './cameraRig';
 import type { CharacterFactory } from './characters';
+import { yieldToUI } from './loadingScreen';
 import { distance } from './math';
 import type { PhysicsWorld } from './physics';
 import type { Actor, GameConfig, Pickup } from './types';
 import type { IslandWorld } from './world';
 import { terrainHeightAt } from './world/terrainHeight';
+
+export type MatchLoadProgress = (percent: number, status: string) => void;
+
+const BOT_NAMES = [
+  'MOSS',
+  'NOVA',
+  'DRIFT',
+  'EMBER',
+  'KODA',
+  'LUNA',
+  'ONYX',
+  'SAGE',
+  'VEX',
+  'FINN',
+  'RUNE',
+  'ECHO',
+  'ASH',
+  'JUNO',
+  'KITE',
+];
 
 export interface MatchFlowHost {
   actors: Actor[];
@@ -59,17 +80,15 @@ export interface MatchFlowHost {
   removeActor(actor: Actor): void;
 }
 
-export function startMatch(host: MatchFlowHost, config: GameConfig) {
+function getBotCount(config: GameConfig): number {
+  return config.online ? 0 : config.playlist === 'solo' ? 10 : config.playlist === 'duos' ? 12 : 15;
+}
+
+function resetMatchState(host: MatchFlowHost, config: GameConfig) {
   host.pickups.forEach((p) => {
     p.available = true;
     p.mesh.visible = true;
   });
-  if (host.lobbyStage) host.lobbyStage.visible = false;
-  if (host.island) host.island.group.visible = true;
-  host.scene.background = new THREE.Color(0x9fd4ef);
-  host.scene.fog = new THREE.FogExp2(0xaadcf2, 0.0038);
-  host.lobby = false;
-  host.active = true;
   host.onlineMode = config.online;
   host.elapsed = 0;
   host.crouchToggled = false;
@@ -93,6 +112,10 @@ export function startMatch(host: MatchFlowHost, config: GameConfig) {
   host.actors.forEach((actor) => host.removeActor(actor));
   host.actors.length = 0;
   host.peerActors.clear();
+  host.matchMode = `${config.playlist.toUpperCase()} · ZERO BUILD`;
+}
+
+function spawnPlayer(host: MatchFlowHost) {
   host.player = host.characters.createActor('RANGER', false, false);
   host.player.id = host.networkId;
   host.player.health = 100;
@@ -105,45 +128,91 @@ export function startMatch(host: MatchFlowHost, config: GameConfig) {
   host.yawVelocity = 0;
   host.stationTurnActive = false;
   host.actors.push(host.player);
-  const count = config.online
-    ? 0
-    : config.playlist === 'solo'
-      ? 10
-      : config.playlist === 'duos'
-        ? 12
-        : 15;
-  for (let i = 0; i < count; i++) {
-    const bot = host.characters.createActor(
-      [
-        'MOSS',
-        'NOVA',
-        'DRIFT',
-        'EMBER',
-        'KODA',
-        'LUNA',
-        'ONYX',
-        'SAGE',
-        'VEX',
-        'FINN',
-        'RUNE',
-        'ECHO',
-        'ASH',
-        'JUNO',
-        'KITE',
-      ][i],
-      true,
-      false,
-    );
-    bot.root.position.set((Math.random() - 0.5) * 76, 0, (Math.random() - 0.5) * 76);
-    if (distance(bot.root.position, host.player.root.position) < 17) bot.root.position.x += 20;
-    bot.root.position.y = terrainHeightAt(bot.root.position.x, bot.root.position.z);
-    host.actors.push(bot);
+}
+
+function spawnBot(host: MatchFlowHost, index: number) {
+  const bot = host.characters.createActor(BOT_NAMES[index], true, false);
+  bot.root.position.set((Math.random() - 0.5) * 76, 0, (Math.random() - 0.5) * 76);
+  if (host.player && distance(bot.root.position, host.player.root.position) < 17) {
+    bot.root.position.x += 20;
   }
-  host.matchMode = `${config.playlist.toUpperCase()} · ZERO BUILD`;
-  host.selectWeapon(0);
+  bot.root.position.y = terrainHeightAt(bot.root.position.x, bot.root.position.z);
+  host.actors.push(bot);
+}
+
+function revealIslandScene(host: MatchFlowHost) {
+  if (host.lobbyStage) host.lobbyStage.visible = false;
+  if (host.island) host.island.group.visible = true;
+  host.scene.background = new THREE.Color(0x9fd4ef);
   host.scene.fog = new THREE.FogExp2(0xaadcf2, 0.0038);
+  host.scene.environmentIntensity = 0.65;
+}
+
+export function startMatch(host: MatchFlowHost, config: GameConfig) {
+  revealIslandScene(host);
+  resetMatchState(host, config);
+  host.lobby = false;
+  host.active = true;
+  spawnPlayer(host);
+  const count = getBotCount(config);
+  for (let i = 0; i < count; i++) spawnBot(host, i);
+  host.selectWeapon(0);
   updateFollowCamera(host, 1);
   host.syncHUD();
+}
+
+/**
+ * Cooperative async match startup that yields between heavy phases (bot spawning,
+ * shader compilation, and first-frame post-processing warmup) so the loading screen
+ * progress bar animates smoothly without freezing the main thread.
+ */
+export async function startMatchAsync(
+  host: MatchFlowHost,
+  config: GameConfig,
+  onProgress: MatchLoadProgress,
+  warmUpGpu: () => Promise<void>,
+) {
+  onProgress(8, 'Resetting island & loot…');
+  await yieldToUI();
+  resetMatchState(host, config);
+  host.lobby = false;
+  host.active = false;
+
+  onProgress(20, 'Revealing island terrain…');
+  await yieldToUI();
+  revealIslandScene(host);
+
+  onProgress(32, 'Spawning your Ranger…');
+  await yieldToUI();
+  spawnPlayer(host);
+  host.selectWeapon(0);
+  updateFollowCamera(host, 1);
+
+  const count = getBotCount(config);
+  for (let i = 0; i < count; i++) {
+    spawnBot(host, i);
+    // Yield every 2 bots so the progress bar glides smoothly without overhead.
+    if (i % 2 === 1 || i === count - 1) {
+      const pct = 36 + Math.round(((i + 1) / Math.max(1, count)) * 30);
+      onProgress(pct, `Deploying opponents (${i + 1}/${count})…`);
+      await yieldToUI();
+    }
+  }
+  if (count === 0) {
+    onProgress(66, 'Syncing live match roster…');
+    await yieldToUI();
+  }
+
+  onProgress(76, 'Compiling shaders & shadows…');
+  await yieldToUI();
+  await warmUpGpu();
+
+  onProgress(94, 'Finalizing HUD…');
+  host.syncHUD();
+  await yieldToUI();
+
+  onProgress(100, 'Ready to drop!');
+  host.active = true;
 }
 
 export function showLobby(host: MatchFlowHost) {

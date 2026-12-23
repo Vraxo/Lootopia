@@ -1,5 +1,6 @@
 import './style.css';
 import { closeEmoteWheelIfOpen, initEmoteWheel } from './emoteWheel';
+import { hideLoadingScreen, setLoadingProgress, showLoadingScreen } from './game/loadingScreen';
 import { applyGameEvent, applyHudState } from './hud';
 import {
   hideMatchmaking,
@@ -150,19 +151,26 @@ async function startMatch() {
   audio.play('confirm', 0.8);
   const play = $<HTMLButtonElement>('#play-button');
   play.disabled = true;
-  play.querySelector('span')!.textContent = online ? 'CONNECTING…' : 'DROP IN';
+  play.querySelector('span')!.textContent = online ? 'CONNECTING…' : 'LOADING…';
   setMatchmakingCancelled(false);
-  showMatchmaking(online ? 'Finding match...' : 'Dropping in...');
+  let loadedOk = false;
+  let loadingStarted = false;
   try {
     if (online) {
+      showMatchmaking('Finding match...');
       await connectOnline(netDeps, netState, { playlist, build: false });
+      hideMatchmaking();
     }
-    const config = { playlist, online, serverUrl: serverInput.value };
-    game.start(config);
-    running = true;
+    const modeLabel = `${playlist.toUpperCase()} · ZERO BUILD`;
+    loadingStarted = true;
+    showLoadingScreen(modeLabel, 'Preparing the island…');
     lobby.classList.add('hidden');
-    audio.stopLobbyMusic();
     result.classList.add('hidden');
+    audio.stopLobbyMusic();
+    const config = { playlist, online, serverUrl: serverInput.value };
+    await game.startAsync(config, (percent, status) => setLoadingProgress(percent, status));
+    running = true;
+    loadedOk = true;
     hud.classList.remove('hidden');
     $('#match-mode').textContent = game.getMode();
     $('#storm-warning').classList.add('hidden');
@@ -180,10 +188,16 @@ async function startMatch() {
     $('#server-row').classList.add('hidden');
     netState.socket?.close();
     netState.socket = null;
+    if (loadingStarted) {
+      game.stop();
+      lobby.classList.remove('hidden');
+      audio.startLobbyMusic();
+    }
     if (!isMatchmakingCancelled())
       showToast(error instanceof Error ? error.message : 'Could not connect to online play', true);
   } finally {
     hideMatchmaking();
+    hideLoadingScreen(!loadedOk);
     closeEmoteWheelIfOpen(game);
     play.disabled = false;
     play.querySelector('span')!.textContent = 'PLAY';

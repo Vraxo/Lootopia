@@ -302,6 +302,34 @@
         <div id="emote-wheel-label" class="emote-wheel-label">DEFAULT DANCE</div>
         <p class="emote-wheel-hint">HOLD B · STEER — RELEASE B TO EMOTE · ESC CANCELS</p>
       </div>
+      <section
+        id="loading-screen"
+        class="loading-screen hidden"
+        role="status"
+        aria-live="polite"
+        aria-label="Loading match"
+      >
+        <div class="loading-backdrop-glow"></div>
+        <div class="loading-content">
+          <div class="loading-header">
+            <div>
+              <p class="loading-kicker">LOOTOPIA</p>
+              <h1 class="loading-title">DROPPING IN</h1>
+            </div>
+            <span id="loading-mode-badge" class="loading-mode-badge">SOLO · ZERO BUILD</span>
+          </div>
+          <div class="loading-bar-track">
+            <div id="loading-bar-fill" class="loading-bar-fill"></div>
+          </div>
+          <div class="loading-meta">
+            <span id="loading-status">Preparing the island…</span>
+            <span id="loading-percent" class="loading-percent">0%</span>
+          </div>
+          <p id="loading-tip" class="loading-tip">
+            TIP · Press Shift to sprint, and Ctrl while sprinting to slide down hills.
+          </p>
+        </div>
+      </section>
       <div id="toast" class="toast hidden"></div>
     </div>
     <script>
