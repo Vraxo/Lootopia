@@ -6,6 +6,8 @@ import { distance } from './math';
 import type { PhysicsWorld } from './physics';
 import type { Actor, GameConfig, Pickup } from './types';
 import type { IslandWorld } from './world';
+import { createStormRingGeometry } from './world/backdrop';
+import { HAZE_COLOR, HAZE_DENSITY, ISLAND_ENV_INTENSITY } from './world/sky';
 import { terrainHeightAt } from './world/terrainHeight';
 
 export type MatchLoadProgress = (percent: number, status: string) => void;
@@ -143,9 +145,9 @@ function spawnBot(host: MatchFlowHost, index: number) {
 function revealIslandScene(host: MatchFlowHost) {
   if (host.lobbyStage) host.lobbyStage.visible = false;
   if (host.island) host.island.group.visible = true;
-  host.scene.background = new THREE.Color(0x3a82c9);
-  host.scene.fog = new THREE.FogExp2(0x6faee6, 0.0016);
-  host.scene.environmentIntensity = 0.22;
+  host.scene.background = new THREE.Color(HAZE_COLOR);
+  host.scene.fog = new THREE.FogExp2(HAZE_COLOR, HAZE_DENSITY);
+  host.scene.environmentIntensity = ISLAND_ENV_INTENSITY;
 }
 
 export function startMatch(host: MatchFlowHost, config: GameConfig) {
@@ -254,7 +256,8 @@ export function showLobby(host: MatchFlowHost) {
   host.camera.lookAt(0, 1.15, 0);
   const ring = host.scene.getObjectByName('stormRing') as THREE.Mesh | null;
   if (ring) {
-    (ring.geometry as THREE.TorusGeometry).dispose();
-    ring.geometry = new THREE.TorusGeometry(58, 0.22, 8, 160);
+    ring.geometry.dispose();
+    ring.geometry = createStormRingGeometry(58);
+    ring.userData.radius = 58;
   }
 }

@@ -1,21 +1,20 @@
 import * as THREE from 'three';
-import {
-  BloomEffect,
-  BrightnessContrastEffect,
-  EffectComposer,
-  EffectPass,
-  HueSaturationEffect,
-  RenderPass,
-  ToneMappingEffect,
-  ToneMappingMode,
-} from 'postprocessing';
-import { N8AOPostPass } from 'n8ao';
+import type { EffectComposer } from 'postprocessing';
+import type { N8AOPostPass } from 'n8ao';
 import { audio } from './audio';
 import { CharacterFactory } from './game/characters';
+import { createPostPipeline } from './game/post';
+import { QualityGovernor } from './game/quality';
 import { IslandWorld } from './game/world';
 import { createWorldAssetLoader, type WorldAssetLoader } from './game/world/assetLoader';
 import { createIslandCsm, type IslandCsmController } from './game/world/csm';
-import { buildSkyEnvironment } from './game/world/sky';
+import {
+  buildSkyEnvironment,
+  HAZE_COLOR,
+  HAZE_DENSITY,
+  ISLAND_ENV_INTENSITY,
+} from './game/world/sky';
+import { loadWorldTextures } from './game/world/surface/worldTextures';
 import { PhysicsWorld, type Collider } from './game/physics';
 import { buildLobbyStage } from './game/lobby-stage';
 import { separateActors, updateBots } from './game/bots';
@@ -54,9 +53,15 @@ export class IslandGame {
   readonly camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 1000);
   readonly renderer: THREE.WebGLRenderer;
   private composer: EffectComposer | null = null;
+  private aoPass: N8AOPostPass | null = null;
+  private quality: QualityGovernor | null = null;
+  private benchmarkView: string | null = null;
+  private readonly billboards: THREE.Object3D[] = [];
   private skyEnv: THREE.Texture | null = null;
   private csm: IslandCsmController | null = null;
   private worldAssets: WorldAssetLoader | null = null;
+  /** Resolves once textures and image-based lighting are in place. */
+  worldReady: Promise<void> = Promise.resolve();
   private readonly clock = new THREE.Clock();
   readonly characters: CharacterFactory;
   readonly actors: Actor[] = [];
@@ -148,49 +153,39 @@ export class IslandGame {
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.renderer.toneMappingExposure = 1.0;
 
-    // Sky-derived IBL environment map prevents crushed dark shadows on rocks, foliage & characters
-    this.skyEnv = buildSkyEnvironment(this.renderer);
-    this.scene.environment = this.skyEnv;
     this.scene.environmentIntensity = 0.0;
 
-    // Post-processing pipeline: N8AO crisp contact darkening + subtle bloom + AgX filmic tone mapping
     try {
-      const composer = new EffectComposer(this.renderer, {
-        frameBufferType: THREE.HalfFloatType,
-        multisampling: 0,
-      });
-      composer.addPass(new RenderPass(this.scene, this.camera));
-      const aoPass = new N8AOPostPass(this.scene, this.camera, innerWidth, innerHeight);
-      aoPass.configuration.aoRadius = 2.1;
-      aoPass.configuration.distanceFalloff = 0.85;
-      aoPass.configuration.intensity = 2.1;
-      aoPass.configuration.halfRes = true;
-      aoPass.configuration.gammaCorrection = false;
-      aoPass.setQualityMode('Medium');
-      composer.addPass(aoPass);
-      composer.addPass(
-        new EffectPass(
-          this.camera,
-          new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1.12, intensity: 0.18 }),
-          new ToneMappingEffect({ mode: ToneMappingMode.AGX }),
-          new HueSaturationEffect({ hue: 0, saturation: 0.28 }),
-          new BrightnessContrastEffect({ brightness: -0.025, contrast: 0.16 }),
-        ),
-      );
-      composer.setSize(innerWidth, innerHeight);
-      this.composer = composer;
+      const post = createPostPipeline(this.renderer, this.scene, this.camera);
+      this.composer = post.composer;
+      this.aoPass = post.ao;
     } catch (err) {
       console.warn('[Lootopia] Post-processing unavailable, falling back to direct render.', err);
       this.renderer.toneMapping = THREE.AgXToneMapping;
     }
     this.island = new IslandWorld(this.scene, this.colliders, this.pickups);
     this.island.buildIsland();
+    this.quality = new QualityGovernor(
+      this.renderer,
+      this.composer,
+      this.island.vegetation,
+      this.onResize,
+    );
     try {
       this.csm = createIslandCsm(this.camera, this.island.group);
     } catch (err) {
       console.warn('[Lootopia] CSM unavailable, keeping standard shadow map.', err);
       this.csm = null;
     }
+    // Surfaces stream in behind the lobby; the first match start waits for them.
+    this.worldReady = loadWorldTextures(this.renderer)
+      .catch((err) => console.error('[Lootopia] World textures failed to load.', err))
+      .then(() => {
+        if (this.disposed) return;
+        // Image-based light captured from the real sky (clouds included)
+        this.skyEnv = buildSkyEnvironment(this.renderer);
+        this.scene.environment = this.skyEnv;
+      });
     this.worldAssets = createWorldAssetLoader(this.renderer);
     void this.worldAssets.loadManifestIfPresent(
       './assets/world/manifest.json',
@@ -289,15 +284,13 @@ export class IslandGame {
     this.loading = true;
     try {
       await startMatchAsync(this, config, onProgress, async () => {
+        await this.worldReady;
         this.actors.forEach((a) => this.csm?.setupSubtree(a.root));
         this.csm?.onResize();
         this.csm?.update();
-        this.scene.environmentIntensity = 0.22;
-        this.scene.traverse((o) => {
-          if (o instanceof THREE.Mesh && o.userData.billboard) {
-            o.quaternion.copy(this.camera.quaternion);
-          }
-        });
+        this.scene.environmentIntensity = ISLAND_ENV_INTENSITY;
+        this.island?.update(0, 0, this.player ? this.player.root.position : null, this.camera);
+        this.faceBillboards();
         try {
           if (typeof this.renderer.compileAsync === 'function') {
             await this.renderer.compileAsync(this.scene, this.camera);
@@ -317,6 +310,51 @@ export class IslandGame {
       });
     } finally {
       this.loading = false;
+      this.quality?.reset();
+    }
+  }
+
+  /** Freezes gameplay and shows the island without actors for the graphics benchmark. */
+  enterBenchmark(time: number, view: string | null = null) {
+    this.loading = true;
+    this.lobby = false;
+    this.elapsed = time;
+    if (this.lobbyStage) this.lobbyStage.visible = false;
+    if (this.island) this.island.group.visible = true;
+    this.actors.forEach((a) => (a.root.visible = false));
+    this.scene.background = new THREE.Color(HAZE_COLOR);
+    this.scene.fog = view ? null : new THREE.FogExp2(HAZE_COLOR, HAZE_DENSITY);
+    this.scene.environmentIntensity = ISLAND_ENV_INTENSITY;
+    if (view === 'wireframe') {
+      this.scene.traverse((o) => {
+        if (o instanceof THREE.Mesh && 'wireframe' in o.material) o.material.wireframe = true;
+      });
+    }
+    if (view === 'ao' && this.aoPass) this.aoPass.configuration.renderMode = 1;
+    this.benchmarkView = view;
+  }
+  /** Turns the location labels to the camera; the list is static once the island is built. */
+  private faceBillboards() {
+    if (!this.island) return;
+    if (!this.billboards.length) {
+      this.island.group.traverse((o) => {
+        if (o.userData.billboard) this.billboards.push(o);
+      });
+    }
+    for (const label of this.billboards) label.quaternion.copy(this.camera.quaternion);
+  }
+  syncBenchmarkView() {
+    this.csm?.onResize();
+    this.csm?.update();
+  }
+  renderBenchmarkFrame(time: number) {
+    this.island?.update(0, time, null, this.camera);
+    this.csm?.update();
+    this.faceBillboards();
+    if (this.composer && (!this.benchmarkView || this.benchmarkView === 'ao')) {
+      this.composer.render(0);
+    } else {
+      this.renderer.render(this.scene, this.camera);
     }
   }
 
@@ -444,7 +482,7 @@ export class IslandGame {
     this.camera.aspect = innerWidth / innerHeight;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(innerWidth, innerHeight, false);
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8));
+    this.renderer.setPixelRatio(this.quality?.pixelRatio ?? Math.min(devicePixelRatio, 1.8));
     this.composer?.setSize(innerWidth, innerHeight);
     this.csm?.onResize();
   };
@@ -506,14 +544,16 @@ export class IslandGame {
       this.clock.getDelta();
       return;
     }
-    const dt = Math.min(this.clock.getDelta(), 0.05);
+    const delta = this.clock.getDelta();
+    const dt = Math.min(delta, 0.05);
+    if (this.active && !document.hidden) this.quality?.sample(delta * 1000);
     this.pickups.forEach((pickup) => {
       if (pickup.available) {
-        pickup.mesh.position.y = 1 + Math.sin((this.elapsed + pickup.phase) * 2.2) * 0.12;
+        pickup.mesh.position.y =
+          (pickup.mesh.userData.baseY ?? 1) + Math.sin((this.elapsed + pickup.phase) * 2.2) * 0.12;
         pickup.mesh.rotation.y += dt * 0.7;
       }
     });
-    this.island?.update(dt, this.elapsed, this.player ? this.player.root.position : null);
     if (this.mapOpen) drawMap(this);
     updatePickupPrompt(this);
     if (this.lobby) {
@@ -543,11 +583,14 @@ export class IslandGame {
         if (Math.floor(this.elapsed * 2) !== Math.floor((this.elapsed - dt) * 2)) this.syncHUD();
       }
     }
-    this.scene.environmentIntensity = this.lobby ? 0.0 : 0.22;
-    this.scene.traverse((o) => {
-      if (o instanceof THREE.Mesh && o.userData.billboard)
-        o.quaternion.copy(this.camera.quaternion);
-    });
+    this.island?.update(
+      dt,
+      this.elapsed,
+      this.player ? this.player.root.position : null,
+      this.camera,
+    );
+    this.scene.environmentIntensity = this.lobby ? 0.0 : ISLAND_ENV_INTENSITY;
+    this.faceBillboards();
     if (this.composer) {
       this.composer.render(dt);
     } else {

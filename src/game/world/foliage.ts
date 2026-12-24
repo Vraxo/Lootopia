@@ -1,45 +1,37 @@
 import * as THREE from 'three';
-import {
-  buildGrassClipmap,
-  buildLeafyBushes,
-  buildTrailPebbles,
-  buildWildflowerLayers,
-} from './foliage/foliageLayers';
-import { createRng } from './terrainHeight';
+import { buildGrassField } from './foliage/grassField';
+import { buildUnderstory } from './foliage/understory';
+import { createBarkMaterial } from './surface/foliageMaterial';
+import { windUniforms } from './surface/materials';
+import type { VegetationDirector } from './vegetation';
+import type { FieldItem } from './vegetation/instanceField';
 
 export interface FoliageSystem {
-  update: (elapsed: number, playerPos: THREE.Vector3 | null) => void;
+  update: (
+    elapsed: number,
+    playerPos: THREE.Vector3 | null,
+    camera: THREE.PerspectiveCamera,
+  ) => void;
 }
 
-/**
- * Builds:
- *  - Dense shadow-receiving GPU grass clipmap (~76,800 slender blades following the player)
- *  - Shadow-receiving buttercup yellow & lavender wildflower drifts
- *  - Alpha-cutout leaf-card shrubs with outward spherical normals
- *  - Scattered 3D sandstone pebbles along dirt trails and road shoulders
- */
-export function buildFoliage(group: THREE.Group): FoliageSystem {
-  const rng = createRng(202604);
-  const uniforms = {
-    uTime: { value: 0 },
-    uPlayerPos: { value: new THREE.Vector3(0, -100, 0) },
-    uCenterXZ: { value: new THREE.Vector2(0, 0) },
-  };
-  const dummy = new THREE.Object3D();
-  const cTmp = new THREE.Color();
+const FAR_AWAY = new THREE.Vector3(0, -100, 0);
 
-  buildGrassClipmap(group, rng, uniforms);
-  buildWildflowerLayers(group, rng, uniforms, dummy, cTmp);
-  buildLeafyBushes(group, rng, dummy, cTmp);
-  buildTrailPebbles(group, rng, dummy, cTmp);
-
+/** Ground vegetation: streamed grass field plus clustered flowers, ferns, weeds and shrubs. */
+export function buildFoliage(
+  group: THREE.Group,
+  director: VegetationDirector,
+  trees: ReadonlyArray<FieldItem>,
+): FoliageSystem {
+  const grass = buildGrassField(group);
+  buildUnderstory(group, director, createBarkMaterial('bark_oak', 0.12), trees);
+  const eye = new THREE.Vector3();
   return {
-    update(elapsed: number, playerPos: THREE.Vector3 | null) {
-      uniforms.uTime.value = elapsed;
-      if (playerPos) {
-        uniforms.uPlayerPos.value.copy(playerPos);
-        uniforms.uCenterXZ.value.set(playerPos.x, playerPos.z);
-      }
+    update(elapsed, playerPos, camera) {
+      windUniforms.uTime.value = elapsed;
+      windUniforms.uPlayerPos.value.copy(playerPos ?? FAR_AWAY);
+      director.update(camera);
+      eye.setFromMatrixPosition(camera.matrixWorld);
+      grass.update(eye, director.lodScale);
     },
   };
 }

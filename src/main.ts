@@ -20,6 +20,10 @@ import { audio } from './audio';
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const world = $<HTMLCanvasElement>('#world');
 const game = new IslandGame(world);
+const urlParams = new URLSearchParams(location.search);
+if (urlParams.has('benchmark')) {
+  void import('./game/benchmark').then((m) => m.runBenchmark(game, urlParams));
+}
 let playlist: Playlist = 'solo';
 let online = false;
 let running = false;

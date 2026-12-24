@@ -1,4 +1,4 @@
-const VERSION = 'lootopia-shell-v11';
+const VERSION = 'lootopia-shell-v12';
 const CORE = [
   './index.html',
   './assets/ual-armed.glb',
@@ -84,8 +84,7 @@ self.addEventListener('fetch', (event) => {
       const cached = await cache.match(request);
       const networkPromise = fetch(request)
         .then((response) => {
-          if (response.ok && response.status === 200)
-            cache.put(request, response.clone());
+          if (response.ok && response.status === 200) cache.put(request, response.clone());
           return response;
         })
         .catch(() => null);

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Actor } from './types';
+import { createStormRingGeometry } from './world/backdrop';
 
 export interface StormHost {
   elapsed: number;
@@ -19,12 +20,10 @@ export interface StormHost {
 export function updateStorm(host: StormHost, dt: number) {
   host.stormRadius = Math.max(12, 56 - Math.max(0, host.elapsed - 65) * 0.18);
   const ring = host.scene.getObjectByName('stormRing') as THREE.Mesh | null;
-  if (
-    ring &&
-    Math.abs((ring.geometry as THREE.TorusGeometry).parameters.radius - host.stormRadius) > 0.45
-  ) {
-    (ring.geometry as THREE.TorusGeometry).dispose();
-    ring.geometry = new THREE.TorusGeometry(host.stormRadius, 0.22, 8, 160);
+  if (ring && Math.abs((ring.userData.radius ?? 58) - host.stormRadius) > 0.45) {
+    ring.geometry.dispose();
+    ring.geometry = createStormRingGeometry(host.stormRadius);
+    ring.userData.radius = host.stormRadius;
   }
   if (host.elapsed >= host.nextStorm) {
     host.nextStorm += 48;

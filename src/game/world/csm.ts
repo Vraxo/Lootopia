@@ -70,7 +70,7 @@ export function createIslandCsm(
     parent: islandGroup,
     shadowMapSize: 2048,
     lightDirection: SUN_DIR.clone().negate().normalize(),
-    lightIntensity: 3.25,
+    lightIntensity: 4.2,
     lightNear: 2,
     lightFar: 220,
     lightMargin: 45,
@@ -81,7 +81,7 @@ export function createIslandCsm(
   // Match the warm Chapter 4 afternoon sun color and eliminate shadow acne on curved slopes
   csm.fade = true;
   for (const light of csm.lights) {
-    light.color.setHex(0xffecc4);
+    light.color.setHex(0xffe7c0);
     light.shadow.normalBias = 0.035;
     light.shadow.bias = -0.00025;
   }
