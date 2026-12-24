@@ -58,6 +58,10 @@ The server is intentionally small and stateless: room membership is the playlist
 - `launch.cmd` / `npm run launch:desktop` — automatically syncs `node_modules` when `package.json`/`package-lock.json` change or packages/Electron binary are missing, clears stale Vite cache when reinstalling, starts the local multiplayer server (`4173`) + Vite dev server (`5173`), and launches the Electron desktop window (stopping all servers when the window closes).
 - `npm run dist:win` — builds Windows installers/portable executables (`release/Lootopia-*-portable.exe` and NSIS installer).
 
+## The storm
+
+The storm wall is the island's only boundary: nothing else stops a player walking away from the centre. `src/game/stormRules.ts` holds its timing and damage and is shared by the client, the bots and the multiplayer server, so the wall on screen is the line that hurts. The eye starts at 56 m, holds for 65 s, then closes to 12 m. Damage grows with distance past the wall, so running straight out is fatal at roughly 120-145 m.
+
 ## World rendering
 
 The island is built from procedural plant, rock and building generators plus a set of KTX2 surface textures (albedo + height, normal, roughness + AO) in `public/assets/world/tex`.

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Collider } from '../physics';
+import { fitHullCollider } from './colliderFit';
 import { makeWorldLabel } from './poi';
 import { buildSnowman } from './snow/snowman';
 import { createIceTexture, createSmokeTexture, createSnowflakeTexture } from './snow/snowTextures';
@@ -64,14 +65,24 @@ export function makeSnowPOI(
       0.42,
       shade,
     );
-    colliders.push({
-      kind: 'cylinder',
-      x,
-      z,
-      r: Math.max(sx, sz) * 0.72,
-      minY: -0.3,
-      maxY: sy * 0.85,
-    });
+    // Low terraces following the mound, each below autostep height, so walkers climb the
+    // drift where it rises instead of stopping at a wall buried in its feathered edge.
+    const long = Math.max(sx, sz);
+    const short = Math.min(sx, sz);
+    const [ux, uz] = sx > sz ? [cos, -sin] : [sin, cos];
+    for (const t of [0.95, 0.75, 0.55, 0.3]) {
+      for (const along of [-1, 0, 1]) {
+        const shift = along * (long - short) * t;
+        colliders.push({
+          kind: 'cylinder',
+          x: x + ux * shift,
+          z: z + uz * shift,
+          r: short * t,
+          minY: -0.3,
+          maxY: terrainHeightAt(x, z) - 0.03 + sy * (1 - t * t) ** 1.35,
+        });
+      }
+    }
   }
 
   // Pond: irregular ice sheet with a banked, lumpy snow shore
@@ -156,15 +167,10 @@ export function makeSnowPOI(
       shard.castShadow = true;
       shard.receiveShadow = true;
       group.add(shard);
+      // One collider per shard, so the gaps between the outer shards stay open.
+      shard.updateMatrix();
+      colliders.push(fitHullCollider(shard.geometry, shard.matrix));
     }
-    colliders.push({
-      kind: 'cylinder',
-      x: gx,
-      z: gz,
-      r: reach,
-      minY: gy - 0.5,
-      maxY: gy + g.sy,
-    });
   }
 
   const { geometry: rockGeometry, material: rockMaterial } = createSnowRocks();
@@ -181,14 +187,8 @@ export function makeSnowPOI(
     rock.castShadow = true;
     rock.receiveShadow = true;
     group.add(rock);
-    colliders.push({
-      kind: 'cylinder',
-      x,
-      z,
-      r: radius * 0.95,
-      minY: 0,
-      maxY: 0.2 + radius * 0.72,
-    });
+    rock.updateMatrix();
+    colliders.push(fitHullCollider(rockGeometry, rock.matrix));
   }
 
   const spruceSpots: Array<readonly [number, number, number]> = [];

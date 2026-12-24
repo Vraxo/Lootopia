@@ -110,10 +110,22 @@ try {
     fail(
       `Expected server-side shield damage to leave 100 health / 24 shield, got ${damage.health} / ${damage.shield}`,
     );
+  // Nothing but the storm holds a player on the island: positions past the old 75 m limit
+  // are accepted, and being out there costs health.
+  for (let x = 2; x <= 100; x += 2)
+    beta.socket.send(JSON.stringify({ type: 'state', x, z: 2, yaw: 0, alive: true }));
+  await waitMessage(
+    alpha,
+    'players',
+    (m) => (m.peers.find((p) => p.id === beta.id)?.x ?? 0) >= 99.9,
+  );
+  const storm = await waitMessage(beta, 'damage', (m) => m.source === 'storm');
+  if (storm.target !== beta.id || !(storm.amount > 0) || storm.shield >= 50)
+    fail(`Expected storm damage outside the eye, got ${JSON.stringify(storm)}`);
   alpha.socket.close();
   beta.socket.close();
   console.log(
-    'Multiplayer smoke test passed: playlist matchmaking, peer roster, and authoritative player damage.',
+    'Multiplayer smoke test passed: playlist matchmaking, peer roster, authoritative player damage, and the storm as the only world limit.',
   );
 } catch (error) {
   console.error(error);

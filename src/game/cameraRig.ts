@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Actor } from './types';
+import { SEA_LEVEL, terrainHeightAt } from './world/terrainHeight';
 
 export interface CameraHost {
   camera: THREE.PerspectiveCamera;
@@ -43,7 +44,12 @@ export function updateFollowCamera(host: CameraHost, dt: number) {
   // Aim slightly above the player so they sit lower in the frame
   // (close over-shoulder framing), and keep the camera off the ground.
   lookTarget.y += host.aiming ? 0.1 : 0.3;
-  cameraPosition.y = Math.max(cameraPosition.y, position.y + 0.4);
+  cameraPosition.y = Math.max(
+    cameraPosition.y,
+    position.y + 0.4,
+    terrainHeightAt(cameraPosition.x, cameraPosition.z) + 0.3,
+    SEA_LEVEL + 0.35,
+  );
   if (!host.cameraInitialized) {
     host.camera.position.copy(cameraPosition);
     host.cameraLookTarget.copy(lookTarget);

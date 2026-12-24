@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Collider } from '../../physics';
+import { fitHullCollider } from '../colliderFit';
 import { createSurfaceMaterial, GLSL_NOISE, patchLodFade } from '../surface/materials';
 import {
   createRng,
@@ -9,11 +10,17 @@ import {
   roadDistance,
   seaDistance,
   snowFactor,
+  SOLID_RADIUS,
   terrainHeightAt,
   terrainProfileAt,
   trailDistance,
 } from '../terrainHeight';
-import { InstanceField, type FieldItem, type VegetationDirector } from './instanceField';
+import {
+  fieldItemMatrix,
+  InstanceField,
+  type FieldItem,
+  type VegetationDirector,
+} from './instanceField';
 
 interface RockShape {
   seed: number;
@@ -246,6 +253,8 @@ export function scatterRocks(
     });
     return kind;
   };
+  /** (kind, index) pairs of the stones big enough to block a player. */
+  const solid: number[] = [];
   const treeNear = (x: number, z: number, d: number) =>
     trees.some((t) => Math.abs(t.x - x) < d && Math.abs(t.z - z) < d);
 
@@ -269,16 +278,7 @@ export function scatterRocks(
       if (trailDistance(px, pz) < 2.4 || roadDistance(px, pz) < ROAD_WIDTH * 0.5 + 1.6) continue;
       const y = terrainHeightAt(px, pz);
       const kind = put(buckets, px, pz, size, y, 0.34);
-      if (size > 0.55) {
-        colliders.push({
-          kind: 'cylinder',
-          x: px,
-          z: pz,
-          r: size * 0.94,
-          minY: y,
-          maxY: y + size * SHAPES[kind].squash[1] * 1.02,
-        });
-      }
+      if (size > 0.55) solid.push(kind, buckets[kind].length - 1);
     }
     for (let m = 0; m < 9; m++) {
       const a = rng() * 6.28;
@@ -301,7 +301,7 @@ export function scatterRocks(
     put(pebbles, x, z, 0.03 + Math.pow(rng(), 3) * 0.16, terrainHeightAt(x, z), 0.25);
   }
 
-  // Crags breaking the foothill skyline outside the playable area.
+  // Crags breaking the foothill skyline.
   for (let i = 0; i < 900; i++) {
     const a = rng() * 6.28;
     const r = 82 + Math.pow(rng(), 1.6) * 150;
@@ -311,7 +311,8 @@ export function scatterRocks(
     const y = terrainProfileAt(x, z);
     const slope = Math.hypot(terrainProfileAt(x + 2, z) - y, terrainProfileAt(x, z + 2) - y) / 2;
     if (rng() > 0.05 + slope * 0.7) continue;
-    put(buckets, x, z, (1.1 + rng() * 2.6) * (r > 130 ? 1.7 : 1), y, 0.4);
+    const kind = put(buckets, x, z, (1.1 + rng() * 2.6) * (r > 130 ? 1.7 : 1), y, 0.4);
+    if (r < SOLID_RADIUS) solid.push(kind, buckets[kind].length - 1);
   }
 
   // Hand-placed boulders dressing the northern bend and the verge opposite Old Fort.
@@ -328,22 +329,34 @@ export function scatterRocks(
   ]) {
     const y = terrainHeightAt(x, z);
     const kind = put(buckets, x, z, size, y, 0.36);
-    if (size > 0.55) {
-      colliders.push({
-        kind: 'cylinder',
-        x,
-        z,
-        r: size * 0.94,
-        minY: y,
-        maxY: y + size * SHAPES[kind].squash[1] * 1.02,
-      });
-    }
+    if (size > 0.55) solid.push(kind, buckets[kind].length - 1);
   }
 
   const material = createRockMaterial();
+  const silhouettes = SHAPES.map((shape) => createRock(shape, 6));
+  for (let i = 0; i < solid.length; i += 2) {
+    const item = buckets[solid[i]][solid[i + 1]];
+    let collider = fitHullCollider(silhouettes[solid[i]], fieldItemMatrix(item));
+    // Seat it in the slope: no daylight, and no crawl space, under the downhill side.
+    let lowest = Infinity;
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      const reach = collider.r * 0.75;
+      lowest = Math.min(
+        lowest,
+        terrainHeightAt(item.x + Math.cos(a) * reach, item.z + Math.sin(a) * reach),
+      );
+    }
+    const lift = collider.minY - (lowest - 0.35);
+    if (lift > 0) {
+      item.y -= lift;
+      collider = fitHullCollider(silhouettes[solid[i]], fieldItemMatrix(item));
+    }
+    colliders.push(collider);
+  }
   SHAPES.forEach((shape, i) => {
     const high = createRock(shape, 13);
-    const mid = createRock(shape, 6);
+    const mid = silhouettes[i];
     const low = createRock(shape, 2);
     if (buckets[i].length) {
       director.add(

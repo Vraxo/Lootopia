@@ -28,7 +28,7 @@ import {
 import { yieldToUI } from './game/loadingScreen';
 import { movePlayer } from './game/movement';
 import { clamp } from './game/math';
-import { drawMap, setMapOpen as setMapOpenImpl } from './game/minimap';
+import { drawMap, drawMinimap, placeNameAt, setMapOpen as setMapOpenImpl } from './game/minimap';
 import {
   collectPickup as collectPickupImpl,
   reload as reloadImpl,
@@ -44,8 +44,9 @@ import {
   setRemotePeers as setRemotePeersImpl,
   tickPeers,
 } from './game/peers';
-import { updateStorm } from './game/storm';
-import type { Actor, GameConfig, NetworkPeer, Pickup } from './game/types';
+import { stormDepth, updateStorm } from './game/storm';
+import { STORM_HOLD, STORM_START_RADIUS } from './game/stormRules';
+import type { Actor, GameConfig, HudCallback, NetworkPeer, Pickup } from './game/types';
 export type { GameConfig, NetworkPeer, Playlist } from './game/types';
 
 export class IslandGame {
@@ -99,8 +100,8 @@ export class IslandGame {
   paused = false;
   private loading = false;
   elapsed = 0;
-  nextStorm = 65;
-  stormRadius = 56;
+  nextStorm = STORM_HOLD;
+  stormRadius = STORM_START_RADIUS;
   stormDamageTimer = 0;
   island: IslandWorld | null = null;
   lobbyStage: THREE.Group | null = null;
@@ -115,17 +116,7 @@ export class IslandGame {
   elims = 0;
   lastNetwork = 0;
   peerActors = new Map<string, Actor>();
-  private onHUD: (value: {
-    health: number;
-    shield: number;
-    ammo: number;
-    reserve: number;
-    weapon: number;
-    remaining: number;
-    elims: number;
-    time: number;
-    storm: number;
-  }) => void = () => {};
+  private onHUD: HudCallback = () => {};
   onEvent: (kind: 'hit' | 'elim' | 'damage' | 'reload' | 'storm', message: string) => void =
     () => {};
   private onFinish: (won: boolean) => void = () => {};
@@ -263,8 +254,14 @@ export class IslandGame {
     playRemoteShotImpl(this, x, z, yaw, pitch, id);
   }
 
-  applyRemoteDamage(damage: number, health: number, shield: number, eliminated: boolean) {
-    applyRemoteDamageImpl(this, damage, health, shield, eliminated);
+  applyRemoteDamage(
+    damage: number,
+    health: number,
+    shield: number,
+    eliminated: boolean,
+    storm = false,
+  ) {
+    applyRemoteDamageImpl(this, damage, health, shield, eliminated, storm);
   }
 
   setRemotePeers(peers: NetworkPeer[]) {
@@ -291,6 +288,7 @@ export class IslandGame {
         this.scene.environmentIntensity = ISLAND_ENV_INTENSITY;
         this.island?.update(0, 0, this.player ? this.player.root.position : null, this.camera);
         this.faceBillboards();
+        drawMinimap(this); // surveys the island on first use, so do it before the drop
         try {
           if (typeof this.renderer.compileAsync === 'function') {
             await this.renderer.compileAsync(this.scene, this.camera);
@@ -507,6 +505,7 @@ export class IslandGame {
   }
 
   syncHUD() {
+    const at = this.player?.root.position ?? { x: 0, z: 0 };
     this.onHUD({
       health: this.health,
       shield: this.shield,
@@ -520,6 +519,9 @@ export class IslandGame {
       elims: this.elims,
       time: this.elapsed,
       storm: this.nextStorm - this.elapsed,
+      stormRadius: this.stormRadius,
+      stormDepth: stormDepth(at, this.stormRadius),
+      place: placeNameAt(at.x, at.z, this.stormRadius),
     });
   }
   updateElimUI() {
@@ -555,6 +557,7 @@ export class IslandGame {
       }
     });
     if (this.mapOpen) drawMap(this);
+    if (this.active) drawMinimap(this);
     updatePickupPrompt(this);
     if (this.lobby) {
       this.elapsed += dt;

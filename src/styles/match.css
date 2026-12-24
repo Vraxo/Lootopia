@@ -87,8 +87,19 @@
   color: #ffd665;
   margin-right: 6px;
 }
+.storm-warning em {
+  font-style: normal;
+}
 .storm-warning b {
   margin-left: 10px;
+}
+.storm-warning.caught {
+  background: #1d1446e6;
+  border-color: #a99bff;
+  color: #ece8ff;
+}
+.storm-warning.caught span {
+  color: #c3b8ff;
 }
 .elimination-feed {
   position: absolute;

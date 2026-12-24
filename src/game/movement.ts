@@ -1,7 +1,8 @@
 import { audio } from '../audio';
-import { smoothDampAngle, wrapAngle } from './math';
+import { clamp, smoothDampAngle, wrapAngle } from './math';
 import type { PhysicsWorld } from './physics';
 import type { Actor } from './types';
+import { SEA_LEVEL, WADE_DEPTH } from './world/terrainHeight';
 
 export interface MovementHost {
   player: Actor | null;
@@ -39,7 +40,10 @@ export function movePlayer(host: MovementHost, dt: number) {
   // ADS-walk tier. Sliding still cancels ADS.
   const sprinting = shiftHeld && (x !== 0 || z !== 0) && !crouched && !host.aiming;
   if (sliding) host.aiming = false;
-  const speed = sliding ? 14.5 : crouched ? 3.8 : sprinting ? 12.5 : host.aiming ? 4.2 : 8.0;
+  // Water drags once it is over the knees.
+  const wading = 1 - 0.55 * clamp((SEA_LEVEL - 0.35 - p.y) / (WADE_DEPTH - 0.35), 0, 1);
+  const speed =
+    (sliding ? 14.5 : crouched ? 3.8 : sprinting ? 12.5 : host.aiming ? 4.2 : 8.0) * wading;
   host.crouched = crouched;
   host.player.sprinting = sprinting;
   host.player.crouched = crouched;
@@ -78,17 +82,13 @@ export function movePlayer(host: MovementHost, dt: number) {
   const accelBlend = 1 - Math.exp(-(sliding ? 14 : 9) * dt);
   host.moveVelocityX += (desiredVelX - host.moveVelocityX) * accelBlend;
   host.moveVelocityZ += (desiredVelZ - host.moveVelocityZ) * accelBlend;
-  if (
-    !x &&
-    !z &&
-    !sliding &&
-    Math.hypot(host.moveVelocityX, host.moveVelocityZ) < 0.35
-  ) {
+  if (!x && !z && !sliding && Math.hypot(host.moveVelocityX, host.moveVelocityZ) < 0.35) {
     host.moveVelocityX = 0;
     host.moveVelocityZ = 0;
   }
   // Capsule physics: substepped integration with wall sliding,
-  // step-up/ground support, gravity, and the island radius bound.
+  // step-up/ground support and gravity. The island has no edge to
+  // bump into: the storm is what keeps players in.
   // The gait below follows the ACTUAL velocity achieved, so
   // pushing into a wall no longer plays a walk cycle in place.
   const res = host.physics!.moveBody(
@@ -96,7 +96,7 @@ export function movePlayer(host: MovementHost, dt: number) {
     host.player,
     { x: host.moveVelocityX, z: host.moveVelocityZ },
     dt,
-    { height: sliding ? 1.05 : crouched ? 1.3 : 1.8, worldRadius: 78 },
+    { height: sliding ? 1.05 : crouched ? 1.3 : 1.8 },
   );
   host.moveVelocityX = res.velX;
   host.moveVelocityZ = res.velZ;
@@ -158,8 +158,7 @@ export function movePlayer(host: MovementHost, dt: number) {
     // does not toggle on/off mid-turn while the mouse keeps moving.
     if (!host.stationTurnActive && Math.abs(deviation) > MOUSE_TURN_THRESHOLD)
       host.stationTurnActive = true;
-    else if (host.stationTurnActive && Math.abs(deviation) < 0.08)
-      host.stationTurnActive = false;
+    else if (host.stationTurnActive && Math.abs(deviation) < 0.08) host.stationTurnActive = false;
     if (host.stationTurnActive) {
       targetRotation = host.yaw;
       smoothTime = 0.16;

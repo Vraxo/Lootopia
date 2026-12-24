@@ -146,7 +146,7 @@
           <button id="leave-game" class="leave-button">LEAVE MATCH</button>
         </div>
         <div class="storm-warning hidden" id="storm-warning">
-          <span>⚠</span> STORM EYE SHRINKING <b id="storm-clock">00:18</b>
+          <span>⚠</span><em id="storm-text">STORM EYE SHRINKING</em><b id="storm-clock">00:18</b>
         </div>
         <div class="elimination-feed" id="feed">
           <span>ISLAND STATUS</span><b>YOU'RE IN. FIND A WEAPON.</b>
@@ -156,14 +156,11 @@
         <div id="pickup-hint" class="pickup-hint hidden">E · PICK UP ITEM</div>
         <div class="minimap-wrap">
           <div class="minimap">
-            <div class="map-land"></div>
-            <div class="map-grid"></div>
-            <div class="map-zone"></div>
-            <div class="map-player">▲</div>
-            <span class="map-label map-label-a">WILDS</span
-            ><span class="map-label map-label-b">OLD FORT</span>
+            <canvas id="minimap-canvas" width="320" height="260"></canvas>
           </div>
-          <div class="map-caption"><span>THE WILDS</span><small>STORM EYE · 260M</small></div>
+          <div class="map-caption">
+            <span id="map-place">THE ISLAND</span><small id="map-storm">STORM EYE · 56M</small>
+          </div>
         </div>
         <div id="world-map" class="world-map hidden">
           <div class="world-map-head">

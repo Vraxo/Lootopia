@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLSL_NOISE } from './surface/materials';
+import { GLSL_STORM_PATH, stormUniforms } from './surface/stormFog';
 import { cloudTexture } from './surface/worldTextures';
 
 export const SUN_POS = new THREE.Vector3(-32, 52, 25);
@@ -18,8 +19,11 @@ const SKY_FRAGMENT = /* glsl */ `
   uniform float uDisc;
   uniform float uHasClouds;
   uniform sampler2D uClouds;
+  uniform vec4 uStorm;
+  uniform vec3 uStormColor;
   varying vec3 vWorldDir;
   ${GLSL_NOISE}
+  ${GLSL_STORM_PATH}
 
   void main() {
     vec3 dir = normalize(vWorldDir);
@@ -73,6 +77,15 @@ const SKY_FRAGMENT = /* glsl */ `
     sky = dir.y < 0.0 ? ground : sky;
     // Ambient capture: skylight reaching the ground is less saturated than the dome itself.
     if (uDisc < 0.5) sky = mix(sky, vec3(dot(sky, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.05, 1.0, 0.94), 0.38);
+    // The storm fills the air outside the eye up to a ragged ceiling.
+    if (uDisc > 0.5 && uStorm.x > 0.0) {
+      vec2 q = dir.xz / (max(dir.y, 0.0) + 0.22);
+      float churn = wFbm(q * 1.7 + vec2(uStorm.w * 0.05, uStorm.w * 0.03)) - 0.5;
+      float ceiling = 78.0 + churn * 40.0 - cameraPosition.y;
+      vec3 ray = dir * min(520.0, ceiling / max(dir.y, 0.02));
+      float murk = uStorm.z * (1.0 - exp(-stormPath(cameraPosition.xz, ray, uStorm.x) * uStorm.y));
+      sky = mix(sky, uStormColor * (1.0 + churn * 1.5), murk);
+    }
     gl_FragColor = vec4(sky, 1.0);
   }
 `;
@@ -91,6 +104,7 @@ function createSkyMaterial(disc: number) {
       uDisc: { value: disc },
       uClouds: cloudTexture,
       uHasClouds: { value: 0 },
+      ...stormUniforms,
     },
     vertexShader: /* glsl */ `
       varying vec3 vWorldDir;

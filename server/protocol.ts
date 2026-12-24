@@ -23,7 +23,9 @@ export type Player = {
   health: number;
   shield: number;
   alive: boolean;
-  joined: number;
+  /** When this player's storm clock started: the drop, or joining until the client is ready. */
+  stormStart: number;
+  ready: boolean;
   lastStateAt: number;
   lastShotAt: number;
   lastStormDamageAt: number;

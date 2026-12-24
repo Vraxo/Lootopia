@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLSL_NOISE } from './surface/materials';
-import { SEA_LEVEL, terrainHeightAt, terrainProfileAt } from './terrainHeight';
+import { SEA_LEVEL, terrainProfileAt } from './terrainHeight';
 
 const SEABED_SIZE = 192;
 const SEABED_EXTENT = 720;
@@ -88,18 +88,7 @@ function createSeaMaterial(uTime: { value: number }) {
   return material;
 }
 
-/** Ring that hugs the ground at `radius`, so the storm edge stays readable on hills. */
-export function createStormRingGeometry(radius: number): THREE.BufferGeometry {
-  const geometry = new THREE.TorusGeometry(radius, 0.22, 8, 220);
-  const position = geometry.getAttribute('position') as THREE.BufferAttribute;
-  for (let i = 0; i < position.count; i++) {
-    // The mesh is pitched +90 degrees: local (x, y, z) maps to world (x, -z, y).
-    position.setZ(i, position.getZ(i) - terrainHeightAt(position.getX(i), position.getY(i)));
-  }
-  return geometry;
-}
-
-/** Open sea with depth colour, foam and sky reflections, plus the storm boundary ring. */
+/** Open sea with depth colour, foam and sky reflections. */
 export function buildBackdrop(group: THREE.Group) {
   const uTime = { value: 0 };
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(1900, 1900), createSeaMaterial(uTime));
@@ -108,14 +97,6 @@ export function buildBackdrop(group: THREE.Group) {
   sea.name = 'sea';
   group.add(sea);
 
-  const ring = new THREE.Mesh(
-    createStormRingGeometry(58),
-    new THREE.MeshBasicMaterial({ color: 0x78d6e8, transparent: true, opacity: 0.42 }),
-  );
-  ring.rotation.x = Math.PI / 2;
-  ring.position.y = 0.35;
-  ring.name = 'stormRing';
-  group.add(ring);
   return {
     update(elapsed: number) {
       uTime.value = elapsed;

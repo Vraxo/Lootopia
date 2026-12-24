@@ -8,7 +8,13 @@ export interface HudState {
   remaining: number;
   elims: number;
   time: number;
+  /** Seconds until the eye next shrinks. */
   storm: number;
+  stormRadius: number;
+  /** Metres the player stands beyond the storm wall; negative inside the eye. */
+  stormDepth: number;
+  /** Name of the area the player is in. */
+  place: string;
 }
 
 export type GameEventKind = 'hit' | 'elim' | 'damage' | 'reload' | 'storm';

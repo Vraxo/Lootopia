@@ -13,57 +13,10 @@
   background: #70866a;
   box-shadow: 0 4px 18px #0007;
 }
-.map-land {
-  position: absolute;
-  inset: -20px;
-  background:
-    radial-gradient(ellipse at 33% 34%, #c0ae70 0 8%, transparent 8.5%),
-    radial-gradient(ellipse at 73% 62%, #9a8d5d 0 9%, transparent 9.5%),
-    radial-gradient(ellipse at 39% 74%, #769166 0 12%, transparent 12.5%),
-    linear-gradient(30deg, transparent 40%, #b5a572 41% 44%, transparent 45%),
-    linear-gradient(150deg, transparent 40%, #d0c38a 41% 44%, transparent 45%), #6f8f68;
-  transform: rotate(-12deg);
-}
-.map-grid {
-  position: absolute;
-  inset: 0;
-  background-image:
-    linear-gradient(#ffffff19 1px, transparent 1px),
-    linear-gradient(90deg, #ffffff19 1px, transparent 1px);
-  background-size: 32px 32px;
-}
-.map-zone {
-  position: absolute;
-  width: 76px;
-  height: 76px;
-  border: 2px solid #e8edffcc;
-  border-radius: 50%;
-  left: 36px;
-  top: 27px;
-  box-shadow: 0 0 0 200px #5067893c;
-}
-.map-player {
-  position: absolute;
-  left: 78px;
-  top: 57px;
-  color: #fff;
-  font-size: 15px;
-  text-shadow: 0 0 6px #ffea64;
-}
-.map-label {
-  position: absolute;
-  color: #fffa;
-  font-size: 6px;
-  font-weight: 800;
-  letter-spacing: 1px;
-}
-.map-label-a {
-  left: 8px;
-  top: 27px;
-}
-.map-label-b {
-  right: 7px;
-  bottom: 20px;
+#minimap-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 .map-caption {
   display: flex;

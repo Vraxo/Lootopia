@@ -6,7 +6,8 @@
 // visible as constant character jitter. Vertical motion is therefore
 // resolved analytically in PhysicsWorld.moveBody; this test guards it.)
 import { PhysicsWorld } from '../src/game/physics.ts';
-import { terrainHeightAt } from '../src/game/world/terrainHeight.ts';
+import { stormDamageAt, stormRadiusAt } from '../src/game/stormRules.ts';
+import { terrainHeightAt, walkHeightAt } from '../src/game/world/terrainHeight.ts';
 
 let failures = 0;
 const check = (name: string, cond: boolean, extra = '') => {
@@ -34,7 +35,7 @@ const world = PhysicsWorld.create([
 // collision-free fallback let everyone sink through raised surfaces.
 {
   const fb = (pos: any, st: any, vx: number, vz: number, dt = 1 / 60, height = 1.8) =>
-    world.moveBody(pos, st, { x: vx, z: vz }, dt, { height, worldRadius: 78 });
+    world.moveBody(pos, st, { x: vx, z: vz }, dt, { height });
   const pos = { x: 0, y: 0, z: 0 };
   const st = { velY: 0, grounded: false };
   for (let i = 0; i < 60; i++) fb(pos, st, 0, 4);
@@ -86,7 +87,7 @@ const world = PhysicsWorld.create([
 await world.ready;
 
 const step = (pos: any, st: any, vx: number, vz: number, dt = 1 / 60, height = 1.8) =>
-  world.moveBody(pos, st, { x: vx, z: vz }, dt, { height, worldRadius: 78 });
+  world.moveBody(pos, st, { x: vx, z: vz }, dt, { height });
 
 // The live Rapier terrain mesh must ground actors at hill height, not at y=0.
 {
@@ -277,6 +278,87 @@ runFlat('backpedal', 0, -8, { x: 0, y: 0, z: -16 });
     minD >= 0.4 && pos.x < 7,
     `minDist=${minD.toFixed(3)} endX=${pos.x.toFixed(2)}`,
   );
+}
+
+// The storm is the only world limit: running outwards from the centre is never blocked by
+// the edge of the meadow, and the storm alone makes sure nobody gets away with it.
+for (let i = 0; i < 8; i++) {
+  const a = (i / 8) * Math.PI * 2 + 0.2;
+  const pos = { x: Math.cos(a) * 70, y: 0, z: Math.sin(a) * 70 };
+  pos.y = walkHeightAt(pos.x, pos.z) + 0.01;
+  const st = { velY: 0, grounded: true };
+  for (let t = 0; t < 8; t += 1 / 60) step(pos, st, Math.cos(a) * 11, Math.sin(a) * 11);
+  const r = Math.hypot(pos.x, pos.z);
+  check(
+    `open world: runs on past 150 m (${Math.round((a * 180) / Math.PI)} deg)`,
+    r > 150 && pos.y >= walkHeightAt(pos.x, pos.z) - 0.02,
+    `r=${r.toFixed(1)}`,
+  );
+}
+{
+  let health = 150;
+  let r = stormRadiusAt(0);
+  while (health > 0 && r < 1000) {
+    r += 12.5;
+    health -= stormDamageAt(r - stormRadiusAt(0));
+  }
+  check('storm: a sprint straight out is fatal before 150 m', r < 150, `r=${r.toFixed(1)}`);
+}
+
+// Hull collider (boulders, crags): a slab leaning towards the walker stops the body at its
+// visible face, and never lets it through to be ejected on top.
+{
+  const lean = 0.6; // metres the top overhangs the foot
+  const points = new Float32Array(
+    [
+      [-1, 0, -2],
+      [1, 0, -2],
+      [1, 0, 2],
+      [-1, 0, 2],
+      [-1 - lean, 3, -2],
+      [1, 3, -2],
+      [1, 3, 2],
+      [-1 - lean, 3, 2],
+    ].flat(),
+  );
+  const n = Math.hypot(3, lean);
+  const planes = new Float32Array(
+    [
+      [-3 / n, -lean / n, 0, -3 / n],
+      [1, 0, 0, -1],
+      [0, 0, -1, -2],
+      [0, 0, 1, -2],
+      [0, 1, 0, -3],
+      [0, -1, 0, 0],
+    ].flat(),
+  );
+  const hulls = PhysicsWorld.create([
+    { kind: 'hull', x: 3, z: 1, r: 2.7, minY: 0, maxY: 3, points, planes },
+  ]);
+  await hulls.ready;
+  const pos = { x: 0, y: 0.01, z: 1 };
+  const st = { velY: 0, grounded: true };
+  let top = 0;
+  for (let t = 0; t < 2; t += 1 / 60) {
+    hulls.moveBody(pos, st, { x: 6, z: 0 }, 1 / 60, { height: 1.8 });
+    top = Math.max(top, pos.y);
+  }
+  check(
+    'hull: overhang stops the body at its face, no hop',
+    pos.x > 1.05 && pos.x < 1.6 && top < 0.1,
+    `x=${pos.x.toFixed(2)} top=${top.toFixed(2)}`,
+  );
+  const shot = hulls.raycast({ x: 0, y: 1.5, z: 1 }, { x: 1, y: 0, z: 0 }, 10);
+  check(
+    'hull: blocks shots at its face',
+    shot !== null && approx(shot, 2 - lean / 2, 0.02),
+    `hit=${shot?.toFixed(2)}`,
+  );
+  const drop = { x: 3, y: 5, z: 1 };
+  const falling = { velY: 0, grounded: false };
+  for (let t = 0; t < 2; t += 1 / 60)
+    hulls.moveBody(drop, falling, { x: 0, z: 0 }, 1 / 60, { height: 1.8 });
+  check('hull: can be stood on', approx(drop.y, 3.01, 0.02), `y=${drop.y.toFixed(2)}`);
 }
 
 if (failures) {
