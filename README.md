@@ -58,6 +58,25 @@ The server is intentionally small and stateless: room membership is the playlist
 - `launch.cmd` / `npm run launch:desktop` — automatically syncs `node_modules` when `package.json`/`package-lock.json` change or packages/Electron binary are missing, clears stale Vite cache when reinstalling, starts the local multiplayer server (`4173`) + Vite dev server (`5173`), and launches the Electron desktop window (stopping all servers when the window closes).
 - `npm run dist:win` — builds Windows installers/portable executables (`release/Lootopia-*-portable.exe` and NSIS installer).
 
+## World rendering
+
+The island is built from procedural plant, rock and building generators plus a set of KTX2 surface textures (albedo + height, normal, roughness + AO) in `public/assets/world/tex`.
+
+- **Graphics benchmark:** open `/?benchmark` for a fixed camera, field of view, time of day and population, with frame, CPU and (where the browser exposes GPU timers) GPU milliseconds, draw calls and triangles. Other cameras: `/?benchmark=meadow`, `bend`, `village`, `frost`.
+- **Debug channels:** add `&view=albedo`, `normals`, `roughness`, `bakedao`, `shadow`, `ao` or `wireframe`.
+- **Adaptive quality:** `src/game/quality.ts` watches the median frame time and trades resolution, MSAA and vegetation range to hold 60 fps.
+- **Reference captures:** before/after images from the benchmark cameras are in `docs/graphics/`.
+
+To rebuild the textures (Python with numpy, scipy, pillow, numba; Node with `ktx2-encoder` and `sharp`):
+
+```bash
+cd scripts/build-world && mkdir -p out
+python textures.py ../../assets/world-src out
+python foliage.py ../../assets/world-src out
+python clouds.py out
+node encode.mjs out ../../public/assets/world/tex
+```
+
 ## Stylized PBR Asset & Lightmap Pipeline
 
 Drop Blender-authored or CC0 `.glb` world kits (Meshopt/KTX2 supported) into `public/assets/world/` and register them in `public/assets/world/manifest.json` — `src/game/world/assetLoader.ts` automatically loads them, attaches Cascaded Shadow Maps (`CSM`), and binds baked UV2 (`uv1`) lightmaps and AO maps.
@@ -69,5 +88,7 @@ blender --background island.blend --python blender/bake_lightmaps.py -- --out pu
 ```
 
 ## Third-party asset attribution
+
+The painted source textures in `assets/world-src/` were AI-generated for this project; `public/basis/` is the Basis Universal transcoder shipped with Three.js (Apache-2.0).
 
 The bundled `public/assets/ual-armed.glb` derives from `assets/ual-mannequin.glb`, the Quaternius Universal Animation Library mannequin (kept in the repo as the build source, CC0 public domain — see [`assets/UAL-NOTICE.md`](assets/UAL-NOTICE.md)); its mocap locomotion/crouch/slide/jump clips carry generator-authored weapon-hold arm poses (see `scripts/build-character.mjs`). Bundled interface and impact effects are Kenney CC0; footsteps, slide rustle, and weapon reports are synthesized locally because Fortnite's proprietary sound files are not redistributed. See [`public/audio/ATTRIBUTION.md`](public/audio/ATTRIBUTION.md). Font packages carry their respective SIL Open Font Licenses in `node_modules`.

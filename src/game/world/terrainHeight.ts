@@ -1,6 +1,8 @@
 export const TERRAIN_SIZE = 240;
 export const TERRAIN_HALF_SIZE = TERRAIN_SIZE / 2;
-export const TERRAIN_SEGMENTS = 120;
+export const TERRAIN_SEGMENTS = 240;
+/** Mean sea level; the playable island always sits above it. */
+export const SEA_LEVEL = -2.4;
 
 export const POI_CENTERS: ReadonlyArray<readonly [number, number]> = [
   [-31, -19],
@@ -8,6 +10,16 @@ export const POI_CENTERS: ReadonlyArray<readonly [number, number]> = [
   [4, -39],
   [-34, 34],
   [36, -32],
+];
+
+/** Trodden path from the pond shore to the cabin at Frosty Peaks. */
+export const SNOW_PATH: ReadonlyArray<readonly [number, number]> = [
+  [22.6, -18.2],
+  [27.4, -21.5],
+  [32.4, -25.2],
+  [35.2, -28.2],
+  [37.4, -30.6],
+  [39.6, -33.2],
 ];
 
 export const SNOW_CENTER: readonly [number, number] = [36, -32];
@@ -137,14 +149,55 @@ export function roadDistance(x: number, z: number) {
   return best;
 }
 
-/** Distance from (x, z) to the nearest radial dirt trail leading to a POI. */
+const TRAIL_BEND = [1.5, -1.7, 0.7, 1.9, 1.6];
+let cachedTrails: Array<Array<[number, number]>> | null = null;
+
+/** Meandering centerlines of the footpaths that run from the spawn meadow to each POI. */
+export function getTrailPaths(): ReadonlyArray<ReadonlyArray<readonly [number, number]>> {
+  if (cachedTrails) return cachedTrails;
+  cachedTrails = POI_CENTERS.map(([px, pz], t) => {
+    const len = Math.hypot(px, pz);
+    const nx = -pz / len;
+    const nz = px / len;
+    const points: Array<[number, number]> = [];
+    const steps = 14;
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps;
+      const taper = smoothstep(0, 0.25, u) * (1 - smoothstep(0.72, 1, u));
+      const off = Math.sin(u * Math.PI * 2.2 + t * 0.7) * TRAIL_BEND[t] * taper;
+      points.push([px * u + nx * off, pz * u + nz * off]);
+    }
+    return points;
+  });
+  return cachedTrails;
+}
+
+/** Distance from (x, z) to the nearest dirt trail leading to a POI. */
 export function trailDistance(x: number, z: number) {
   let best = Infinity;
-  for (const [px, pz] of POI_CENTERS) {
-    const d = distanceToSegment(x, z, 0, 0, px, pz);
-    if (d < best) best = d;
+  for (const path of getTrailPaths()) {
+    for (let i = 0; i < path.length - 1; i++) {
+      const a = path[i];
+      const b = path[i + 1];
+      const d = distanceToSegment(x, z, a[0], a[1], b[0], b[1]);
+      if (d < best) best = d;
+    }
   }
   return best;
+}
+
+/** Trodden courtyard mask (0..1) with an irregular edge around each village. */
+export function poiYardFactor(x: number, z: number) {
+  let yard = 0;
+  for (let i = 0; i < POI_CENTERS.length; i++) {
+    const [px, pz] = POI_CENTERS[i];
+    if (px === SNOW_CENTER[0] && pz === SNOW_CENTER[1]) continue;
+    const d = Math.hypot(x - px, z - pz);
+    if (d > 17) continue;
+    const ragged = (fbm2D(x * 0.21 + i * 9.1, z * 0.21 - i * 4.3, 3) - 0.5) * 7;
+    yard = Math.max(yard, 1 - smoothstep(6.5, 11.5, d + ragged));
+  }
+  return yard;
 }
 
 /** Snow biome mask: 1 inside Frosty Peaks, fading smoothly to 0 around radius 19. */
@@ -168,16 +221,15 @@ export function nearestPoiDistance(x: number, z: number) {
  * Used to keep grass and wildflowers naturally framing buildings and paths.
  */
 export function meadowGrassFactor(x: number, z: number) {
-  const r = Math.hypot(x, z);
-  let factor = 1 - smoothstep(69, 80, r);
-  factor *= 1 - snowFactor(x, z);
-  factor *= smoothstep(ROAD_WIDTH * 0.48, ROAD_WIDTH * 0.72, roadDistance(x, z));
-  factor *= smoothstep(1.0, 2.35, trailDistance(x, z));
-  // Clear core of non-snow POI pads softly so flowers creep right up to edges
-  for (let i = 0; i < 4; i++) {
-    const [px, pz] = POI_CENTERS[i];
-    factor *= smoothstep(10.5, 15.2, Math.hypot(x - px, z - pz));
-  }
+  return meadowGrassFactorFrom(x, z, roadDistance(x, z), trailDistance(x, z));
+}
+
+/** Same mask for callers that already know the road/trail distances (baked maps). */
+export function meadowGrassFactorFrom(x: number, z: number, road: number, trail: number) {
+  let factor = 1 - snowFactor(x, z);
+  factor *= smoothstep(ROAD_WIDTH * 0.55, ROAD_WIDTH * 0.86, road);
+  factor *= smoothstep(0.75, 2.1, trail);
+  factor *= 1 - poiYardFactor(x, z);
   return factor;
 }
 
@@ -198,25 +250,147 @@ export function purpleFlowerMask(x: number, z: number) {
   return patch * meadowGrassFactor(x, z);
 }
 
-/** Smooth profile sampled into the shared visual and collision mesh. */
-function terrainProfileAt(x: number, z: number) {
-  let flatness = 1;
-  for (const [px, pz] of POI_CENTERS) {
-    flatness = Math.min(flatness, smoothstep(13, 25, Math.hypot(x - px, z - pz)));
-    // Keep the handcrafted trails level with their POI pads while the
-    // surrounding land rolls into low, walkable hills.
-    flatness = Math.min(flatness, smoothstep(1.5, 5, distanceToSegment(x, z, 0, 0, px, pz)));
-  }
+/** Coastline: the sea lies to the south-west, rolling hill country everywhere else. */
+const SEA_DIR_X = -0.52;
+const SEA_DIR_Z = -0.854;
 
+/** Signed distance out to sea (negative inland). */
+export function seaDistance(x: number, z: number) {
+  const along = x * SEA_DIR_Z - z * SEA_DIR_X;
+  const shore = 93 + (fbm2D(along * 0.017 + 3.7, 1.3, 3) - 0.5) * 34 + along * along * 0.0009;
+  return x * SEA_DIR_X + z * SEA_DIR_Z - shore;
+}
+
+/** Scenery beyond the walkable radius: shore, foothills and far ridgelines. */
+function sceneryHeightAt(x: number, z: number) {
+  const r = Math.hypot(x, z);
+  const broad = fbm2D(x * 0.0072 + 13.1, z * 0.0072 - 5.7, 4);
+  const detail = fbm2D(x * 0.031 - 2.2, z * 0.031 + 8.4, 4);
+  const lift = smoothstep(84, 290, r);
+  const amp = 6 + 88 * lift * (0.45 + 0.55 * smoothstep(0.3, 0.7, broad));
+  let h = 0.8 + amp * Math.pow(Math.max(0, broad * 0.78 + detail * 0.22 - 0.16), 1.55) * 1.7;
+  // Weathered crags break the skyline of the nearer foothills.
+  const crag = smoothstep(0.6, 0.76, fbm2D(x * 0.045 + 31.7, z * 0.045 + 2.9, 3));
+  h += crag * (1.5 + 5 * detail) * smoothstep(84, 100, r) * (1 - 0.4 * lift);
+  // Long, worn ridgelines close the view behind the hills.
+  const range = smoothstep(240, 640, r);
+  if (range > 0) {
+    const n = fbm2D(x * 0.0031 + 41.2, z * 0.0031 - 17.6, 3) * 2 - 1;
+    const crest = 1 - Math.sqrt(n * n + 0.012);
+    h += range * (6 + 74 * crest * (0.35 + 0.95 * broad));
+  }
+  const sea = seaDistance(x, z);
+  const cliff = smoothstep(0.45, 0.62, fbm2D(x * 0.024 - 8.1, z * 0.024 + 4.4, 2));
+  const shoreT = smoothstep(-20 + cliff * 14, 14 - cliff * 6, sea);
+  h = h * (1 - shoreT) + (SEA_LEVEL - 5) * shoreT;
+  // Headlands on the far side of the bay close the horizon.
+  const across = smoothstep(175, 300, sea);
+  h += across * (6 + 78 * Math.pow(broad, 1.4));
+  return h;
+}
+
+/** Natural ground before the road bed is graded into it. */
+function naturalHeightAt(x: number, z: number) {
+  const r = Math.hypot(x, z);
+  let poiFlat = 1;
+  let poiNear = Infinity;
+  for (const [px, pz] of POI_CENTERS) {
+    const d = Math.hypot(x - px, z - pz);
+    poiNear = Math.min(poiNear, d);
+    poiFlat = Math.min(poiFlat, smoothstep(13, 25, d));
+  }
+  const trail = r < 110 ? trailDistance(x, z) : 99;
+  // Trails stay level with the POI yards while the land beside them rolls into hills.
+  const flatness = Math.min(poiFlat, smoothstep(1.5, 5.5, trail));
   const rolling =
     0.9 * (1 - Math.cos(x * 0.04) * Math.cos(z * 0.04)) +
     0.25 * (1 - Math.cos((x - z) * 0.09)) +
     0.12 * (1 - Math.cos((x + z) * 0.13));
-  return rolling * flatness;
+  const open = smoothstep(16, 32, poiNear) * smoothstep(4, 15, trail) * smoothstep(10, 26, r);
+  const knoll = smoothstep(0.4, 0.78, fbm2D(x * 0.036 + 5.3, z * 0.036 + 19.4, 3));
+  const lumps = (fbm2D(x * 0.17 - 4.1, z * 0.17 + 7.7, 3) - 0.35) * 0.5;
+  const inner = Math.max(0, rolling * flatness + open * (knoll * 3.1 + lumps));
+  const outer = smoothstep(77, 97, r);
+  return outer <= 0 ? inner : inner * (1 - outer) + sceneryHeightAt(x, z) * outer;
+}
+
+let roadProfile: Float64Array | null = null;
+
+/** Smoothed elevation of the road centerline, so the carriageway never undulates with the turf. */
+function getRoadProfile() {
+  if (roadProfile) return roadProfile;
+  const samples = getRoadSamples(200);
+  let heights = Float64Array.from(samples, ([x, z]) => naturalHeightAt(x, z));
+  for (let pass = 0; pass < 14; pass++) {
+    const next = new Float64Array(heights.length);
+    for (let i = 0; i < heights.length; i++) {
+      const l = heights[(i - 1 + heights.length) % heights.length];
+      const r = heights[(i + 1) % heights.length];
+      next[i] = heights[i] * 0.4 + (l + r) * 0.3;
+    }
+    heights = next;
+  }
+  // Level crossings: the road meets footpaths and village greens at their own grade.
+  for (let i = 0; i < heights.length; i++) {
+    const [x, z] = samples[i];
+    let level = smoothstep(2.5, 10, trailDistance(x, z));
+    for (const [px, pz] of POI_CENTERS) {
+      level = Math.min(level, smoothstep(13, 24, Math.hypot(x - px, z - pz)));
+    }
+    heights[i] *= level;
+  }
+  roadProfile = heights;
+  return heights;
+}
+
+/** Terrain profile sampled into the shared visual and gameplay grid. */
+export function terrainProfileAt(x: number, z: number) {
+  const natural = naturalHeightAt(x, z);
+  if (Math.abs(x) > 40 || Math.abs(z) > 48) return natural;
+  const samples = getRoadSamples(200);
+  const heights = getRoadProfile();
+  let best = Infinity;
+  let bed = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const j = (i + 1) % samples.length;
+    const [ax, az] = samples[i];
+    const dx = samples[j][0] - ax;
+    const dz = samples[j][1] - az;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+    const d = Math.hypot(x - ax - dx * t, z - az - dz * t);
+    if (d < best) {
+      best = d;
+      bed = heights[i] * (1 - t) + heights[j] * t;
+    }
+  }
+  const grade = smoothstep(2.9, 6.2, best);
+  return bed * (1 - grade) + natural * grade;
+}
+
+let heightGrid: Float32Array | null = null;
+
+/** Lazily evaluated 1 m height lattice shared by rendering, placement and physics queries. */
+export function getHeightGrid() {
+  if (heightGrid) return heightGrid;
+  const side = TERRAIN_SEGMENTS + 1;
+  const step = TERRAIN_SIZE / TERRAIN_SEGMENTS;
+  const grid = new Float32Array(side * side);
+  for (let iz = 0; iz < side; iz++) {
+    for (let ix = 0; ix < side; ix++) {
+      grid[iz * side + ix] = terrainProfileAt(
+        -TERRAIN_HALF_SIZE + ix * step,
+        -TERRAIN_HALF_SIZE + iz * step,
+      );
+    }
+  }
+  heightGrid = grid;
+  return grid;
 }
 
 /** Exact piecewise-linear height of the triangulated terrain surface. */
 export function terrainHeightAt(x: number, z: number) {
+  const grid = heightGrid ?? getHeightGrid();
+  const side = TERRAIN_SEGMENTS + 1;
   const step = TERRAIN_SIZE / TERRAIN_SEGMENTS;
   const gx = (x + TERRAIN_HALF_SIZE) / step;
   const gz = (z + TERRAIN_HALF_SIZE) / step;
@@ -224,15 +398,12 @@ export function terrainHeightAt(x: number, z: number) {
   const iz = Math.max(0, Math.min(TERRAIN_SEGMENTS - 1, Math.floor(gz)));
   const fx = Math.max(0, Math.min(1, gx - ix));
   const fz = Math.max(0, Math.min(1, gz - iz));
-  const x0 = -TERRAIN_HALF_SIZE + ix * step;
-  const z0 = -TERRAIN_HALF_SIZE + iz * step;
-  const a = terrainProfileAt(x0, z0);
-  const b = terrainProfileAt(x0 + step, z0);
-  const c = terrainProfileAt(x0, z0 + step);
-  const d = terrainProfileAt(x0 + step, z0 + step);
+  const row = iz * side + ix;
+  const b = grid[row + 1];
+  const c = grid[row + side];
   return fx + fz <= 1
-    ? a * (1 - fx - fz) + b * fx + c * fz
-    : b * (1 - fz) + c * (1 - fx) + d * (fx + fz - 1);
+    ? grid[row] * (1 - fx - fz) + b * fx + c * fz
+    : b * (1 - fz) + c * (1 - fx) + grid[row + side + 1] * (fx + fz - 1);
 }
 
 /** Unit surface normal at (x, z) via central differences. */
@@ -247,43 +418,4 @@ export function terrainNormalAt(x: number, z: number): [number, number, number] 
   const nz = hd - hu;
   const len = Math.hypot(nx, ny, nz) || 1;
   return [nx / len, ny / len, nz / len];
-}
-
-/** Triangle mesh data; use the same grid for rendering and Rapier collision. */
-export function createTerrainGrid() {
-  const side = TERRAIN_SEGMENTS + 1;
-  const positions = new Float32Array(side * side * 3);
-  const indices = new Uint32Array(TERRAIN_SEGMENTS * TERRAIN_SEGMENTS * 6);
-  const step = TERRAIN_SIZE / TERRAIN_SEGMENTS;
-
-  for (let iz = 0; iz < side; iz++) {
-    const z = -TERRAIN_HALF_SIZE + iz * step;
-    for (let ix = 0; ix < side; ix++) {
-      const x = -TERRAIN_HALF_SIZE + ix * step;
-      const vertex = iz * side + ix;
-      const offset = vertex * 3;
-      positions[offset] = x;
-      positions[offset + 1] = terrainProfileAt(x, z);
-      positions[offset + 2] = z;
-    }
-  }
-
-  let cursor = 0;
-  for (let iz = 0; iz < TERRAIN_SEGMENTS; iz++) {
-    for (let ix = 0; ix < TERRAIN_SEGMENTS; ix++) {
-      const a = iz * side + ix;
-      const b = a + 1;
-      const c = a + side;
-      const d = c + 1;
-      // Counter-clockwise when viewed from above (upward-facing normals).
-      indices[cursor++] = a;
-      indices[cursor++] = c;
-      indices[cursor++] = b;
-      indices[cursor++] = b;
-      indices[cursor++] = c;
-      indices[cursor++] = d;
-    }
-  }
-
-  return { positions, indices, side };
 }

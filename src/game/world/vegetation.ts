@@ -1,3 +1,3 @@
-export { scatterPines } from './vegetation/broadleafTrees';
-export { makePine, makeSnowPine } from './vegetation/pines';
-export { scatterRocks } from './vegetation/rocks';
+export { buildForest, buildSnowSpruces } from './vegetation/forest';
+export { VegetationDirector } from './vegetation/instanceField';
+export { createIceShard, createSnowRocks, scatterRocks } from './vegetation/rocks';

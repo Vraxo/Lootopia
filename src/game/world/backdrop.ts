@@ -1,115 +1,124 @@
 import * as THREE from 'three';
-import type { Collider } from '../physics';
-import { createRng } from './terrainHeight';
-import { createRockTexture } from './textures';
+import { GLSL_NOISE } from './surface/materials';
+import { SEA_LEVEL, terrainHeightAt, terrainProfileAt } from './terrainHeight';
 
-/** Low sculpted coastal bluffs leaving wide scenic ocean and sky vistas around the island. */
-export function buildCoastalBluffs(group: THREE.Group, colliders: Collider[]) {
-  const rockTex = createRockTexture();
-  const rng = createRng(4419);
-  for (let i = 0; i < 24; i++) {
-    const a = (i / 24) * Math.PI * 2;
-    const r = 82 + rng() * 8;
-    const h = 3.8 + rng() * 5.0;
-    // Leave wide scenic coastal gaps along the cardinal axes (+Z spawn vista, -Z, ±X)
-    const isVistaGap = i % 3 === 1 || Math.abs(Math.sin(a)) < 0.28 || Math.abs(Math.cos(a)) < 0.28;
-    if (isVistaGap) continue;
-    const cliffGeo = new THREE.DodecahedronGeometry(10, 1);
-    const cp = cliffGeo.getAttribute('position') as THREE.BufferAttribute;
-    cliffGeo.computeVertexNormals();
-    const cn = cliffGeo.getAttribute('normal') as THREE.BufferAttribute;
-    const cCols = new Float32Array(cp.count * 3);
-    const baseRock = new THREE.Color(i % 3 === 0 ? 0x9b8c76 : 0x827d73);
-    const capMoss = new THREE.Color(0x5ea13e);
-    const cTmp = new THREE.Color();
-    for (let v = 0; v < cp.count; v++) {
-      const ny = cn.getY(v);
-      cTmp.copy(baseRock).lerp(capMoss, Math.max(0, Math.min(1, (ny - 0.58) / 0.25)) * 0.8);
-      cCols[v * 3] = cTmp.r;
-      cCols[v * 3 + 1] = cTmp.g;
-      cCols[v * 3 + 2] = cTmp.b;
+const SEABED_SIZE = 192;
+const SEABED_EXTENT = 720;
+
+/** Coarse bathymetry so the water knows how deep it is at the shoreline. */
+function bakeSeabed() {
+  const data = new Uint16Array(SEABED_SIZE * SEABED_SIZE);
+  for (let iz = 0; iz < SEABED_SIZE; iz++) {
+    for (let ix = 0; ix < SEABED_SIZE; ix++) {
+      const x = ((ix + 0.5) / SEABED_SIZE - 0.5) * SEABED_EXTENT;
+      const z = ((iz + 0.5) / SEABED_SIZE - 0.5) * SEABED_EXTENT;
+      data[iz * SEABED_SIZE + ix] = THREE.DataUtils.toHalfFloat(
+        Math.max(-8, Math.min(8, terrainProfileAt(x, z))),
+      );
     }
-    cliffGeo.setAttribute('color', new THREE.BufferAttribute(cCols, 3));
-
-    const rock = new THREE.Mesh(
-      cliffGeo,
-      new THREE.MeshStandardMaterial({
-        map: rockTex,
-        vertexColors: true,
-        roughness: 0.96,
-      }),
-    );
-    const sx = 0.85 + rng() * 0.65;
-    const sz = 0.9 + rng() * 0.85;
-    rock.scale.set(sx, h / 10, sz);
-    rock.position.set(Math.cos(a) * r, h * 0.42, Math.sin(a) * r);
-    colliders.push({
-      kind: 'cylinder',
-      x: rock.position.x,
-      z: rock.position.z,
-      r: 10 * ((sx + sz) / 2) * 0.92,
-      minY: -h,
-      maxY: h * 1.45,
-    });
-    rock.castShadow = true;
-    rock.receiveShadow = true;
-    group.add(rock);
   }
+  const tex = new THREE.DataTexture(
+    data,
+    SEABED_SIZE,
+    SEABED_SIZE,
+    THREE.RedFormat,
+    THREE.HalfFloatType,
+  );
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
 }
 
-/** Distant shimmering sea, shallow turquoise coastal ring, rolling hills, and storm ring. */
-export function buildBackdrop(group: THREE.Group) {
-  const rng = createRng(9102);
+function createSeaMaterial(uTime: { value: number }) {
+  const material = new THREE.MeshStandardMaterial({ roughness: 0.12, metalness: 0 });
+  material.name = 'sea';
+  const seabed = { value: bakeSeabed() };
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, { uTime, uSeabed: seabed });
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
+      .replace(
+        '#include <worldpos_vertex>',
+        '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;',
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+         varying vec3 vWPos;
+         uniform float uTime;
+         uniform sampler2D uSeabed;
+         ${GLSL_NOISE}
+         float swell(vec2 p) {
+           return wNoise(p * 0.16 + vec2(uTime * 0.16, uTime * 0.09)) * 1.1
+                + wNoise(p * 0.52 - vec2(uTime * 0.27, -uTime * 0.19)) * 0.42
+                + wNoise(p * 1.6 + vec2(-uTime * 0.52, uTime * 0.44)) * 0.15;
+         }
+         float seaFoam = 0.0;`,
+      )
+      .replace(
+        '#include <map_fragment>',
+        `float bed = texture2D(uSeabed, vWPos.xz / ${SEABED_EXTENT.toFixed(1)} + 0.5).r;
+         float depth = max(0.0, ${SEA_LEVEL.toFixed(2)} - bed);
+         vec3 shallow = vec3(0.060, 0.300, 0.300);
+         vec3 deep = vec3(0.008, 0.075, 0.150);
+         diffuseColor.rgb = mix(shallow, deep, 1.0 - exp(-depth * 0.62));
+         diffuseColor.rgb = mix(vec3(0.30, 0.27, 0.17), diffuseColor.rgb, smoothstep(0.0, 0.7, depth));
+         float lap = sin(depth * 5.5 - uTime * 0.9 + wNoise(vWPos.xz * 0.35) * 5.0) * 0.5 + 0.5;
+         seaFoam = smoothstep(1.25, 0.05, depth) * smoothstep(0.45, 0.9, lap * 0.55 + wNoise(vWPos.xz * 1.7 + uTime * 0.12) * 0.62);
+         seaFoam = max(seaFoam, smoothstep(0.22, 0.0, depth));
+         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.90, 0.90), seaFoam * 0.85);`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        'float roughnessFactor = mix(roughness, 0.85, seaFoam);',
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `float seaDist = length(vViewPosition);
+         float s0 = swell(vWPos.xz);
+         vec2 g = vec2(swell(vWPos.xz + vec2(0.35, 0.0)) - s0, swell(vWPos.xz + vec2(0.0, 0.35)) - s0) / 0.35;
+         vec3 seaN = normalize(vec3(-g.x, 1.0, -g.y) * vec3(0.42, 1.0, 0.42));
+         seaN = normalize(mix(seaN, vec3(0.0, 1.0, 0.0), smoothstep(60.0, 380.0, seaDist) * 0.8));
+         normal = normalize((viewMatrix * vec4(seaN, 0.0)).xyz);`,
+      );
+  };
+  material.customProgramCacheKey = () => 'sea-v1';
+  return material;
+}
 
-  const sea = new THREE.Mesh(
-    new THREE.PlaneGeometry(900, 900),
-    new THREE.MeshStandardMaterial({
-      color: 0x1ea0cf,
-      roughness: 0.18,
-      metalness: 0.12,
-    }),
-  );
+/** Ring that hugs the ground at `radius`, so the storm edge stays readable on hills. */
+export function createStormRingGeometry(radius: number): THREE.BufferGeometry {
+  const geometry = new THREE.TorusGeometry(radius, 0.22, 8, 220);
+  const position = geometry.getAttribute('position') as THREE.BufferAttribute;
+  for (let i = 0; i < position.count; i++) {
+    // The mesh is pitched +90 degrees: local (x, y, z) maps to world (x, -z, y).
+    position.setZ(i, position.getZ(i) - terrainHeightAt(position.getX(i), position.getY(i)));
+  }
+  return geometry;
+}
+
+/** Open sea with depth colour, foam and sky reflections, plus the storm boundary ring. */
+export function buildBackdrop(group: THREE.Group) {
+  const uTime = { value: 0 };
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(1900, 1900), createSeaMaterial(uTime));
   sea.rotation.x = -Math.PI / 2;
-  sea.position.y = -4.2;
+  sea.position.y = SEA_LEVEL;
+  sea.name = 'sea';
   group.add(sea);
 
-  // Shallow luminous turquoise water ring framing the island shoreline
-  const shallows = new THREE.Mesh(
-    new THREE.RingGeometry(82, 114, 64),
-    new THREE.MeshBasicMaterial({
-      color: 0x4fd1e8,
-      transparent: true,
-      opacity: 0.48,
-      depthWrite: false,
-    }),
-  );
-  shallows.rotation.x = -Math.PI / 2;
-  shallows.position.y = -4.08;
-  group.add(shallows);
-
-  // Distant atmospheric mountain silhouettes (rich teal-blue depth matching 1402-02-24-8.png)
-  const hillGeo = new THREE.SphereGeometry(1, 16, 10);
-  const hillMat1 = new THREE.MeshStandardMaterial({ color: 0x2f745c, roughness: 0.94 });
-  const hillMat2 = new THREE.MeshStandardMaterial({ color: 0x3b7699, roughness: 0.96 });
-  for (let i = 0; i < 20; i++) {
-    const a = (i / 20) * Math.PI * 2 + (rng() - 0.5) * 0.16;
-    const dist = 195 + (i % 2) * 38 + rng() * 20;
-    const hill = new THREE.Mesh(hillGeo, i % 2 === 0 ? hillMat1 : hillMat2);
-    const rx = 24 + rng() * 18;
-    const ry = 10 + rng() * 7;
-    const rz = 20 + rng() * 16;
-    hill.scale.set(rx, ry, rz);
-    hill.position.set(Math.cos(a) * dist, -6 + ry * 0.25, Math.sin(a) * dist);
-    group.add(hill);
-  }
-
-  // Storm boundary / horizon ring.
   const ring = new THREE.Mesh(
-    new THREE.TorusGeometry(58, 0.22, 8, 160),
+    createStormRingGeometry(58),
     new THREE.MeshBasicMaterial({ color: 0x78d6e8, transparent: true, opacity: 0.42 }),
   );
   ring.rotation.x = Math.PI / 2;
   ring.position.y = 0.35;
   ring.name = 'stormRing';
   group.add(ring);
+  return {
+    update(elapsed: number) {
+      uTime.value = elapsed;
+    },
+  };
 }

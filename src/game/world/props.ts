@@ -1,118 +1,186 @@
 import * as THREE from 'three';
 import type { Collider } from '../physics';
 import type { Pickup } from '../types';
-import { terrainHeightAt } from './terrainHeight';
-import { createWoodTexture } from './textures';
+import { structureMaterials } from './structures/cottage';
+import { MeshKit, place } from './surface/meshKit';
+import { createRng, terrainHeightAt } from './terrainHeight';
 
-const chestWoodTex = createWoodTexture();
+const goldMat = new THREE.MeshStandardMaterial({
+  color: 0xf0bb3c,
+  emissive: 0x8f5d00,
+  emissiveIntensity: 0.4,
+  roughness: 0.3,
+  metalness: 0.8,
+  vertexColors: true,
+});
+const brassMat = new THREE.MeshStandardMaterial({
+  color: 0xd9a243,
+  roughness: 0.32,
+  metalness: 0.85,
+  vertexColors: true,
+});
 
-/**
- * Returns the chest resting surface height, accounting for raised POI dirt pads
- * (radius 12, top y = 0.325) so chests inside villages never sink into the pad.
- */
-function chestSurfaceY(x: number, z: number): number {
-  const groundY = terrainHeightAt(x, z);
-  const poiCenters: Array<[number, number]> = [
-    [-31, -19],
-    [31, 20],
-    [4, -39],
-    [-34, 34],
-  ];
-  for (const [px, pz] of poiCenters) {
-    if (Math.hypot(x - px, z - pz) < 12.1) return Math.max(groundY, 0.325);
-  }
-  return groundY;
+function createGlowTexture() {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const g = c.getContext('2d')!;
+  const fade = g.createRadialGradient(32, 32, 2, 32, 32, 32);
+  fade.addColorStop(0, 'rgba(255,255,255,0.85)');
+  fade.addColorStop(0.45, 'rgba(255,255,255,0.28)');
+  fade.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = fade;
+  g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
 }
+const glowTexture = createGlowTexture();
 
-/**
- * Grounded stylized golden Fortnite-style loot chest (base sits flush on terrain —
- * fixes the floating box look from earlier builds).
- */
-export function makeLootChest(group: THREE.Group, colliders: Collider[], x: number, z: number) {
-  const groundY = chestSurfaceY(x, z);
-  const chest = new THREE.Group();
-
-  const bodyMat = new THREE.MeshStandardMaterial({
-    map: chestWoodTex,
-    color: 0xb56d2a,
-    roughness: 0.58,
-    metalness: 0.14,
-  });
-  const ironMat = new THREE.MeshStandardMaterial({
-    color: 0x3b3835,
-    roughness: 0.45,
-    metalness: 0.65,
-  });
-  const goldMat = new THREE.MeshStandardMaterial({
-    color: 0xf7c948,
-    emissive: 0x8f5d00,
-    emissiveIntensity: 0.42,
-    roughness: 0.28,
-    metalness: 0.72,
-  });
-
-  // Lower timber chest base resting cleanly at y = 0
-  const baseH = 0.56;
-  const box = new THREE.Mesh(new THREE.BoxGeometry(1.16, baseH, 0.76), bodyMat);
-  box.position.y = baseH / 2;
-  box.castShadow = true;
-  box.receiveShadow = true;
-  chest.add(box);
-
-  // Curved barrel-top lid
-  const lidGeo = new THREE.CylinderGeometry(0.39, 0.39, 1.18, 12, 1, false, 0, Math.PI);
-  lidGeo.rotateZ(Math.PI / 2);
-  const lid = new THREE.Mesh(lidGeo, bodyMat);
-  lid.position.y = baseH;
-  lid.castShadow = true;
-  lid.receiveShadow = true;
-  chest.add(lid);
-
-  // Forged metal rim & side straps wrapping the lid and base
-  const rim = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.08, 0.82), goldMat);
-  rim.position.y = baseH;
-  rim.castShadow = true;
-  chest.add(rim);
-
-  for (const sx of [-0.46, 0.46]) {
-    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.09, baseH + 0.02, 0.8), ironMat);
-    strap.position.set(sx, baseH / 2, 0);
-    chest.add(strap);
-
-    const lidStrap = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.41, 0.41, 0.09, 12, 1, false, 0, Math.PI),
-      ironMat,
-    );
-    lidStrap.rotation.z = Math.PI / 2;
-    lidStrap.position.set(sx, baseH, 0);
-    chest.add(lidStrap);
-  }
-
-  // Glowing golden front clasp & warm seam
-  const lockPlate = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.24, 0.09), goldMat);
-  lockPlate.position.set(0, baseH - 0.02, 0.4);
-  chest.add(lockPlate);
-
-  const glow = new THREE.PointLight(0xffcb52, 2.2, 5.5);
-  glow.position.set(0, 0.9, 0.2);
-  chest.add(glow);
-
-  // Subtle grounded golden shimmer ring
-  const ring = new THREE.Mesh(
-    new THREE.RingGeometry(0.68, 0.82, 28),
+/** Soft additive pool of light on the ground: the loot glow without a per-pixel dynamic light. */
+function createGlow(color: number, radius: number, opacity: number) {
+  const glow = new THREE.Mesh(
+    new THREE.CircleGeometry(radius, 24),
     new THREE.MeshBasicMaterial({
-      color: 0xfad256,
+      map: glowTexture,
+      color,
       transparent: true,
-      opacity: 0.4,
+      opacity,
       depthWrite: false,
-      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
     }),
   );
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.03;
-  chest.add(ring);
+  glow.rotation.x = -Math.PI / 2;
+  return glow;
+}
 
-  // Sink slightly (-0.03) so slopes never leave an air gap beneath the corner
+/** Banded timber loot chest with a staved barrel lid, forged straps and a gilded lock. */
+export function makeLootChest(group: THREE.Group, colliders: Collider[], x: number, z: number) {
+  const groundY = terrainHeightAt(x, z);
+  const chest = new THREE.Group();
+  const kit = new MeshKit();
+  const rng = createRng(Math.round(x * 31 + z * 17) + 900);
+  const root = new THREE.Matrix4();
+  const oak = new THREE.Color(1.0, 0.62, 0.36);
+  const W = 1.16;
+  const D = 0.76;
+  const H = 0.56;
+  kit.box('wood', W - 0.05, H - 0.04, D - 0.05, place(0, H / 2, 0), {
+    color: oak.clone().multiplyScalar(0.5),
+    bevel: 0,
+  });
+  // Horizontal planks on all four sides
+  for (let row = 0; row < 3; row++) {
+    const y = 0.035 + (H - 0.05) * ((row + 0.5) / 3);
+    const ph = (H - 0.05) / 3 - 0.01;
+    for (const s of [-1, 1]) {
+      kit.box('wood', W, ph, 0.05, place(0, y, s * (D / 2 - 0.025)), {
+        bevel: 0.01,
+        tile: 0.8,
+        grain: 'x',
+        color: oak.clone().multiplyScalar(0.82 + rng() * 0.3),
+      });
+      kit.box('wood', 0.05, ph, D, place(s * (W / 2 - 0.025), y, 0), {
+        bevel: 0.01,
+        tile: 0.8,
+        grain: 'z',
+        color: oak.clone().multiplyScalar(0.82 + rng() * 0.3),
+      });
+    }
+  }
+  // Lid: arched staves between end boards
+  const staves = 9;
+  const r = D / 2;
+  const lidY = H + 0.03;
+  for (let i = 0; i < staves; i++) {
+    const a = ((i + 0.5) / staves) * Math.PI;
+    const m = place(0, lidY + Math.sin(a) * r * 0.86, Math.cos(a) * r, Math.PI / 2 - a, 0, 0, root);
+    kit.box('wood', W, 0.05, (Math.PI * r) / staves + 0.004, m, {
+      bevel: 0.01,
+      tile: 0.8,
+      grain: 'x',
+      color: oak.clone().multiplyScalar(0.86 + rng() * 0.28),
+    });
+    for (const sx of [-0.4, 0.4]) {
+      kit.box(
+        'metal',
+        0.1,
+        0.062,
+        (Math.PI * r) / staves + 0.012,
+        place(sx, 0.004, 0, 0, 0, 0, m),
+        { bevel: 0.004 },
+      );
+    }
+    for (const sx of [-1, 1]) {
+      kit.box(
+        'gold',
+        0.045,
+        0.064,
+        (Math.PI * r) / staves + 0.014,
+        place((sx * (W + 0.005)) / 2, 0.004, 0, 0, 0, 0, m),
+        { bevel: 0.006 },
+      );
+    }
+  }
+  for (const s of [-1, 1]) {
+    const pts = Array.from({ length: 11 }, (_, i) => {
+      const a = (i / 10) * Math.PI;
+      return new THREE.Vector3(
+        (s * W) / 2 - s * 0.03,
+        lidY + Math.sin(a) * r * 0.84,
+        s * -Math.cos(a) * r * 0.97,
+      );
+    });
+    kit.poly(
+      'wood',
+      pts,
+      pts.map((p) => [p.z, p.y] as const),
+      root,
+      oak.clone().multiplyScalar(0.8),
+    );
+  }
+  // Straps, rims, feet and corner caps
+  for (const sx of [-0.4, 0.4]) {
+    for (const s of [-1, 1])
+      kit.box('metal', 0.1, H + 0.01, 0.02, place(sx, H / 2, s * (D / 2 + 0.008)), {
+        bevel: 0.004,
+      });
+  }
+  for (const s of [-1, 1]) {
+    kit.box('gold', W + 0.05, 0.06, 0.035, place(0, H - 0.005, s * (D / 2 + 0.012)), {
+      bevel: 0.01,
+    });
+    kit.box('gold', 0.035, 0.06, D + 0.05, place(s * (W / 2 + 0.012), H - 0.005, 0), {
+      bevel: 0.01,
+    });
+    for (const t of [-1, 1]) {
+      kit.box(
+        'gold',
+        0.09,
+        0.09,
+        0.09,
+        place((s * W) / 2 - s * 0.03, 0.045, (t * D) / 2 - t * 0.03),
+        { bevel: 0.02 },
+      );
+      kit.box(
+        'gold',
+        0.05,
+        H,
+        0.05,
+        place((s * W) / 2 - s * 0.012, H / 2, (t * D) / 2 - t * 0.012),
+        { bevel: 0.012 },
+      );
+    }
+  }
+  kit.box('gold', 0.2, 0.24, 0.05, place(0, H - 0.03, D / 2 + 0.035), { bevel: 0.018 });
+  kit.box('metal', 0.045, 0.08, 0.02, place(0, H - 0.05, D / 2 + 0.066), { bevel: 0.006 });
+  kit.build(chest, { ...structureMaterials(), gold: goldMat }, 'chest');
+
+  const glow = createGlow(0xffc64a, 1.5, 0.4);
+  glow.position.y = 0.07;
+  chest.add(glow);
+
+  // Sink slightly so slopes never leave an air gap beneath a corner
   chest.position.set(x, groundY - 0.03, z);
   group.add(chest);
   colliders.push({
@@ -127,6 +195,106 @@ export function makeLootChest(group: THREE.Group, colliders: Collider[], x: numb
   });
 }
 
+/** Open ammo box with brass rounds standing in it. */
+function buildAmmoBox(kit: MeshKit) {
+  const rng = createRng(61);
+  const olive = new THREE.Color(0.38, 0.44, 0.27);
+  const c = place(0, -0.16, 0, 0, 0.4, 0);
+  kit.box('paint', 0.56, 0.02, 0.36, place(0, 0.01, 0, 0, 0, 0, c), { color: olive });
+  for (const s of [-1, 1]) {
+    kit.box('paint', 0.56, 0.24, 0.025, place(0, 0.12, s * 0.17, 0, 0, 0, c), {
+      color: olive,
+      tile: 1,
+    });
+    kit.box('paint', 0.025, 0.24, 0.34, place(s * 0.27, 0.12, 0, 0, 0, 0, c), {
+      color: olive,
+      tile: 1,
+    });
+    kit.box('metal', 0.04, 0.05, 0.38, place(s * 0.19, 0.22, 0, 0, 0, 0, c), { bevel: 0.004 });
+  }
+  kit.box('gold', 0.3, 0.07, 0.008, place(0, 0.12, 0.186, 0, 0, 0, c), { bevel: 0 });
+  for (let i = 0; i < 6; i++) {
+    for (let j = 0; j < 3; j++) {
+      const m = place(
+        -0.205 + i * 0.082,
+        0.04,
+        -0.09 + j * 0.09,
+        (rng() - 0.5) * 0.12,
+        0,
+        (rng() - 0.5) * 0.12,
+        c,
+      );
+      kit.log('brass', 0.031, 0.031, 0.21, m, rng, {
+        sides: 8,
+        rings: 1,
+        rough: 0,
+        bow: 0,
+        dome: 0,
+      });
+      kit.log('metal', 0.026, 0.008, 0.085, place(0, 0.21, 0, 0, 0, 0, m), rng, {
+        sides: 8,
+        rings: 2,
+        rough: 0,
+        bow: 0,
+        dome: 0.3,
+        color: new THREE.Color(3, 1.7, 1.1),
+      });
+    }
+  }
+}
+
+function buildShieldPotion(target: THREE.Group) {
+  const profile = [
+    [0, 0],
+    [0.17, 0.01],
+    [0.215, 0.06],
+    [0.225, 0.14],
+    [0.2, 0.23],
+    [0.13, 0.3],
+    [0.075, 0.335],
+    [0.07, 0.42],
+    [0.09, 0.435],
+    [0.088, 0.46],
+    [0, 0.462],
+  ].map(([r, y]) => new THREE.Vector2(r, y));
+  const bottle = new THREE.Mesh(
+    new THREE.LatheGeometry(profile, 28),
+    new THREE.MeshPhysicalMaterial({
+      color: 0x59c4ff,
+      emissive: 0x1a7fd6,
+      emissiveIntensity: 0.55,
+      roughness: 0.08,
+      metalness: 0,
+      clearcoat: 1,
+      clearcoatRoughness: 0.05,
+    }),
+  );
+  bottle.position.y = -0.2;
+  bottle.castShadow = true;
+  target.add(bottle);
+  const kit = new MeshKit();
+  const rng = createRng(77);
+  kit.log('wood', 0.066, 0.058, 0.1, place(0, 0.255, 0), rng, {
+    sides: 10,
+    rings: 1,
+    rough: 0.03,
+    bow: 0,
+    tile: 3,
+  });
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    kit.box(
+      'gold',
+      0.05,
+      0.03,
+      0.02,
+      place(Math.sin(a) * 0.08, 0.14, Math.cos(a) * 0.08, 0, a, 0),
+      { bevel: 0.004 },
+    );
+  }
+  kit.build(target, { ...structureMaterials(), gold: goldMat }, 'potion');
+}
+
 export function makePickup(
   group: THREE.Group,
   pickups: Pickup[],
@@ -136,26 +304,23 @@ export function makePickup(
 ) {
   const mesh = new THREE.Group();
   const color = kind === 'ammo' ? 0xffc35e : 0x63c9ff;
-  const core = new THREE.Mesh(
-    new THREE.IcosahedronGeometry(0.34, 1),
-    new THREE.MeshStandardMaterial({
-      color,
-      emissive: color,
-      emissiveIntensity: 0.42,
-      metalness: 0.3,
-      roughness: 0.28,
-    }),
-  );
-  core.castShadow = true;
-  mesh.add(core);
+  if (kind === 'ammo') {
+    const kit = new MeshKit();
+    buildAmmoBox(kit);
+    kit.build(mesh, { ...structureMaterials(), gold: goldMat, brass: brassMat }, 'ammo');
+  } else {
+    buildShieldPotion(mesh);
+  }
   const ring = new THREE.Mesh(
-    new THREE.TorusGeometry(0.56, 0.035, 6, 24),
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8 }),
+    new THREE.TorusGeometry(0.5, 0.018, 6, 40),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75 }),
   );
   ring.rotation.x = Math.PI / 2;
+  ring.position.y = -0.3;
   mesh.add(ring);
-  const light = new THREE.PointLight(color, 1.6, 5);
-  mesh.add(light);
+  const glow = createGlow(color, 0.95, 0.5);
+  glow.position.y = -0.34;
+  mesh.add(glow);
   const groundY = terrainHeightAt(x, z);
   mesh.position.set(x, groundY + 1, z);
   mesh.userData.baseY = groundY + 1;

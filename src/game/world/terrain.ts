@@ -1,39 +1,27 @@
 import * as THREE from 'three';
 import type { Collider } from '../physics';
-import { buildCoastalBluffs } from './backdrop';
-import { buildDirtTrails, buildRoadFences, buildScenicRoad } from './roads';
+import { buildRoadFences, buildScenicRoad } from './roads';
 import { buildSkyDome, SUN_POS } from './sky';
+import { createTerrainMaterial } from './surface/terrainMaterial';
 import {
-  createTerrainGrid,
-  fbm2D,
-  purpleFlowerMask,
-  ROAD_WIDTH,
-  roadDistance,
-  snowFactor,
+  getHeightGrid,
   TERRAIN_HALF_SIZE,
-  terrainNormalAt,
-  trailDistance,
-  yellowFlowerMask,
+  TERRAIN_SEGMENTS,
+  TERRAIN_SIZE,
+  terrainProfileAt,
 } from './terrainHeight';
-import {
-  createDirtAlbedoTexture,
-  createGrassAlbedoTexture,
-  createGrassNormalTexture,
-  createSnowTexture,
-} from './textures';
 
 export { buildBackdrop } from './backdrop';
 
 export interface TerrainScene {
-  update: (dt: number, elapsed: number) => void;
+  update: (dt: number, elapsed: number, camera: THREE.Camera | null) => void;
 }
 
-/** Builds the daylight lighting rig aligned to the sky dome sun. */
+/** Sky/ground bounce fill and the fallback sun (superseded by the cascaded sun). */
 function addDaylightRig(group: THREE.Group) {
-  // Punchy cool sky / deep meadow bounce for crisp Fortnite Chapter 4 contrast
-  group.add(new THREE.HemisphereLight(0x7ec0ff, 0x2b4a18, 0.72));
-  const sun = new THREE.DirectionalLight(0xffecc4, 3.25);
-  sun.name = 'mainSun';
+  // The sky environment map carries most ambient light; this only lifts deep shade slightly.
+  group.add(new THREE.HemisphereLight(0x9cc4ff, 0x5a5a34, 0.18));
+  const sun = new THREE.DirectionalLight(0xffe7c0, 4.2);
   sun.userData.isMainSun = true;
   sun.position.copy(SUN_POS);
   sun.castShadow = true;
@@ -47,193 +35,154 @@ function addDaylightRig(group: THREE.Group) {
   sun.shadow.bias = -0.00025;
   sun.shadow.normalBias = 0.035;
   group.add(sun);
-
-  // Subtle cool sky rim fill from the opposite side to keep shadowed silhouettes readable
-  const rim = new THREE.DirectionalLight(0x6cb4f8, 0.34);
-  rim.position.set(36, 28, -34);
-  group.add(rim);
 }
 
-/** Builds the multi-layer painterly terrain mesh on the shared physics grid. */
-function createTerrainMesh(): THREE.Mesh {
-  const { positions, indices } = createTerrainGrid();
-  const vertexCount = positions.length / 3;
-  const uvs = new Float32Array(vertexCount * 2);
-  const colors = new Float32Array(positions.length);
-  const splat = new Float32Array(vertexCount * 4); // x=yellow, y=purple, z=dirt, w=snow
-
-  // Rich saturated Fortnite Chapter 4 meadow palette calibrated for AgX + vibrance grade:
-  const deepGrass = new THREE.Color(0x164212);
-  const lushGrass = new THREE.Color(0x286b1a);
-  const sunlitGrass = new THREE.Color(0x4b9924);
-  const yellowBlush = new THREE.Color(0xe6c82e);
-  const purpleBlush = new THREE.Color(0xb06cd4);
-  const dirtEdge = new THREE.Color(0x8f5d2b);
-  const snowCol = new THREE.Color(0xe6f2fc);
-  const cliffTint = new THREE.Color(0x8a7e6e);
-  const color = new THREE.Color();
-
-  for (let i = 0; i < vertexCount; i++) {
-    const px = positions[i * 3];
-    const py = positions[i * 3 + 1];
-    const pz = positions[i * 3 + 2];
-
-    // World-space UV tiling so painted grass strokes stay crisp everywhere
-    uvs[i * 2] = (px + TERRAIN_HALF_SIZE) / 8.0;
-    uvs[i * 2 + 1] = (pz + TERRAIN_HALF_SIZE) / 8.0;
-
-    const macro = fbm2D(px * 0.042 + 4.1, pz * 0.042 - 7.3, 3);
-    const elevT = Math.max(0, Math.min(1, py / 2.2));
-    if (macro < 0.5) color.copy(deepGrass).lerp(lushGrass, macro * 2);
-    else color.copy(lushGrass).lerp(sunlitGrass, (macro - 0.5) * 2 * (0.45 + 0.55 * elevT));
-
-    const yf = yellowFlowerMask(px, pz);
-    const pf = purpleFlowerMask(px, pz);
-
-    const rd = roadDistance(px, pz);
-    const roadShoulder = Math.max(0, Math.min(1, 1 - (rd - ROAD_WIDTH * 0.42) / 2.2));
-    const td = trailDistance(px, pz);
-    const trailShoulder = Math.max(0, Math.min(1, 1 - (td - 0.9) / 1.8));
-    const dirtW = Math.max(roadShoulder * 0.85, trailShoulder * 0.72);
-
-    const edgeDist = Math.hypot(px, pz);
-    if (edgeDist > 75) {
-      const cliffT = Math.max(0, Math.min(1, (edgeDist - 75) / 14));
-      color.lerp(cliffTint, cliffT * 0.65);
+/** Regular height-field patch; normals come from the profile so patches never seam. */
+function createPatch(
+  x0: number,
+  z0: number,
+  cells: number,
+  step: number,
+  heightAt: (x: number, z: number) => number,
+  skirtOuter: number,
+) {
+  const side = cells + 1;
+  const pad = side + 2;
+  const heights = new Float32Array(pad * pad);
+  for (let iz = 0; iz < pad; iz++) {
+    for (let ix = 0; ix < pad; ix++) {
+      heights[iz * pad + ix] = heightAt(x0 + (ix - 1) * step, z0 + (iz - 1) * step);
     }
-
-    const sf = snowFactor(px, pz);
-
-    // Store true biome blend weights separately so texture detail NEVER multiplies dark×dark
-    splat[i * 4] = yf;
-    splat[i * 4 + 1] = pf;
-    splat[i * 4 + 2] = dirtW;
-    splat[i * 4 + 3] = sf;
-
-    if (yf > 0.02) color.lerp(yellowBlush, yf * 0.08);
-    if (pf > 0.02) color.lerp(purpleBlush, pf * 0.06);
-    if (dirtW > 0.02) color.lerp(dirtEdge, dirtW * 0.25);
-    if (sf > 0.01) color.lerp(snowCol, sf * 0.15);
-
-    colors[i * 3] = color.r;
-    colors[i * 3 + 1] = color.g;
-    colors[i * 3 + 2] = color.b;
   }
-
-  // Build vertex normals from central terrain differences for silky-smooth hills
-  const normals = new Float32Array(positions.length);
-  for (let i = 0; i < vertexCount; i++) {
-    const px = positions[i * 3];
-    const pz = positions[i * 3 + 2];
-    const [nx, ny, nz] = terrainNormalAt(px, pz);
-    normals[i * 3] = nx;
-    normals[i * 3 + 1] = ny;
-    normals[i * 3 + 2] = nz;
+  const positions = new Float32Array(side * side * 3);
+  const normals = new Float32Array(side * side * 3);
+  for (let iz = 0; iz < side; iz++) {
+    for (let ix = 0; ix < side; ix++) {
+      const at = (iz + 1) * pad + ix + 1;
+      const o = (iz * side + ix) * 3;
+      const x = x0 + ix * step;
+      const z = z0 + iz * step;
+      let y = heights[at];
+      // Outer borders sample the next ring's coarser lattice to keep the join watertight.
+      if (skirtOuter > 0) {
+        const c = skirtOuter;
+        const edgeX = Math.abs(Math.abs(x) - c) < 1e-3;
+        const edgeZ = Math.abs(Math.abs(z) - c) < 1e-3;
+        if (edgeX || edgeZ) {
+          const coarse = step === 1 ? 4 : step * 2;
+          const v = edgeX ? z : x;
+          const a = Math.floor(v / coarse) * coarse;
+          const t = (v - a) / coarse;
+          const at2 = (w: number) => (edgeX ? terrainProfileAt(x, w) : terrainProfileAt(w, z));
+          y = t < 1e-6 ? at2(a) : at2(a) * (1 - t) + at2(a + coarse) * t;
+        }
+      }
+      positions[o] = x;
+      positions[o + 1] = y;
+      positions[o + 2] = z;
+      const nx = heights[at - 1] - heights[at + 1];
+      const nz = heights[at - pad] - heights[at + pad];
+      const inv = 1 / Math.hypot(nx, 2 * step, nz);
+      normals[o] = nx * inv;
+      normals[o + 1] = 2 * step * inv;
+      normals[o + 2] = nz * inv;
+    }
   }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  return geometry;
+}
 
-  const terrainGeometry = new THREE.BufferGeometry();
-  terrainGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  terrainGeometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-  terrainGeometry.setAttribute('aTint', new THREE.BufferAttribute(colors, 3));
-  terrainGeometry.setAttribute('aSplat', new THREE.BufferAttribute(splat, 4));
-  terrainGeometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
-  terrainGeometry.setIndex(new THREE.BufferAttribute(indices, 1));
+function patchIndex(cells: number) {
+  const side = cells + 1;
+  const index = new Uint16Array(cells * cells * 6);
+  let c = 0;
+  for (let iz = 0; iz < cells; iz++) {
+    for (let ix = 0; ix < cells; ix++) {
+      const a = iz * side + ix;
+      index.set([a, a + side, a + 1, a + 1, a + side, a + side + 1], c);
+      c += 6;
+    }
+  }
+  return new THREE.BufferAttribute(index, 1);
+}
 
-  const grassAlbedo = createGrassAlbedoTexture();
-  const grassNormal = createGrassNormalTexture();
-  const dirtAlbedo = createDirtAlbedoTexture();
-  const snowAlbedo = createSnowTexture();
-
-  const terrainMat = new THREE.MeshStandardMaterial({
-    map: grassAlbedo,
-    normalMap: grassNormal,
-    normalScale: new THREE.Vector2(0.55, 0.55),
-    roughness: 0.92,
-    metalness: 0.0,
-  });
-
-  // True multi-layer painterly splatting inside Three.js PBR shader:
-  // Preserves vibrant sunlit lime/emerald meadow, golden buttercup carpets,
-  // lavender wildflowers, packed ochre dirt shoulders, rocky rim, and powdery snow.
-  terrainMat.onBeforeCompile = (shader) => {
-    shader.uniforms.uDirtMap = { value: dirtAlbedo };
-    shader.uniforms.uSnowMap = { value: snowAlbedo };
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-         attribute vec4 aSplat;
-         attribute vec3 aTint;
-         varying vec3 vTerrainWorldPos;
-         varying vec3 vTerrainTint;
-         varying vec4 vTerrainSplat;`,
-      )
-      .replace(
-        '#include <worldpos_vertex>',
-        `#include <worldpos_vertex>
-         vTerrainWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
-         vTerrainTint = aTint;
-         vTerrainSplat = aSplat;`,
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-         uniform sampler2D uDirtMap;
-         uniform sampler2D uSnowMap;
-         varying vec3 vTerrainWorldPos;
-         varying vec3 vTerrainTint;
-         varying vec4 vTerrainSplat;`,
-      )
-      .replace(
-        '#include <map_fragment>',
-        `#include <map_fragment>
-         vec2 wUv = vTerrainWorldPos.xz * 0.14;
-         vec4 snowSample = texture2D(uSnowMap, wUv * 0.72);
-         vec4 dirtSample = texture2D(uDirtMap, wUv * 1.15);
-
-         // Keep painterly blade detail from grass texture without crushing luminance (no green x green darkening!)
-         float grassLum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
-         float bladeDetail = clamp(0.68 + grassLum * 1.45, 0.65, 1.38);
-         vec3 meadowCol = vTerrainTint * bladeDetail;
-
-         // Distant-visible sweeping buttercup-yellow & lavender wildflower carpets
-         float yellowW = clamp(vTerrainSplat.x * 0.55, 0.0, 0.65);
-         float purpleW = clamp(vTerrainSplat.y * 0.38, 0.0, 0.45);
-         meadowCol = mix(meadowCol, vec3(0.92, 0.72, 0.05) * (0.78 + 0.35 * bladeDetail), yellowW);
-         meadowCol = mix(meadowCol, vec3(0.55, 0.24, 0.70) * (0.82 + 0.28 * bladeDetail), purpleW);
-
-         // Warm packed dirt along road & trail shoulders
-         meadowCol = mix(meadowCol, dirtSample.rgb * 1.05, clamp(vTerrainSplat.z, 0.0, 1.0));
-
-         // Outer rocky rim fade
-         float rimW = smoothstep(74.0, 89.0, length(vTerrainWorldPos.xz));
-         meadowCol = mix(meadowCol, dirtSample.rgb * 0.88, rimW * 0.68);
-
-         // Crisp powdery snow biome around Frosty Peaks
-         diffuseColor.rgb = mix(meadowCol, snowSample.rgb * 1.06, clamp(vTerrainSplat.w, 0.0, 1.0));`,
-      );
+/**
+ * Chunked terrain: a 1 m gameplay lattice split into 40 m tiles, wrapped by three coarser
+ * rings that carry the same profile out to the far ridgelines. Every chunk culls on its own.
+ */
+function buildTerrainMeshes(group: THREE.Group) {
+  const material = createTerrainMaterial();
+  const add = (geometry: THREE.BufferGeometry, name: string) => {
+    geometry.computeBoundingSphere();
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.receiveShadow = true;
+    mesh.name = name;
+    mesh.matrixAutoUpdate = false;
+    group.add(mesh);
   };
 
-  const ground = new THREE.Mesh(terrainGeometry, terrainMat);
-  ground.receiveShadow = true;
-  ground.name = 'terrain';
-  return ground;
+  const grid = getHeightGrid();
+  const side = TERRAIN_SEGMENTS + 1;
+  const cached = (x: number, z: number) => {
+    const ix = Math.round(x + TERRAIN_HALF_SIZE);
+    const iz = Math.round(z + TERRAIN_HALF_SIZE);
+    if (ix < 0 || iz < 0 || ix >= side || iz >= side) return terrainProfileAt(x, z);
+    return grid[iz * side + ix];
+  };
+  const chunk = 40;
+  const chunkIndex = patchIndex(chunk);
+  for (let cz = 0; cz < TERRAIN_SIZE / chunk; cz++) {
+    for (let cx = 0; cx < TERRAIN_SIZE / chunk; cx++) {
+      const geometry = createPatch(
+        -TERRAIN_HALF_SIZE + cx * chunk,
+        -TERRAIN_HALF_SIZE + cz * chunk,
+        chunk,
+        1,
+        cached,
+        TERRAIN_HALF_SIZE,
+      );
+      geometry.setIndex(chunkIndex);
+      add(geometry, 'terrain');
+    }
+  }
+
+  // Rings: 120-240 m at 4 m, 240-480 m at 8 m, 480-960 m at 16 m, twelve square tiles each.
+  let inner = TERRAIN_HALF_SIZE;
+  for (const step of [4, 8, 16]) {
+    const cells = inner / step;
+    const index = patchIndex(cells);
+    for (let tz = -2; tz < 2; tz++) {
+      for (let tx = -2; tx < 2; tx++) {
+        if (tx >= -1 && tx < 1 && tz >= -1 && tz < 1) continue;
+        const geometry = createPatch(
+          tx * inner,
+          tz * inner,
+          cells,
+          step,
+          terrainProfileAt,
+          step < 16 ? inner * 2 : 0,
+        );
+        geometry.setIndex(index);
+        add(geometry, 'terrainFar');
+      }
+    }
+    inner *= 2;
+  }
 }
 
-/** Lights, sky, multi-layer painterly terrain, scenic roads, fences, and coastal bluffs. */
+/** Lights, sky, layered PBR terrain, scenic road and fences. */
 export function buildTerrain(group: THREE.Group, colliders: Collider[]): TerrainScene {
   addDaylightRig(group);
   const sky = buildSkyDome(group);
-  group.add(createTerrainMesh());
-  buildDirtTrails(group);
+  buildTerrainMeshes(group);
   buildScenicRoad(group);
   buildRoadFences(group, colliders);
-  buildCoastalBluffs(group, colliders);
 
   return {
-    update(_dt: number, elapsed: number) {
-      sky.update(elapsed);
+    update(_dt: number, elapsed: number, camera: THREE.Camera | null) {
+      sky.update(elapsed, camera);
     },
   };
 }
