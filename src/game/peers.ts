@@ -22,7 +22,14 @@ export interface PeersHost {
   finish(won: boolean): void;
 }
 
-export function playRemoteShot(host: PeersHost, x: number, z: number, yaw: number, pitch = 0, id = '') {
+export function playRemoteShot(
+  host: PeersHost,
+  x: number,
+  z: number,
+  yaw: number,
+  pitch = 0,
+  id = '',
+) {
   const c = Math.cos(pitch),
     dir = new THREE.Vector3(Math.sin(yaw) * c, Math.sin(pitch), Math.cos(yaw) * c);
   const peer = host.peerActors.get(id);
@@ -31,7 +38,8 @@ export function playRemoteShot(host: PeersHost, x: number, z: number, yaw: numbe
     host.characters.kickWeapon(peer);
     makeMuzzle(host, muzzlePos, dir, true, false, 0.35);
   } else {
-    makeMuzzle(host, 
+    makeMuzzle(
+      host,
       new THREE.Vector3(x + dir.x * 0.7, 1.3 + dir.y * 0.7, z + dir.z * 0.7),
       dir,
       true,
@@ -40,11 +48,18 @@ export function playRemoteShot(host: PeersHost, x: number, z: number, yaw: numbe
     );
   }
 }
-export function applyRemoteDamage(host: PeersHost, damage: number, health: number, shield: number, eliminated: boolean) {
+export function applyRemoteDamage(
+  host: PeersHost,
+  damage: number,
+  health: number,
+  shield: number,
+  eliminated: boolean,
+  storm = false,
+) {
   host.health = health;
   host.shield = shield;
   if (eliminated) host.finish(false);
-  host.onEvent('damage', `HIT BY A PLAYER · ${damage}`);
+  if (!storm) host.onEvent('damage', `HIT BY A PLAYER · ${damage}`);
   host.syncHUD();
 }
 export function setRemotePeers(host: PeersHost, peers: NetworkPeer[]) {
@@ -100,13 +115,7 @@ export function tickPeers(host: PeersHost, dt: number) {
     a.moveSpeed = a.netSpeed ?? inferredSpeed;
     a.walk = a.netSpeed !== null ? a.netSpeed > 0.3 : Math.hypot(dx, dz) > 0.12;
     a.sprinting = a.moveSpeed > 7.8 && !a.crouched;
-    const smoothed = smoothDampAngle(
-      a.root.rotation.y,
-      a.targetYaw,
-      a.yawVelocity ?? 0,
-      0.12,
-      dt,
-    );
+    const smoothed = smoothDampAngle(a.root.rotation.y, a.targetYaw, a.yawVelocity ?? 0, 0.12, dt);
     a.root.rotation.y = smoothed.angle;
     a.yawVelocity = smoothed.velocity;
     host.characters.tickActor(a, dt);

@@ -4,9 +4,9 @@ import type { CharacterFactory } from './characters';
 import { yieldToUI } from './loadingScreen';
 import { distance } from './math';
 import type { PhysicsWorld } from './physics';
+import { STORM_HOLD, stormRadiusAt } from './stormRules';
 import type { Actor, GameConfig, Pickup } from './types';
 import type { IslandWorld } from './world';
-import { createStormRingGeometry } from './world/backdrop';
 import { HAZE_COLOR, HAZE_DENSITY, ISLAND_ENV_INTENSITY } from './world/sky';
 import { terrainHeightAt } from './world/terrainHeight';
 
@@ -98,8 +98,9 @@ function resetMatchState(host: MatchFlowHost, config: GameConfig) {
   host.slideTime = 0;
   host.moveVelocityX = 0;
   host.moveVelocityZ = 0;
-  host.nextStorm = 65;
-  host.stormRadius = 56;
+  host.nextStorm = STORM_HOLD;
+  host.stormRadius = stormRadiusAt(0);
+  host.island?.storm.setRadius(host.stormRadius);
   host.stormDamageTimer = 0;
   host.setMapOpen(false);
   host.health = 100;
@@ -254,10 +255,4 @@ export function showLobby(host: MatchFlowHost) {
   host.camera.updateProjectionMatrix();
   host.camera.position.set(0, 1.9, -4.6);
   host.camera.lookAt(0, 1.15, 0);
-  const ring = host.scene.getObjectByName('stormRing') as THREE.Mesh | null;
-  if (ring) {
-    ring.geometry.dispose();
-    ring.geometry = createStormRingGeometry(58);
-    ring.userData.radius = 58;
-  }
 }

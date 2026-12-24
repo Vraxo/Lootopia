@@ -3,12 +3,16 @@ import { clamp, distance } from './math';
 import type { PhysicsWorld } from './physics';
 import type { Actor } from './types';
 
+/** Bots start turning back this far inside the wall. */
+const STORM_MARGIN = 5;
+
 export interface BotsHost {
   actors: Actor[];
   player: Actor | null;
   elapsed: number;
   health: number;
   shield: number;
+  stormRadius: number;
   physics: PhysicsWorld | null;
   onEvent: (kind: 'hit' | 'elim' | 'damage' | 'reload' | 'storm', message: string) => void;
   syncHUD(): void;
@@ -67,6 +71,16 @@ export function updateBots(host: BotsHost, dt: number) {
       desiredZ = (-dz * 0.76 + Math.sin(Math.atan2(dz, dx)) * strafe) * 3.1;
       bot.root.rotation.y = Math.atan2(dx, dz);
     }
+    // The storm wall is the bots' only boundary too: they give ground near it and run
+    // for the eye once it has passed them.
+    const fromCenter = Math.hypot(p.x, p.z);
+    const pull = clamp((fromCenter - host.stormRadius + STORM_MARGIN) / STORM_MARGIN, 0, 1);
+    if (pull > 0 && fromCenter > 1) {
+      const pace = fromCenter > host.stormRadius ? 6 : 3.1;
+      desiredX += ((-p.x / fromCenter) * pace - desiredX) * pull;
+      desiredZ += ((-p.z / fromCenter) * pace - desiredZ) * pull;
+      if (!bot.aiming) bot.root.rotation.y = Math.atan2(-p.x, -p.z);
+    }
     const wantSpeed = Math.hypot(desiredX, desiredZ);
     if (wantSpeed > 1 && (bot.stuckTime ?? 0) > 0.6) {
       // Pushing against an obstacle without progress: sidestep
@@ -82,7 +96,6 @@ export function updateBots(host: BotsHost, dt: number) {
     }
     const res = host.physics!.moveBody(p, bot, { x: desiredX, z: desiredZ }, dt, {
       height: 1.8,
-      worldRadius: 78,
     });
     const botSpeed = Math.hypot(res.actualVelX, res.actualVelZ);
     bot.walk = botSpeed > 0.35;

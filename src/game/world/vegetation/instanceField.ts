@@ -37,6 +37,18 @@ export interface FieldOptions {
 }
 
 const WHITE = new THREE.Color(1, 1, 1);
+const dummy = new THREE.Object3D();
+dummy.rotation.order = 'YXZ';
+
+/** World transform of an item; the returned matrix is reused by the next call. */
+export function fieldItemMatrix(item: FieldItem) {
+  dummy.position.set(item.x, item.y, item.z);
+  dummy.rotation.set(item.tiltX ?? 0, item.yaw, item.tiltZ ?? 0);
+  dummy.scale.set(item.scale, item.scaleY ?? item.scale, item.scale);
+  dummy.updateMatrix();
+  return dummy.matrix;
+}
+
 /** Share of a level's range over which it dissolves into the next one. */
 const BLEND = 0.13;
 
@@ -64,14 +76,8 @@ export class InstanceField {
     this.matrices = new Float32Array(items.length * 16);
     this.colors = new Float32Array(items.length * 3);
     this.centers = new Float32Array(items.length * 5);
-    const dummy = new THREE.Object3D();
-    dummy.rotation.order = 'YXZ';
     items.forEach((item, i) => {
-      dummy.position.set(item.x, item.y, item.z);
-      dummy.rotation.set(item.tiltX ?? 0, item.yaw, item.tiltZ ?? 0);
-      dummy.scale.set(item.scale, item.scaleY ?? item.scale, item.scale);
-      dummy.updateMatrix();
-      dummy.matrix.toArray(this.matrices, i * 16);
+      fieldItemMatrix(item).toArray(this.matrices, i * 16);
       (item.color ?? WHITE).toArray(this.colors, i * 3);
       const c = i * 5;
       this.centers[c] = item.x;

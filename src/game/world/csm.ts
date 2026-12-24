@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CSM } from 'three/examples/jsm/csm/CSM.js';
 import { SUN_DIR } from './sky';
+import { stormUniforms } from './surface/stormFog';
 
 export interface IslandCsmController {
   readonly csm: CSM;
@@ -36,6 +37,8 @@ function attachCsmSafe(csm: CSM, material: THREE.Material, patched: WeakSet<THRE
   material.onBeforeCompile = (shader, renderer) => {
     prevOnBeforeCompile?.call(material, shader, renderer);
     csmOnBeforeCompile.call(material, shader, renderer);
+    // Every lit island and character material also stands in the storm (see stormFog.ts).
+    Object.assign(shader.uniforms, stormUniforms);
   };
   material.customProgramCacheKey = () =>
     `${prevCacheKey ? prevCacheKey() : ''}|csm-${csm.cascades}`;

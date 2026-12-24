@@ -1,5 +1,16 @@
+import { stormDepth } from './storm';
 import type { Actor } from './types';
-import { getRoadSamples, ROAD_WIDTH } from './world/terrainHeight';
+import { clamp } from './math';
+import {
+  getRoadSamples,
+  getTrailPaths,
+  POI_CENTERS,
+  ROAD_WIDTH,
+  SEA_LEVEL,
+  smoothstep,
+  snowFactor,
+  terrainHeightAt,
+} from './world/terrainHeight';
 
 export interface MinimapHost {
   mapOpen: boolean;
@@ -8,153 +19,183 @@ export interface MinimapHost {
   yaw: number;
 }
 
-export function setMapOpen(host: MinimapHost, open: boolean) {
-  host.mapOpen = open;
-  document.getElementById('world-map')?.classList.toggle('hidden', !open);
-  if (open) drawMap(host);
+type Rgb = readonly [number, number, number];
+
+/** The survey: the real terrain drawn once, `SURVEY_HALF` metres each way from the centre. */
+const SURVEY_HALF = 150;
+const SURVEY_SIZE = 1200;
+const SURVEY_SAMPLES = 240;
+/** Metres from the centre to the edge of the fullscreen map. */
+const MAP_HALF = 98;
+/** Metres from the player to the side of the corner map. */
+const MINIMAP_HALF = 46;
+const MINIMAP_INTERVAL = 66;
+
+const POI_NAMES = ['THE WILDS', 'OLD FORT', 'PINEWATCH', 'SUNSET CAMP', 'FROSTY PEAKS'];
+
+const DEEP: Rgb = [38, 98, 160];
+const SHALLOW: Rgb = [88, 164, 206];
+const SAND: Rgb = [214, 196, 138];
+const MEADOW: Rgb = [116, 172, 72];
+const UPLAND: Rgb = [84, 134, 62];
+const ROCK: Rgb = [150, 140, 122];
+const SNOW: Rgb = [238, 246, 252];
+
+const mix = (a: Rgb, b: Rgb, t: number): Rgb => [
+  a[0] + (b[0] - a[0]) * t,
+  a[1] + (b[1] - a[1]) * t,
+  a[2] + (b[2] - a[2]) * t,
+];
+
+let survey: HTMLCanvasElement | null = null;
+
+function groundColor(x: number, z: number, height: number, slope: number): Rgb {
+  const above = height - SEA_LEVEL;
+  if (above < 0) return mix(SHALLOW, DEEP, smoothstep(0, 4, -above));
+  let color = mix(SAND, MEADOW, smoothstep(0.7, 1.9, above));
+  color = mix(color, UPLAND, smoothstep(4, 14, above));
+  color = mix(color, ROCK, smoothstep(0.9, 1.7, slope));
+  return mix(color, SNOW, snowFactor(x, z));
 }
 
-/** Fullscreen island map (M): drawn from live player/storm state. */
-export function drawMap(host: MinimapHost) {
-  const canvas = document.getElementById('map-canvas') as HTMLCanvasElement | null;
-  if (!canvas || !host.player) return;
-  const c = canvas.getContext('2d');
-  if (!c) return;
-  const S = canvas.width;
-  const center = S / 2;
-  const scale = (S * 0.46) / 88; // world metres -> px (88m island radius)
-  const X = (wx: number) => center + wx * scale;
-  const Y = (wz: number) => center + wz * scale;
-  // Ocean
-  const ocean = c.createRadialGradient(center, center, S * 0.1, center, center, S * 0.75);
-  ocean.addColorStop(0, '#4d9bd8');
-  ocean.addColorStop(1, '#2b6cb0');
-  c.fillStyle = ocean;
-  c.fillRect(0, 0, S, S);
-  // Island landmass
-  const land = c.createRadialGradient(center, center, 10, center, center, 88 * scale);
-  land.addColorStop(0, '#79b34e');
-  land.addColorStop(0.75, '#63a244');
-  land.addColorStop(1, '#578c3d');
-  c.fillStyle = land;
+function traceLine(c: CanvasRenderingContext2D, path: ReadonlyArray<readonly [number, number]>) {
+  const scale = SURVEY_SIZE / (SURVEY_HALF * 2);
   c.beginPath();
-  c.arc(center, center, 86 * scale, 0, Math.PI * 2);
-  c.fill();
-  // Terrain patches (deterministic pseudo-random blobs)
-  const patchCols = [
-    'rgba(116,188,78,0.55)',
-    'rgba(78,156,63,0.5)',
-    'rgba(244,218,64,0.42)',
-    'rgba(202,166,107,0.45)',
-  ];
-  for (let i = 0; i < 46; i++) {
-    const ha = Math.sin(i * 127.1) * 43758.5453;
-    const fr = ha - Math.floor(ha);
-    const hb = Math.sin(i * 311.7) * 12543.123;
-    const fb = hb - Math.floor(hb);
-    const ang = fr * Math.PI * 2;
-    const rad = Math.sqrt(fb) * 74;
-    c.fillStyle = patchCols[i % 4];
-    c.beginPath();
-    c.arc(
-      center + Math.cos(ang) * rad * scale,
-      center + Math.sin(ang) * rad * scale,
-      (3 + fr * 8) * scale,
-      0,
-      Math.PI * 2,
-    );
-    c.fill();
+  for (const [x, z] of path) c.lineTo((x + SURVEY_HALF) * scale, (z + SURVEY_HALF) * scale);
+}
+
+/** Shaded relief of the ground the player really walks on, with the road and trails over it. */
+function getSurvey() {
+  if (survey) return survey;
+  const relief = document.createElement('canvas');
+  relief.width = relief.height = SURVEY_SAMPLES;
+  const r = relief.getContext('2d')!;
+  const image = r.createImageData(SURVEY_SAMPLES, SURVEY_SAMPLES);
+  const step = (SURVEY_HALF * 2) / SURVEY_SAMPLES;
+  const row = SURVEY_SAMPLES + 1;
+  const heights = new Float32Array(row * row);
+  for (let j = 0; j < row; j++) {
+    for (let i = 0; i < row; i++) {
+      heights[j * row + i] = terrainHeightAt(i * step - SURVEY_HALF, j * step - SURVEY_HALF);
+    }
   }
-  // Scenic curving asphalt loop road
-  const roadPts = getRoadSamples(120);
-  c.beginPath();
-  roadPts.forEach(([rx, rz], idx) => {
-    if (idx === 0) c.moveTo(X(rx), Y(rz));
-    else c.lineTo(X(rx), Y(rz));
-  });
+  for (let j = 0; j < SURVEY_SAMPLES; j++) {
+    for (let i = 0; i < SURVEY_SAMPLES; i++) {
+      const h = heights[j * row + i];
+      const dx = (heights[j * row + i + 1] - h) / step;
+      const dz = (heights[(j + 1) * row + i] - h) / step;
+      const color = groundColor(
+        (i + 0.5) * step - SURVEY_HALF,
+        (j + 0.5) * step - SURVEY_HALF,
+        h,
+        Math.hypot(dx, dz),
+      );
+      const shade = h < SEA_LEVEL ? 1 : clamp(1 + (dx + dz) * 0.42, 0.62, 1.3);
+      const at = (j * SURVEY_SAMPLES + i) * 4;
+      for (let k = 0; k < 3; k++) image.data[at + k] = color[k] * shade;
+      image.data[at + 3] = 255;
+    }
+  }
+  r.putImageData(image, 0, 0);
+
+  survey = document.createElement('canvas');
+  survey.width = survey.height = SURVEY_SIZE;
+  const c = survey.getContext('2d')!;
+  c.imageSmoothingQuality = 'high';
+  c.drawImage(relief, 0, 0, SURVEY_SIZE, SURVEY_SIZE);
+  const scale = SURVEY_SIZE / (SURVEY_HALF * 2);
+  c.lineCap = c.lineJoin = 'round';
+  c.strokeStyle = '#b08a5a';
+  c.lineWidth = 1.9 * scale;
+  for (const trail of getTrailPaths()) {
+    traceLine(c, trail);
+    c.stroke();
+  }
+  traceLine(c, getRoadSamples(120));
   c.closePath();
   c.strokeStyle = '#50565f';
   c.lineWidth = ROAD_WIDTH * scale;
   c.stroke();
   c.strokeStyle = 'rgba(247, 198, 52, 0.78)';
-  c.lineWidth = Math.max(1.2, 0.35 * scale);
+  c.lineWidth = 0.35 * scale;
   c.setLineDash([6, 6]);
   c.stroke();
-  c.setLineDash([]);
-  // Snowy region (Frosty Peaks)
-  c.fillStyle = '#eef6fc';
+  return survey;
+}
+
+interface MapView {
+  c: CanvasRenderingContext2D;
+  width: number;
+  height: number;
+  /** World position in the middle of the canvas. */
+  x: number;
+  z: number;
+  /** Pixels per metre. */
+  scale: number;
+  /** Text and symbol size. */
+  unit: number;
+}
+
+function drawGround({ c, width, height, x, z, scale }: MapView) {
+  c.fillStyle = `rgb(${DEEP.join(',')})`;
+  c.fillRect(0, 0, width, height);
+  const size = SURVEY_HALF * 2 * scale;
+  c.drawImage(
+    getSurvey(),
+    width / 2 - (x + SURVEY_HALF) * scale,
+    height / 2 - (z + SURVEY_HALF) * scale,
+    size,
+    size,
+  );
+}
+
+/** Everything outside the eye is storm; the bright ring is the wall itself. */
+function drawStorm({ c, width, height, x, z, scale, unit }: MapView, radius: number) {
+  const cx = width / 2 - x * scale;
+  const cy = height / 2 - z * scale;
+  c.fillStyle = 'rgba(74, 44, 186, 0.54)';
   c.beginPath();
-  c.arc(X(36), Y(-32), 16 * scale, 0, Math.PI * 2);
-  c.fill();
-  c.fillStyle = 'rgba(255,255,255,0.85)';
-  c.beginPath();
-  c.arc(X(36), Y(-32), 10 * scale, 0, Math.PI * 2);
-  c.fill();
-  // Rocky perimeter
-  c.fillStyle = '#937f68';
-  for (let i = 0; i < 36; i++) {
-    const a = (i / 36) * Math.PI * 2;
-    c.beginPath();
-    c.arc(
-      center + Math.cos(a) * 85 * scale,
-      center + Math.sin(a) * 85 * scale,
-      2.4,
-      0,
-      Math.PI * 2,
-    );
-    c.fill();
-  }
-  // Grid (20m)
-  c.strokeStyle = 'rgba(255,255,255,0.14)';
-  c.lineWidth = 1;
-  for (let g = -80; g <= 80; g += 20) {
-    c.beginPath();
-    c.moveTo(X(g), 0);
-    c.lineTo(X(g), S);
-    c.stroke();
-    c.beginPath();
-    c.moveTo(0, Y(g));
-    c.lineTo(S, Y(g));
-    c.stroke();
-  }
-  // Storm: shaded outside the eye, white ring at the eye edge
-  const eyeR = host.stormRadius * scale;
-  c.fillStyle = 'rgba(70,90,190,0.28)';
-  c.beginPath();
-  c.rect(0, 0, S, S);
-  c.arc(center, center, eyeR, 0, Math.PI * 2);
+  c.rect(0, 0, width, height);
+  c.arc(cx, cy, radius * scale, 0, Math.PI * 2);
   c.fill('evenodd');
-  c.strokeStyle = '#dfe9ff';
-  c.lineWidth = 3;
+  c.strokeStyle = '#ece6ff';
+  c.lineWidth = unit * 0.16;
   c.beginPath();
-  c.arc(center, center, eyeR, 0, Math.PI * 2);
+  c.arc(cx, cy, radius * scale, 0, Math.PI * 2);
   c.stroke();
-  // POI labels
-  const pois: Array<[number, number, string]> = [
-    [-31, -19, 'THE WILDS'],
-    [31, 20, 'OLD FORT'],
-    [4, -39, 'PINEWATCH'],
-    [-34, 34, 'SUNSET CAMP'],
-    [36, -32, 'FROSTY PEAKS'],
-  ];
-  c.font = `700 ${Math.round(S * 0.021)}px Inter, sans-serif`;
+}
+
+function drawPlaces({ c, width, height, x, z, scale, unit }: MapView) {
+  c.font = `700 ${Math.round(unit)}px Inter, sans-serif`;
   c.textAlign = 'center';
-  for (const [px, pz, label] of pois) {
-    c.fillStyle = '#ffffff';
+  c.fillStyle = '#ffffff';
+  c.shadowColor = 'rgba(0,0,0,0.6)';
+  c.shadowBlur = 4;
+  POI_CENTERS.forEach(([px, pz], i) => {
+    const mx = width / 2 + (px - x) * scale;
+    const my = height / 2 + (pz - z) * scale;
     c.beginPath();
-    c.arc(X(px), Y(pz), 4, 0, Math.PI * 2);
+    c.arc(mx, my, unit * 0.21, 0, Math.PI * 2);
     c.fill();
-    c.shadowColor = 'rgba(0,0,0,0.55)';
-    c.shadowBlur = 4;
-    c.fillText(label, X(px), Y(pz) - 10);
-    c.shadowBlur = 0;
-  }
-  // Player arrow (canvas rotate is clockwise-positive; facing dir is
-  // (sin yaw, cos yaw) in world xz -> canvas (x, z=y)).
-  const p = host.player.root.position;
+    c.fillText(POI_NAMES[i], mx, my - unit * 0.55);
+  });
+  c.shadowBlur = 0;
+}
+
+/**
+ * Facing dir is (sin yaw, cos yaw) in world xz -> canvas (x, z=y), and canvas rotate is
+ * clockwise-positive. A player off the map stays pinned to its edge.
+ */
+function drawPlayer(view: MapView, px: number, pz: number, yaw: number) {
+  const { c, width, height, unit } = view;
+  const margin = unit * 0.8;
   c.save();
-  c.translate(X(p.x), Y(p.z));
-  c.rotate(Math.PI - host.yaw);
+  c.translate(
+    clamp(width / 2 + (px - view.x) * view.scale, margin, width - margin),
+    clamp(height / 2 + (pz - view.z) * view.scale, margin, height - margin),
+  );
+  c.rotate(Math.PI - yaw);
+  c.scale(unit / 19, unit / 19);
   c.fillStyle = '#ffffff';
   c.strokeStyle = 'rgba(0,0,0,0.6)';
   c.lineWidth = 2;
@@ -167,6 +208,38 @@ export function drawMap(host: MinimapHost) {
   c.fill();
   c.stroke();
   c.restore();
+}
+
+export function setMapOpen(host: MinimapHost, open: boolean) {
+  host.mapOpen = open;
+  document.getElementById('world-map')?.classList.toggle('hidden', !open);
+  if (open) drawMap(host);
+}
+
+/** Fullscreen island map (M): drawn from live player/storm state. */
+export function drawMap(host: MinimapHost) {
+  const canvas = document.getElementById('map-canvas') as HTMLCanvasElement | null;
+  const c = canvas?.getContext('2d');
+  if (!canvas || !c || !host.player) return;
+  const S = canvas.width;
+  const scale = S / 2 / MAP_HALF;
+  const view = { c, width: S, height: S, x: 0, z: 0, scale, unit: S * 0.021 };
+  drawGround(view);
+  // Grid (20m)
+  c.strokeStyle = 'rgba(255,255,255,0.14)';
+  c.lineWidth = 1;
+  c.beginPath();
+  for (let g = -80; g <= 80; g += 20) {
+    c.moveTo(S / 2 + g * scale, 0);
+    c.lineTo(S / 2 + g * scale, S);
+    c.moveTo(0, S / 2 + g * scale);
+    c.lineTo(S, S / 2 + g * scale);
+  }
+  c.stroke();
+  drawStorm(view, host.stormRadius);
+  drawPlaces(view);
+  const p = host.player.root.position;
+  drawPlayer(view, p.x, p.z, host.yaw);
   // North marker + legend
   c.fillStyle = '#ffffff';
   c.font = `800 ${Math.round(S * 0.026)}px Inter, sans-serif`;
@@ -181,4 +254,29 @@ export function drawMap(host: MinimapHost) {
   c.textAlign = 'left';
   c.font = `600 ${Math.round(S * 0.02)}px Inter, sans-serif`;
   c.fillText(`STORM EYE · ${Math.round(host.stormRadius)}M`, 22, S - 20);
+}
+
+let lastDraw = -Infinity;
+
+/** Corner map: the same survey, centred on the player and redrawn about 15 times a second. */
+export function drawMinimap(host: MinimapHost, now = performance.now()) {
+  if (now - lastDraw < MINIMAP_INTERVAL || !host.player) return;
+  const canvas = document.getElementById('minimap-canvas') as HTMLCanvasElement | null;
+  const c = canvas?.getContext('2d');
+  if (!canvas || !c) return;
+  lastDraw = now;
+  const { width, height } = canvas;
+  const { x, z } = host.player.root.position;
+  const view = { c, width, height, x, z, scale: width / 2 / MINIMAP_HALF, unit: 17 };
+  drawGround(view);
+  drawStorm(view, host.stormRadius);
+  drawPlaces(view);
+  drawPlayer({ ...view, unit: 24 }, x, z, host.yaw);
+}
+
+/** What the corner map calls the spot the player is standing on. */
+export function placeNameAt(x: number, z: number, stormRadius: number) {
+  const near = POI_CENTERS.findIndex(([px, pz]) => Math.hypot(x - px, z - pz) < 15);
+  if (near >= 0) return POI_NAMES[near];
+  return stormDepth({ x, z }, stormRadius) > 0 ? 'THE STORM' : 'THE ISLAND';
 }

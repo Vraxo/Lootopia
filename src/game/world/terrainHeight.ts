@@ -1,8 +1,15 @@
 export const TERRAIN_SIZE = 240;
 export const TERRAIN_HALF_SIZE = TERRAIN_SIZE / 2;
 export const TERRAIN_SEGMENTS = 240;
-/** Mean sea level; the playable island always sits above it. */
+/** Mean sea level; the island inside the first storm eye always sits above it. */
 export const SEA_LEVEL = -2.4;
+/** Characters wade at most this deep: past the shore they walk on a shallow shelf. */
+export const WADE_DEPTH = 1.05;
+/**
+ * Trees and crags are solid out to here. Nothing stops a player beyond it; the storm
+ * eliminates anyone running outwards well before they arrive (see stormRules.ts).
+ */
+export const SOLID_RADIUS = 190;
 
 export const POI_CENTERS: ReadonlyArray<readonly [number, number]> = [
   [-31, -19],
@@ -261,7 +268,7 @@ export function seaDistance(x: number, z: number) {
   return x * SEA_DIR_X + z * SEA_DIR_Z - shore;
 }
 
-/** Scenery beyond the walkable radius: shore, foothills and far ridgelines. */
+/** Country around the central meadows: shore, foothills and far ridgelines. */
 function sceneryHeightAt(x: number, z: number) {
   const r = Math.hypot(x, z);
   const broad = fbm2D(x * 0.0072 + 13.1, z * 0.0072 - 5.7, 4);
@@ -387,8 +394,24 @@ export function getHeightGrid() {
   return grid;
 }
 
+/** Same surface on the coarser rings around the 1 m lattice (see buildTerrainMeshes). */
+function ringHeightAt(x: number, z: number, reach: number) {
+  const step = reach < TERRAIN_SIZE ? 4 : reach < TERRAIN_SIZE * 2 ? 8 : 16;
+  const x0 = Math.floor(x / step) * step;
+  const z0 = Math.floor(z / step) * step;
+  const fx = (x - x0) / step;
+  const fz = (z - z0) / step;
+  const b = terrainProfileAt(x0 + step, z0);
+  const c = terrainProfileAt(x0, z0 + step);
+  return fx + fz <= 1
+    ? terrainProfileAt(x0, z0) * (1 - fx - fz) + b * fx + c * fz
+    : b * (1 - fz) + c * (1 - fx) + terrainProfileAt(x0 + step, z0 + step) * (fx + fz - 1);
+}
+
 /** Exact piecewise-linear height of the triangulated terrain surface. */
 export function terrainHeightAt(x: number, z: number) {
+  const reach = Math.max(Math.abs(x), Math.abs(z));
+  if (reach > TERRAIN_HALF_SIZE) return ringHeightAt(x, z, reach);
   const grid = heightGrid ?? getHeightGrid();
   const side = TERRAIN_SEGMENTS + 1;
   const step = TERRAIN_SIZE / TERRAIN_SEGMENTS;
@@ -404,6 +427,11 @@ export function terrainHeightAt(x: number, z: number) {
   return fx + fz <= 1
     ? grid[row] * (1 - fx - fz) + b * fx + c * fz
     : b * (1 - fz) + c * (1 - fx) + grid[row + side + 1] * (fx + fz - 1);
+}
+
+/** Height characters stand at: the terrain, or a wading shelf where it drops into the sea. */
+export function walkHeightAt(x: number, z: number) {
+  return Math.max(terrainHeightAt(x, z), SEA_LEVEL - WADE_DEPTH);
 }
 
 /** Unit surface normal at (x, z) via central differences. */

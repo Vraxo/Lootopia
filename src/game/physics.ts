@@ -18,7 +18,7 @@
  */
 
 import RAPIER from '@dimforge/rapier3d-compat';
-import { terrainHeightAt } from './world/terrainHeight';
+import { SEA_LEVEL, terrainHeightAt, WADE_DEPTH, walkHeightAt } from './world/terrainHeight';
 
 export interface Vec3Like {
   x: number;
@@ -38,11 +38,27 @@ export type Collider =
       yaw: number;
       minY: number;
       maxY: number;
+    }
+  | {
+      /** Convex solid; points and planes are relative to (x, 0, z). */
+      kind: 'hull';
+      x: number;
+      z: number;
+      /** Bounding radius about the vertical axis. */
+      r: number;
+      minY: number;
+      maxY: number;
+      /** xyz per corner. */
+      points: Float32Array;
+      /** Outward normal and constant per face: inside where n·p + c <= 0. */
+      planes: Float32Array;
     };
 
 export interface BodyState {
   velY: number;
   grounded: boolean;
+  /** Seconds spent pushing into a wedge between solids without getting anywhere. */
+  wedged?: number;
 }
 
 export interface MoveOptions {
@@ -52,8 +68,6 @@ export interface MoveOptions {
   /** Max ledge height autostep climbs (configured at world creation). */
   stepHeight?: number;
   gravity?: number;
-  /** Hard circular world bound (island radius), if set. */
-  worldRadius?: number;
 }
 
 export interface MoveResult {
@@ -71,6 +85,12 @@ const DEFAULT_RADIUS = 0.42;
 const DEFAULT_GRAVITY = 22;
 /** Small gap the controller keeps between capsule and obstacles. */
 const SKIN_OFFSET = 0.01;
+/** Tallest ledge autostep climbs. */
+const STEP_HEIGHT = 0.6;
+/** A character this long in a wedge is lifted out on top instead of staying stuck. */
+const WEDGE_ESCAPE = 0.8;
+/** The flat base only spans the meadows, where the terrain never drops below y = 0. */
+const BASE_RADIUS = 76;
 
 interface CharacterBody {
   body: RAPIER.RigidBody;
@@ -101,15 +121,21 @@ export class PhysicsWorld {
         this.world = new RAPIER.World({ x: 0, y: -DEFAULT_GRAVITY, z: 0 });
         this.controller = this.world.createCharacterController(SKIN_OFFSET);
         this.controller.setApplyImpulsesToDynamicBodies(false);
-        this.controller.enableAutostep(0.6, 0.2, false);
+        this.controller.enableAutostep(STEP_HEIGHT, 0.2, false);
         this.controller.setMaxSlopeClimbAngle(0.9);
         // The shallow base collider supports autostep at flat clearings;
         // the shared height field supplies the raised terrain surface.
         const terrainBase = this.world.createRigidBody(
           RAPIER.RigidBodyDesc.fixed().setTranslation(0, -1, 0),
         );
-        this.world.createCollider(RAPIER.ColliderDesc.cuboid(160, 1, 160), terrainBase);
+        this.world.createCollider(RAPIER.ColliderDesc.cylinder(1, BASE_RADIUS), terrainBase);
         for (const c of colliders) {
+          if (c.kind === 'hull') {
+            const shape = RAPIER.ColliderDesc.convexHull(c.points);
+            if (!shape) throw new Error('Degenerate hull collider');
+            this.world.createCollider(shape.setTranslation(c.x, 0, c.z));
+            continue;
+          }
           const midY = (c.minY + c.maxY) / 2;
           const halfH = Math.max(0.01, (c.maxY - c.minY) / 2);
           const body = this.world.createRigidBody(
@@ -197,7 +223,7 @@ export class PhysicsWorld {
     if (!this.world) return this.analyticSupport(x, z, maxTop);
     const hit = this.world.castRay(
       new RAPIER.Ray({ x, y: maxTop, z }, { x: 0, y: -1, z: 0 }),
-      maxTop + 5,
+      Math.max(0, maxTop - SEA_LEVEL + WADE_DEPTH + 1),
       true,
       undefined,
       undefined,
@@ -206,7 +232,7 @@ export class PhysicsWorld {
       (c) => !this.characterHandles.has(c.handle),
     );
     return hit
-      ? Math.max(maxTop - hit.timeOfImpact, terrainHeightAt(x, z))
+      ? Math.max(maxTop - hit.timeOfImpact, walkHeightAt(x, z))
       : this.analyticSupport(x, z, maxTop);
   }
 
@@ -226,18 +252,33 @@ export class PhysicsWorld {
     return hit ? hit.timeOfImpact : null;
   }
 
-  /** Point-in-footprint test against the analytic collider list. */
-  private containsXZ(c: Collider, x: number, z: number): boolean {
+  /** Bottom and top of a collider on the vertical line through (x, z), or null off its side. */
+  private spanAt(c: Collider, x: number, z: number): readonly [number, number] | null {
     const dx = x - c.x,
       dz = z - c.z;
-    if (c.kind === 'cylinder') return dx * dx + dz * dz <= c.r * c.r;
-    // World → box-local for a Y rotation by c.yaw (the same convention
-    // the Rapier colliders are built with, three.js style).
-    const cos = Math.cos(c.yaw),
-      sin = Math.sin(c.yaw);
-    const lx = cos * dx - sin * dz,
-      lz = sin * dx + cos * dz;
-    return Math.abs(lx) <= c.halfX && Math.abs(lz) <= c.halfZ;
+    if (c.kind === 'box') {
+      // World → box-local for a Y rotation by c.yaw (the same convention
+      // the Rapier colliders are built with, three.js style).
+      const cos = Math.cos(c.yaw),
+        sin = Math.sin(c.yaw);
+      const lx = cos * dx - sin * dz,
+        lz = sin * dx + cos * dz;
+      return Math.abs(lx) <= c.halfX && Math.abs(lz) <= c.halfZ ? [c.minY, c.maxY] : null;
+    }
+    if (dx * dx + dz * dz > c.r * c.r) return null;
+    if (c.kind === 'cylinder') return [c.minY, c.maxY];
+    // Clip the line against every face of the hull.
+    let low = c.minY,
+      high = c.maxY;
+    for (let i = 0; i < c.planes.length; i += 4) {
+      const ny = c.planes[i + 1];
+      const side = c.planes[i] * dx + c.planes[i + 2] * dz + c.planes[i + 3];
+      if (ny > 1e-6) high = Math.min(high, -side / ny);
+      else if (ny < -1e-6) low = Math.max(low, -side / ny);
+      else if (side > 0) return null;
+      if (low > high) return null;
+    }
+    return [low, high];
   }
 
   /**
@@ -246,11 +287,12 @@ export class PhysicsWorld {
    * height at (x, z) that is not above maxTop.
    */
   private analyticSupport(x: number, z: number, maxTop: number): number {
-    const terrain = terrainHeightAt(x, z);
+    const terrain = walkHeightAt(x, z);
     let best = terrain <= maxTop ? terrain : -Infinity;
     for (const c of this.colliders) {
-      if (c.maxY <= best || c.maxY > maxTop) continue;
-      if (this.containsXZ(c, x, z)) best = c.maxY;
+      if (c.maxY <= best || c.minY > maxTop) continue;
+      const top = this.spanAt(c, x, z)?.[1] ?? -Infinity;
+      if (top > best && top <= maxTop) best = top;
     }
     return best === -Infinity ? terrain : best;
   }
@@ -262,31 +304,57 @@ export class PhysicsWorld {
    * geometry. Null when nothing contains the point.
    */
   private ejectHeight(x: number, z: number, y: number): number | null {
-    const terrain = terrainHeightAt(x, z);
+    const terrain = walkHeightAt(x, z);
     let top: number | null = y < terrain ? terrain : null;
     for (const c of this.colliders) {
       if (y < c.minY || y > c.maxY) continue;
-      if ((top === null || c.maxY > top) && this.containsXZ(c, x, z)) top = c.maxY;
+      const span = this.spanAt(c, x, z);
+      if (span && y >= span[0] && y <= span[1] && (top === null || span[1] > top)) top = span[1];
     }
     return top;
   }
 
   /** True when the point (x, y, z) is below the terrain or inside a collider. */
   private pointInAnySolid(x: number, y: number, z: number): boolean {
-    if (y < terrainHeightAt(x, z)) return true;
+    return y < walkHeightAt(x, z) || this.pointInCollider(x, y, z);
+  }
+
+  private pointInCollider(x: number, y: number, z: number): boolean {
     for (const c of this.colliders) {
-      if (y >= c.minY && y <= c.maxY && this.containsXZ(c, x, z)) return true;
+      if (y < c.minY || y > c.maxY) continue;
+      const span = this.spanAt(c, x, z);
+      if (span && y >= span[0] && y <= span[1]) return true;
     }
     return false;
+  }
+
+  /** True when a body standing here is well inside a collider above the height it can step over. */
+  private torsoOverlaps(x: number, feet: number, z: number, height: number, radius: number) {
+    if (!this.world) return false;
+    const r = radius * 0.8;
+    const half = Math.max(0.01, (height - STEP_HEIGHT) / 2 - r);
+    const hit = this.world.intersectionWithShape(
+      { x, y: feet + (height + STEP_HEIGHT) / 2, z },
+      { x: 0, y: 0, z: 0, w: 1 },
+      new RAPIER.Capsule(half, r),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      (c) => !this.characterHandles.has(c.handle),
+    );
+    return hit !== null;
   }
 
   /** Analytic equivalent of castUp for the no-Rapier fallback. */
   private analyticCeiling(x: number, z: number, fromY: number, maxDist: number): number | null {
     let room: number | null = null;
     for (const c of this.colliders) {
-      const gap = c.minY - fromY;
-      if (gap < 0 || gap > maxDist || (room !== null && gap >= room)) continue;
-      if (this.containsXZ(c, x, z)) room = gap;
+      if (c.maxY < fromY || c.minY > fromY + maxDist) continue;
+      const span = this.spanAt(c, x, z);
+      if (!span) continue;
+      const gap = span[0] - fromY;
+      if (gap >= 0 && gap <= maxDist && (room === null || gap < room)) room = gap;
     }
     return room;
   }
@@ -348,15 +416,6 @@ export class PhysicsWorld {
       nz = center.z + movement.z;
     }
 
-    // Island radius bound.
-    if (opts.worldRadius !== undefined) {
-      const d = Math.hypot(nx, nz);
-      if (d > opts.worldRadius && d > 1e-9) {
-        nx *= opts.worldRadius / d;
-        nz *= opts.worldRadius / d;
-      }
-    }
-
     // Vertical resolution: ballistic feet, capped by any ceiling,
     // then clamped onto the support surface at the new position.
     let feetY = feetBefore + state.velY * dt;
@@ -373,7 +432,28 @@ export class PhysicsWorld {
     // so overhead cover the capsule fits under is never mistaken
     // for floor. A higher support only catches the feet when not
     // rising, so jumping up past a ledge doesn't vacuum onto it.
-    const rawSupport = this.groundHeightAt(nx, nz, feetBefore + 0.62);
+    const lookahead = feetBefore + 0.62;
+    let rawSupport = this.groundHeightAt(nx, nz, lookahead);
+    // Wedged between leaning solids, or climbing a slope under one, the controller can let
+    // the soles through.
+    // Refuse that step: ejecting (below) is for capsules that were already inside, or that
+    // no push gets free.
+    const soles = Math.max(feetBefore, walkHeightAt(nx, nz));
+    const raised = soles > feetBefore + 0.02;
+    const wedged =
+      ((raised || rawSupport >= lookahead - 1e-9) &&
+        this.pointInCollider(nx, soles, nz) &&
+        !this.pointInCollider(startX, feetBefore, startZ)) ||
+      (raised &&
+        this.torsoOverlaps(nx, soles, nz, opts.height, radius) &&
+        !this.torsoOverlaps(startX, feetBefore, startZ, opts.height, radius));
+    state.wedged = wedged ? (state.wedged ?? 0) + dt : 0;
+    if (wedged && state.wedged < WEDGE_ESCAPE) {
+      nx = startX;
+      nz = startZ;
+      movement = { x: 0, y: 0, z: 0 };
+      rawSupport = this.groundHeightAt(nx, nz, lookahead);
+    }
     // A reading saturated at the lookahead ceiling means the cast
     // origin is inside geometry (Rapier reports TOI 0 there), not a
     // real ledge — clamping onto the raw reading would launch the
@@ -391,12 +471,12 @@ export class PhysicsWorld {
     //   surface below the feet instead — no pop, no freeze.
     // (Climbable ledges top out at autostep height 0.6 < 0.62
     // lookahead, so real supports never saturate.)
-    const supportSaturated = rawSupport >= feetBefore + 0.62 - 1e-9;
+    const supportSaturated = rawSupport >= lookahead - 1e-9;
     let support = rawSupport;
     if (supportSaturated) {
       support = this.pointInAnySolid(nx, feetBefore, nz)
         ? (this.ejectHeight(nx, nz, feetBefore) ?? feetBefore)
-        : this.analyticSupport(nx, nz, feetBefore + 0.62);
+        : this.analyticSupport(nx, nz, lookahead);
     }
     const stepUp = support > feetBefore + 1e-9;
     const gentleStepDown =
@@ -443,8 +523,11 @@ export class PhysicsWorld {
     }
 
     if (entry) {
-      entry.body.setNextKinematicTranslation({ x: nx, y: feetY + opts.height / 2, z: nz });
-      this.world.step();
+      // Nothing here is dynamic and characters are filtered out of every query, so moving
+      // the capsule needs only its own pose synced. A full world step revisits every static
+      // body in the island for the same result (about 12x the cost, per character per frame).
+      entry.body.setTranslation({ x: nx, y: feetY + opts.height / 2, z: nz }, true);
+      this.world.propagateModifiedBodyPositionsToColliders();
       const settled = entry.body.translation();
       pos.x = settled.x;
       pos.z = settled.z;

@@ -97,7 +97,13 @@ export function connectOnline(
           String(data.id ?? ''),
         );
       } else if (data.type === 'damage' && data.target === data.self) {
-        game.applyRemoteDamage(data.amount, data.health, data.shield, data.eliminated);
+        game.applyRemoteDamage(
+          data.amount,
+          data.health,
+          data.shield,
+          data.eliminated,
+          data.source === 'storm',
+        );
         if (data.eliminated) deps.showToast('YOU WERE ELIMINATED');
       } else if (data.type === 'elimination' && data.killer === data.self) {
         game.recordNetworkElimination();

@@ -2,7 +2,24 @@ import type * as THREE from 'three';
 
 // Actor model, clip names, and ground pickups.
 export type CharacterClipName =
-  'Idle' | 'Walk' | 'Run' | 'Sprint' | 'CrouchIdle' | 'CrouchWalk' | 'Slide' | 'Jump' | 'Fall' | 'IdleUnarmed' | 'Dance' | 'WalkLeft' | 'WalkRight' | 'WalkBack' | 'WalkBackLeft' | 'WalkBackRight' | 'WalkFwdLeft' | 'WalkFwdRight';
+  | 'Idle'
+  | 'Walk'
+  | 'Run'
+  | 'Sprint'
+  | 'CrouchIdle'
+  | 'CrouchWalk'
+  | 'Slide'
+  | 'Jump'
+  | 'Fall'
+  | 'IdleUnarmed'
+  | 'Dance'
+  | 'WalkLeft'
+  | 'WalkRight'
+  | 'WalkBack'
+  | 'WalkBackLeft'
+  | 'WalkBackRight'
+  | 'WalkFwdLeft'
+  | 'WalkFwdRight';
 
 export interface Pickup {
   mesh: THREE.Group;
@@ -85,4 +102,6 @@ export interface Actor {
   grounded: boolean;
   /** Bot unstick timer: seconds spent trying (and failing) to move. */
   stuckTime?: number;
+  /** Seconds a bot has spent beyond the storm wall since its last storm damage. */
+  stormTime?: number;
 }

@@ -5,7 +5,9 @@ import { buildBackdrop } from './world/backdrop';
 import { buildFoliage, type FoliageSystem } from './world/foliage';
 import { makePOI } from './world/poi';
 import { makeLootChest, makePickup } from './world/props';
+import { SUN_DIR } from './world/sky';
 import { makeSnowPOI, type SnowScene } from './world/snow';
+import { buildStormWall, type StormWall } from './world/stormWall';
 import { buildTerrain, type TerrainScene } from './world/terrain';
 import { POI_CENTERS, SNOW_CENTER } from './world/terrainHeight';
 import { buildForest, scatterRocks, VegetationDirector } from './world/vegetation';
@@ -20,6 +22,7 @@ const POI_NAMES = ['THE WILDS', 'OLD FORT', 'PINEWATCH', 'SUNSET CAMP'];
 export class IslandWorld {
   readonly group = new THREE.Group();
   readonly vegetation = new VegetationDirector();
+  readonly storm: StormWall;
   private snow: SnowScene | null = null;
   private terrain: TerrainScene | null = null;
   private foliage: FoliageSystem | null = null;
@@ -31,6 +34,7 @@ export class IslandWorld {
     private readonly pickups: Pickup[],
   ) {
     this.scene.add(this.group);
+    this.storm = buildStormWall(this.group, SUN_DIR);
   }
 
   buildIsland() {
@@ -52,7 +56,7 @@ export class IslandWorld {
     this.backdrop = buildBackdrop(group);
   }
 
-  /** Drifting clouds, sea, vegetation streaming and wind, falling snow. */
+  /** Drifting clouds, sea, storm, vegetation streaming and wind, falling snow. */
   update(
     dt: number,
     elapsed: number,
@@ -62,6 +66,7 @@ export class IslandWorld {
     if (!this.group.visible) return;
     this.terrain?.update(dt, elapsed, camera);
     this.backdrop?.update(elapsed);
+    this.storm.update(elapsed, camera);
     this.foliage?.update(elapsed, playerPos, camera);
     this.snow?.update(dt, elapsed);
   }

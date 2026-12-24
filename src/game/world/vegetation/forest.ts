@@ -11,6 +11,7 @@ import {
   SEA_LEVEL,
   seaDistance,
   snowFactor,
+  SOLID_RADIUS,
   terrainHeightAt,
   terrainNormalAt,
   terrainProfileAt,
@@ -217,7 +218,9 @@ export function buildForest(
     );
   }
 
-  // Foothills right behind the boundary, then the far ridges.
+  const inner = sites.length;
+
+  // Foothills around the meadows, then the far ridges.
   const outer = (
     attempts: number,
     r0: number,
@@ -246,6 +249,19 @@ export function buildForest(
     );
   outer(2400, 80, 130, 0.8, [0.85, 1.3]);
   outer(5200, 130, 330, 0.85, [1.1, 1.75]);
+  // Out here only trunks are solid: people pass through on their way back from the storm.
+  for (const { id, item } of sites.slice(inner)) {
+    if (Math.hypot(item.x, item.z) > SOLID_RADIUS) continue;
+    const m = modelOf(id);
+    colliders.push({
+      kind: 'cylinder',
+      x: item.x,
+      z: item.z,
+      r: Math.max(0.24, m.trunkRadius * 1.15) * item.scale,
+      minY: item.y - 0.5,
+      maxY: item.y + Math.max(2.6, m.crownBase) * item.scale,
+    });
+  }
 
   const foliage = createFoliageMaterial();
   const barks = {
