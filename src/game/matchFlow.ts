@@ -44,6 +44,8 @@ export interface MatchFlowHost {
   cameraDistance: number;
   cameraLookTarget: THREE.Vector3;
   cameraInitialized: boolean;
+  cameraPosVel: { x: number; y: number; z: number };
+  cameraLookVel: { x: number; y: number; z: number };
   yawVelocity: number;
   stationTurnActive: boolean;
   moveVelocityX: number;
@@ -130,6 +132,12 @@ function spawnPlayer(host: MatchFlowHost) {
   host.player.root.rotation.y = host.yaw; // UAL model faces +Z: no PI offset
   host.yawVelocity = 0;
   host.stationTurnActive = false;
+  // Snap the camera on the first follow frame: a fresh match should not
+  // smooth-damp from the lobby position (a large first dt would leave the
+  // damp nearly frozen). Reset the velocity state with it.
+  host.cameraInitialized = false;
+  host.cameraPosVel.x = host.cameraPosVel.y = host.cameraPosVel.z = 0;
+  host.cameraLookVel.x = host.cameraLookVel.y = host.cameraLookVel.z = 0;
   host.actors.push(host.player);
 }
 

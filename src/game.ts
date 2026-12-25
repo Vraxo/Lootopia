@@ -72,6 +72,10 @@ export class IslandGame {
   readonly keys = new Set<string>();
   readonly aim = new THREE.Vector3(0, 0, 1);
   readonly cameraLookTarget = new THREE.Vector3();
+  /** Velocity state for the critically-damped camera position follow. */
+  readonly cameraPosVel = { x: 0, y: 0, z: 0 };
+  /** Velocity state for the critically-damped camera look-target follow. */
+  readonly cameraLookVel = { x: 0, y: 0, z: 0 };
   cameraInitialized = false;
   player: Actor | null = null;
   active = false;

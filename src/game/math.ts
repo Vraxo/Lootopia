@@ -33,7 +33,41 @@ export function smoothDampAngle(
 }
 
 /** XZ distance between two positions (screen-plane hypot on x/z). */
-export const distance = (
-  a: { x: number; z: number },
-  b: { x: number; z: number },
-) => Math.hypot(a.x - b.x, a.z - b.z);
+export const distance = (a: { x: number; z: number }, b: { x: number; z: number }) =>
+  Math.hypot(a.x - b.x, a.z - b.z);
+
+/**
+ * Critically-damped vector smoothing (the Unity SmoothDamp formulation),
+ * applied per component. Same velocity-continuous ease-in/out as
+ * `smoothDampAngle` but for a 3D position: no overshoot, and the approach
+ * speed does not depend on the remaining distance. This is what keeps a
+ * third-person camera from surging to catch up to a fast mouse flick and then
+ * creeping to settle — exponential lerp produces exactly that surge-and-creep,
+ * which reads as a heavy, disorienting camera.
+ */
+export function smoothDampVec3(
+  current: { x: number; y: number; z: number },
+  target: { x: number; y: number; z: number },
+  velocity: { x: number; y: number; z: number },
+  smoothTime: number,
+  dt: number,
+): { value: { x: number; y: number; z: number }; velocity: { x: number; y: number; z: number } } {
+  const omega = 2 / Math.max(smoothTime, 0.0001);
+  const x = omega * dt;
+  const exp = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+  const out = { x: 0, y: 0, z: 0 };
+  const v = { x: 0, y: 0, z: 0 };
+  const keys: Array<'x' | 'y' | 'z'> = ['x', 'y', 'z'];
+  for (const key of keys) {
+    const change = current[key] - target[key];
+    const temp = (velocity[key] + omega * change) * dt;
+    v[key] = (velocity[key] - omega * temp) * exp;
+    out[key] = target[key] + (change + temp) * exp;
+    // Clamp any numerical overshoot past the target.
+    if ((target[key] - current[key]) * (out[key] - target[key]) > 0) {
+      out[key] = target[key];
+      v[key] = 0;
+    }
+  }
+  return { value: out, velocity: v };
+}
