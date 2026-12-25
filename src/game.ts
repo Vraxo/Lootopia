@@ -6,6 +6,7 @@ import { CharacterFactory } from './game/characters';
 import { createPostPipeline } from './game/post';
 import { QualityGovernor } from './game/quality';
 import { IslandWorld } from './game/world';
+import type { Door } from './game/world/structures/buildings';
 import { createWorldAssetLoader, type WorldAssetLoader } from './game/world/assetLoader';
 import { createIslandCsm, type IslandCsmController } from './game/world/csm';
 import {
@@ -188,6 +189,7 @@ export class IslandGame {
       (obj) => this.csm?.setupSubtree(obj),
     );
     this.physics = PhysicsWorld.create(this.colliders);
+    this.island.setPhysics(this.physics);
     this.island.group.visible = false;
     this.lobbyStage = buildLobbyStage();
     this.scene.add(this.lobbyStage);
@@ -424,7 +426,10 @@ export class IslandGame {
       this.player.velY = 8.8;
       this.player.grounded = false;
     }
-    if (e.code === 'KeyE' && this.active) this.collectPickup();
+    if (e.code === 'KeyE' && this.active) {
+      if (this.toggleNearestDoor()) return;
+      this.collectPickup();
+    }
     if (e.code === 'KeyM' && this.active) this.setMapOpen(!this.mapOpen);
     if (e.code === 'ControlLeft' || e.code === 'ControlRight') {
       const sprinting = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
@@ -508,6 +513,41 @@ export class IslandGame {
     collectPickupImpl(this);
   }
 
+  /** Toggle the door nearest the player; returns true if a door was found and toggled. */
+  toggleNearestDoor(): boolean {
+    const doors = this.island?.buildings.doors ?? [];
+    if (!this.player) return false;
+    let nearest: Door | null = null;
+    let best = Infinity;
+    for (const door of doors) {
+      const d = this.player.root.position.distanceTo(door.hingeWorld);
+      if (d < door.range && d < best) {
+        best = d;
+        nearest = door;
+      }
+    }
+    if (!nearest) return false;
+    this.island!.buildings.toggleDoor(nearest);
+    return true;
+  }
+
+  updateDoorPrompt() {
+    const hint = document.getElementById('door-hint');
+    if (!hint) return;
+    let nearest: Door | null = null;
+    if (this.active && this.player && this.island) {
+      const doors = this.island.buildings.doors;
+      for (const door of doors) {
+        const d = this.player.root.position.distanceTo(door.hingeWorld);
+        if (d < door.range && (!nearest || d < nearest.range)) {
+          nearest = door;
+        }
+      }
+    }
+    hint.classList.toggle('hidden', !nearest);
+    if (nearest) hint.textContent = `E · ${nearest.open ? 'CLOSE' : 'OPEN'} DOOR`;
+  }
+
   syncHUD() {
     const at = this.player?.root.position ?? { x: 0, z: 0 };
     this.onHUD({
@@ -563,6 +603,7 @@ export class IslandGame {
     if (this.mapOpen) drawMap(this);
     if (this.active) drawMinimap(this);
     updatePickupPrompt(this);
+    this.updateDoorPrompt();
     if (this.lobby) {
       this.elapsed += dt;
       const hero = this.actors.find((a) => !a.bot);

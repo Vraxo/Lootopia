@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Collider } from '../physics';
+import type { Door } from './structures/buildings';
 import { buildCottage, structureMaterials, type WallStyle } from './structures/cottage';
 import { MeshKit } from './surface/meshKit';
 import { createRng } from './terrainHeight';
@@ -59,16 +60,18 @@ export function makePOI(
   z: number,
   name: string,
   village: number,
-) {
+): { doors: Door[]; lamps: THREE.Vector3[] } {
   // Deterministic layout keeps the wide courtyard clear for loot chests
   const rng = createRng(Math.abs(Math.round(x * 73 + z * 199)) + 17);
   const kit = new MeshKit();
+  const doors: Door[] = [];
+  const lamps: THREE.Vector3[] = [];
   HOUSE_SLOTS.forEach(([ox, oz, yaw], i) => {
     const look = VILLAGES[village % VILLAGES.length][i];
     const w = 4.1 + rng() * 1.1;
     const h = 2.85 + rng() * 0.8;
     const d = 3.5 + rng() * 0.9;
-    buildCottage(kit, colliders, {
+    const built = buildCottage(kit, colliders, {
       x: x + ox,
       z: z + oz,
       yaw: yaw + (rng() - 0.5) * 0.22,
@@ -82,12 +85,16 @@ export function makePOI(
       roof: new THREE.Color(look.roof),
       seed: 1000 + village * 40 + i * 7,
     });
+    group.add(built.door.leaf);
+    doors.push(built.door);
+    lamps.push(built.lamp);
   });
   kit.build(group, structureMaterials(), `village:${name}`);
 
   const label = makeWorldLabel(name);
   label.position.set(x, 10.4, z);
   group.add(label);
+  return { doors, lamps };
 }
 
 /** Sleek borderless floating POI label with crisp drop shadow (no clunky grey rectangle!). */

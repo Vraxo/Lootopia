@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Collider } from '../physics';
+import type { Door } from './structures/buildings';
 import { fitHullCollider } from './colliderFit';
 import { makeWorldLabel } from './poi';
 import { buildSnowman } from './snow/snowman';
@@ -16,6 +17,8 @@ import {
 
 export interface SnowScene {
   update: (dt: number, elapsed: number) => void;
+  doors: Door[];
+  lamps: THREE.Vector3[];
 }
 
 const POND_RADIUS = 4.4;
@@ -217,6 +220,9 @@ export function makeSnowPOI(
     seed: 515,
     snow: true,
   });
+  group.add(chimney.door.leaf);
+  const snowDoors: Door[] = [chimney.door];
+  const snowLamps: THREE.Vector3[] = [chimney.lamp];
   buildSnowman(group, colliders, cx - 2.5, cz + 2.5);
   kit.build(group, structureMaterials(), 'frostyPeaks');
 
@@ -283,14 +289,16 @@ export function makeSnowPOI(
       smoke.forEach((sprite, i) => {
         const age = (elapsed * 0.16 + i / smoke.length) % 1;
         sprite.position.set(
-          chimney.x + age * 1.9 + Math.sin(elapsed * 0.6 + i * 1.7) * 0.16 * age,
-          chimney.y + 0.1 + age * 3.4,
-          chimney.z + age * 0.8,
+          chimney.smoke.x + age * 1.9 + Math.sin(elapsed * 0.6 + i * 1.7) * 0.16 * age,
+          chimney.smoke.y + 0.1 + age * 3.4,
+          chimney.smoke.z + age * 0.8,
         );
         sprite.scale.setScalar(0.5 + age * 2.1);
         sprite.material.opacity = Math.min(1, age * 6) * (1 - age) * 0.62;
         sprite.material.rotation = i * 1.3 + elapsed * 0.05;
       });
     },
+    doors: snowDoors,
+    lamps: snowLamps,
   };
 }

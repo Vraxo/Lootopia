@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Collider } from './physics';
 import type { Pickup } from './types';
+import { BuildingSystem } from './world/structures/buildings';
 import { buildBackdrop } from './world/backdrop';
 import { buildFoliage, type FoliageSystem } from './world/foliage';
 import { makePOI } from './world/poi';
@@ -23,6 +24,7 @@ export class IslandWorld {
   readonly group = new THREE.Group();
   readonly vegetation = new VegetationDirector();
   readonly storm: StormWall;
+  readonly buildings: BuildingSystem;
   private snow: SnowScene | null = null;
   private terrain: TerrainScene | null = null;
   private foliage: FoliageSystem | null = null;
@@ -35,15 +37,23 @@ export class IslandWorld {
   ) {
     this.scene.add(this.group);
     this.storm = buildStormWall(this.group, SUN_DIR);
+    this.buildings = new BuildingSystem(scene);
+  }
+
+  /** Bind the Rapier world so doors can toggle their colliders. */
+  setPhysics(physics: import('./physics').PhysicsWorld) {
+    this.buildings.physics = physics;
   }
 
   buildIsland() {
     const { group, colliders, vegetation } = this;
     this.terrain = buildTerrain(group, colliders);
-    POI_NAMES.forEach((name, i) =>
-      makePOI(group, colliders, POI_CENTERS[i][0], POI_CENTERS[i][1], name, i),
-    );
+    POI_NAMES.forEach((name, i) => {
+      const built = makePOI(group, colliders, POI_CENTERS[i][0], POI_CENTERS[i][1], name, i);
+      built.doors.forEach((door, k) => this.buildings.addBuilding(door, built.lamps[k]));
+    });
     this.snow = makeSnowPOI(group, colliders, vegetation, SNOW_CENTER[0], SNOW_CENTER[1]);
+    this.snow.doors.forEach((door, i) => this.buildings.addBuilding(door, this.snow!.lamps[i]));
     const trees = buildForest(group, colliders, vegetation);
     scatterRocks(group, colliders, vegetation, trees);
     this.foliage = buildFoliage(group, vegetation, trees);
@@ -69,5 +79,6 @@ export class IslandWorld {
     this.storm.update(elapsed, camera);
     this.foliage?.update(elapsed, playerPos, camera);
     this.snow?.update(dt, elapsed);
+    this.buildings.update(dt, playerPos);
   }
 }

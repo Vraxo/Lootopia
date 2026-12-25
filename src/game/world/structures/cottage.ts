@@ -3,6 +3,7 @@ import type { Collider } from '../../physics';
 import { createSurfaceMaterial } from '../surface/materials';
 import { MeshKit, place } from '../surface/meshKit';
 import { createRng, terrainHeightAt } from '../terrainHeight';
+import type { Door } from './buildings';
 
 export type WallStyle = 'clapboard' | 'board' | 'stone' | 'log';
 
@@ -29,6 +30,13 @@ const EAVE = 0.52;
 const VERGE = 0.46;
 const PLANK = new THREE.Color(0.86, 0.78, 0.68);
 const DARK_TIMBER = new THREE.Color(0.52, 0.43, 0.34);
+
+// Door geometry (shared by the static frame and the rotating leaf).
+const DOOR_W = 0.98;
+const DOOR_H = 2.02;
+const DOOR_OUT = 0.03; // door face offset from the wall surface
+// Wall thickness for interior surfaces and door-gapped colliders.
+const WALL_T = 0.12;
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
@@ -93,6 +101,13 @@ export function structureMaterials() {
       color: 0x34322f,
       roughness: 0.52,
       metalness: 0.75,
+      vertexColors: true,
+    }),
+    lamp: new THREE.MeshStandardMaterial({
+      color: 0xffb066,
+      emissive: 0xffb066,
+      emissiveIntensity: 1.6,
+      roughness: 0.4,
       vertexColors: true,
     }),
   };
@@ -685,62 +700,16 @@ function buildWindow(
   }
 }
 
-function buildDoor(kit: MeshKit, spec: CottageSpec, m: THREE.Matrix4) {
+/** Static door frame: casing, header and wall-side hinge blocks. Merged into the village mesh. */
+function buildDoorFrame(kit: MeshKit, spec: CottageSpec, m: THREE.Matrix4) {
   const rustic = spec.style === 'stone' || spec.style === 'log';
   const key = rustic ? 'wood' : 'paint';
   const trim = rustic ? PLANK : spec.trim;
-  const out = spec.style === 'log' ? 0.1 : 0.03;
-  const dw = 0.98;
-  const dh = 2.02;
-  const n = 5;
-  for (let i = 0; i < n; i++) {
-    kit.box(
-      'paint',
-      dw / n - 0.006,
-      dh,
-      0.06,
-      place(-dw / 2 + ((i + 0.5) * dw) / n, dh / 2, out + 0.03, 0, 0, 0, m),
-      {
-        bevel: 0.008,
-        tile: 0.7,
-        color: spec.door.clone().multiplyScalar(0.93 + (i % 2) * 0.12),
-        baseShade: 0.18,
-      },
-    );
-  }
-  for (const y of [0.3, 1.02, 1.8])
-    kit.box('paint', dw * 0.92, 0.12, 0.03, place(0, y, out + 0.072, 0, 0, 0, m), {
-      tile: 0.7,
-      color: spec.door.clone().multiplyScalar(0.86),
-    });
-  // Light in the upper door
-  kit.poly(
-    'glass',
-    [
-      V(-0.2, 1.24, out + 0.066),
-      V(0.2, 1.24, out + 0.066),
-      V(0.2, 1.64, out + 0.066),
-      V(-0.2, 1.64, out + 0.066),
-    ],
-    [
-      [0.2, 0.3],
-      [0.8, 0.3],
-      [0.8, 0.9],
-      [0.2, 0.9],
-    ],
-    m,
-  );
-  for (const s of [-1, 1]) {
-    kit.box('paint', 0.05, 0.5, 0.03, place(s * 0.22, 1.44, out + 0.078, 0, 0, 0, m), {
-      bevel: 0.005,
-      tile: 0.7,
-      color: spec.door,
-    });
-    kit.box('paint', 0.49, 0.05, 0.03, place(0, 1.44 + s * 0.225, out + 0.078, 0, 0, 0, m), {
-      bevel: 0.005,
-      tile: 0.7,
-      color: spec.door,
-    });
+  const out = spec.style === 'log' ? 0.1 : DOOR_OUT;
+  const dw = DOOR_W;
+  const dh = DOOR_H;
+  // Wall-side hinge blocks on both edges of the opening
+  for (const s of [-1, 1])
     kit.box(
       key,
       0.13,
@@ -749,26 +718,87 @@ function buildDoor(kit: MeshKit, spec: CottageSpec, m: THREE.Matrix4) {
       place(s * (dw / 2 + 0.065), dh / 2, out + 0.045, 0, 0, 0, m),
       { tile: 0.6, color: trim, baseShade: 0.2 },
     );
-  }
-  kit.box('paint', 0.022, 0.4, 0.03, place(0, 1.44, out + 0.075, 0, 0, 0, m), {
-    bevel: 0,
-    tile: 0.7,
-    color: spec.door,
-  });
+  // Header above the door
   kit.box(key, dw + 0.36, 0.16, 0.13, place(0, dh + 0.08, out + 0.055, 0, 0, 0, m), {
     tile: 0.6,
     color: trim,
   });
+  // Sloped top trim
   kit.box(key, dw + 0.46, 0.04, 0.2, place(0, dh + 0.18, out + 0.08, 0.12, 0, 0, m), {
     tile: 0.6,
     color: trim,
   });
-  // Forged handle and strap hinges
-  kit.box('metal', 0.035, 0.2, 0.035, place(dw * 0.38, 0.98, out + 0.11, 0, 0, 0, m), {
+}
+
+/**
+ * Rotating door leaf built in a local frame whose origin is the hinge (left
+ * edge of the opening). The door extends +X, its outer face is at +Z, and it
+ * spans +Y from 0 to DOOR_H. The caller positions the group at the hinge and
+ * swings it around Y. Built into a throwaway MeshKit so the leaf merges into
+ * one mesh per material — cheap, and it rotates as a single group.
+ */
+function buildDoorLeaf(kit: MeshKit, spec: CottageSpec) {
+  const dw = DOOR_W;
+  const dh = DOOR_H;
+  const n = 5;
+  const cx = dw / 2; // leaf-local centre X (door is offset from the hinge)
+  // Five vertical planks
+  for (let i = 0; i < n; i++) {
+    kit.box('paint', dw / n - 0.006, dh, 0.06, place(((i + 0.5) * dw) / n, dh / 2, 0, 0, 0, 0), {
+      bevel: 0.008,
+      tile: 0.7,
+      color: spec.door.clone().multiplyScalar(0.93 + (i % 2) * 0.12),
+      baseShade: 0.18,
+    });
+  }
+  // Rails across the leaf
+  for (const y of [0.3, 1.02, 1.8])
+    kit.box('paint', dw * 0.92, 0.12, 0.03, place(cx, y, 0.02, 0, 0, 0), {
+      tile: 0.7,
+      color: spec.door.clone().multiplyScalar(0.86),
+    });
+  // Glass transom
+  kit.poly(
+    'glass',
+    [
+      V(cx - 0.2, 1.24, 0.03),
+      V(cx + 0.2, 1.24, 0.03),
+      V(cx + 0.2, 1.64, 0.03),
+      V(cx - 0.2, 1.64, 0.03),
+    ],
+    [
+      [0.2, 0.3],
+      [0.8, 0.3],
+      [0.8, 0.9],
+      [0.2, 0.9],
+    ],
+    place(0, 0, 0),
+  );
+  // Transom framing
+  for (const s of [-1, 1]) {
+    kit.box('paint', 0.05, 0.5, 0.03, place(cx + s * 0.22, 1.44, 0.04, 0, 0, 0), {
+      bevel: 0.005,
+      tile: 0.7,
+      color: spec.door,
+    });
+    kit.box('paint', 0.49, 0.05, 0.03, place(cx, 1.44 + s * 0.225, 0.04, 0, 0, 0), {
+      bevel: 0.005,
+      tile: 0.7,
+      color: spec.door,
+    });
+  }
+  kit.box('paint', 0.022, 0.4, 0.03, place(cx, 1.44, 0.038, 0, 0, 0), {
+    bevel: 0,
+    tile: 0.7,
+    color: spec.door,
+  });
+  // Forged handle near the free edge
+  kit.box('metal', 0.035, 0.2, 0.035, place(cx + dw * 0.38, 0.98, 0.11, 0, 0, 0), {
     bevel: 0.01,
   });
+  // Strap hinges near the hinge edge
   for (const y of [0.3, 1.8])
-    kit.box('metal', 0.46, 0.045, 0.012, place(-dw * 0.24, y, out + 0.093, 0, 0, 0, m), {
+    kit.box('metal', 0.46, 0.045, 0.012, place(cx - dw * 0.24, y, 0.05, 0, 0, 0), {
       bevel: 0,
     });
 }
@@ -1064,8 +1094,200 @@ export function buildCrate(kit: MeshKit, m: THREE.Matrix4, rng: () => number, si
     );
 }
 
-/** Adds a complete cottage to the kit and registers its (unchanged) collision volumes. */
-export function buildCottage(kit: MeshKit, colliders: Collider[], spec: CottageSpec) {
+/**
+ * Genuine walkable interior: timber floor with plank seams, a boarded ceiling,
+ * inner wall linings (front split for the door opening), and a core furniture
+ * set — rug, table, stool and bed. Built into the shared kit so it merges into
+ * the village mesh at no extra draw call. Returns the world position of the
+ * lamp that lights the room.
+ */
+function buildInterior(
+  kit: MeshKit,
+  spec: CottageSpec,
+  body: THREE.Matrix4,
+  rng: () => number,
+): THREE.Vector3 {
+  const { w, h, d } = spec;
+  const innerT = 0.05; // inner lining thickness
+  const floorY = BASE;
+  const ceilY = BASE + h;
+  const doorGap = DOOR_W + 0.08;
+
+  // --- Floor: base slab + laid planks with seam lines ---
+  kit.box('wood', w - 0.04, 0.08, d - 0.04, place(0, floorY - 0.04, 0, 0, 0, 0, body), {
+    bevel: 0.004,
+    grain: 'x',
+    color: DARK_TIMBER,
+  });
+  const planks = Math.max(4, Math.round((w - 0.04) / 0.28));
+  for (let i = 0; i <= planks; i++) {
+    const px = -(w - 0.04) / 2 + ((w - 0.04) * i) / planks;
+    kit.box('wood', 0.012, 0.08, d - 0.04, place(px, floorY - 0.04, 0, 0, 0, 0, body), {
+      bevel: 0,
+      grain: 'z',
+      color: PLANK.clone().multiplyScalar(0.7 + rng() * 0.3),
+    });
+  }
+
+  // --- Ceiling (underside of the roof deck) ---
+  kit.box('wood', w - 0.04, 0.06, d - 0.04, place(0, ceilY + 0.03, 0, 0, 0, 0, body), {
+    bevel: 0.004,
+    grain: 'x',
+    color: DARK_TIMBER.clone().multiplyScalar(0.85),
+  });
+
+  // --- Inner wall linings (enclose the interior, block light leak) ---
+  const wallH = h;
+  const lining = PLANK.clone().multiplyScalar(0.82);
+  // Back inner wall (full)
+  kit.box(
+    'wood',
+    w - 0.04,
+    wallH,
+    innerT,
+    place(0, BASE + wallH / 2, -d / 2 + innerT / 2 + 0.01, 0, 0, 0, body),
+    {
+      bevel: 0.004,
+      grain: 'y',
+      color: lining,
+    },
+  );
+  // Left / right inner walls (full)
+  for (const s of [-1, 1])
+    kit.box(
+      'wood',
+      innerT,
+      wallH,
+      d - 0.04,
+      place(s * (w / 2 - innerT / 2 - 0.01), BASE + wallH / 2, 0, 0, 0, 0, body),
+      { bevel: 0.004, grain: 'y', color: lining },
+    );
+  // Front inner wall, split around the door opening
+  for (const s of [-1, 1]) {
+    const segW = (w - 0.04 - doorGap) / 2;
+    const segX = s * (doorGap / 2 + segW / 2);
+    kit.box(
+      'wood',
+      segW,
+      wallH,
+      innerT,
+      place(segX, BASE + wallH / 2, d / 2 - innerT / 2 - 0.01, 0, 0, 0, body),
+      { bevel: 0.004, grain: 'y', color: lining },
+    );
+  }
+  // Baseboards along the inner walls
+  for (const s of [-1, 1])
+    kit.box(
+      'wood',
+      w - 0.04,
+      0.1,
+      0.04,
+      place(0, floorY + 0.05, s * (d / 2 - 0.03), 0, 0, 0, body),
+      {
+        bevel: 0.004,
+        color: DARK_TIMBER,
+      },
+    );
+  kit.box('wood', 0.04, 0.1, d - 0.08, place(-w / 2 + 0.03, floorY + 0.05, 0, 0, 0, 0, body), {
+    bevel: 0.004,
+    color: DARK_TIMBER,
+  });
+  kit.box('wood', 0.04, 0.1, d - 0.08, place(w / 2 - 0.03, floorY + 0.05, 0, 0, 0, 0, body), {
+    bevel: 0.004,
+    color: DARK_TIMBER,
+  });
+
+  // --- Furniture: rug, table, stool, bed ---
+  // Rug under the table
+  kit.box('paint', w * 0.5, 0.02, d * 0.46, place(0, floorY + 0.015, 0, 0, 0, 0, body), {
+    bevel: 0.002,
+    grain: 'x',
+    color: new THREE.Color(0.58, 0.34, 0.3),
+    tile: 0.8,
+  });
+
+  // Table (centre, slightly forward)
+  const tableZ = d * 0.1;
+  const tableY = floorY + 0.75;
+  kit.box('wood', 1.15, 0.06, 0.7, place(0, tableY, tableZ, 0, 0, 0, body), {
+    bevel: 0.006,
+    grain: 'x',
+    color: PLANK,
+  });
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1])
+      kit.box(
+        'wood',
+        0.07,
+        tableY - floorY - 0.05,
+        0.07,
+        place(sx * 0.52, floorY + 0.03, tableZ + sz * 0.28, 0, 0, 0, body),
+        { bevel: 0.004, color: DARK_TIMBER },
+      );
+
+  // Stool beside the table
+  const stoolX = 0.75;
+  const stoolY = floorY + 0.45;
+  kit.box('wood', 0.36, 0.05, 0.36, place(stoolX, stoolY, tableZ, 0, 0, 0, body), {
+    bevel: 0.005,
+    color: PLANK,
+  });
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1])
+      kit.box(
+        'wood',
+        0.035,
+        stoolY - floorY - 0.03,
+        0.035,
+        place(stoolX + sx * 0.15, floorY + 0.02, tableZ + sz * 0.15, 0, 0, 0, body),
+        { bevel: 0.003, color: DARK_TIMBER },
+      );
+
+  // Bed against the left wall
+  const bedX = -w * 0.27;
+  const bedZ = 0;
+  kit.box('wood', 1.3, 0.3, 2.0, place(bedX, floorY + 0.15, bedZ, 0, 0, 0, body), {
+    bevel: 0.006,
+    color: DARK_TIMBER,
+  });
+  kit.box('paint', 1.2, 0.18, 1.9, place(bedX, floorY + 0.34, bedZ, 0, 0, 0, body), {
+    bevel: 0.005,
+    grain: 'x',
+    color: new THREE.Color(0.78, 0.72, 0.65),
+    tile: 0.6,
+  });
+  for (const s of [-1, 1])
+    kit.box(
+      'paint',
+      0.4,
+      0.12,
+      0.32,
+      place(bedX + s * 0.3, floorY + 0.46, bedZ - 0.55, 0, 0, 0, body),
+      { bevel: 0.008, color: new THREE.Color(0.9, 0.88, 0.82) },
+    );
+  kit.box('wood', 1.3, 0.7, 0.1, place(bedX, floorY + 0.45, bedZ - 1.0, 0, 0, 0, body), {
+    bevel: 0.005,
+    color: DARK_TIMBER,
+  });
+
+  // Lamp on the table — emissive shade + metal stem; its world position lights the room
+  const lampY = tableY + 0.3;
+  kit.box('metal', 0.07, 0.28, 0.07, place(0, tableY + 0.14, tableZ, 0, 0, 0, body), {
+    bevel: 0.004,
+  });
+  kit.box('lamp', 0.12, 0.12, 0.12, place(0, lampY, tableZ, 0, 0, 0, body), { bevel: 0.006 });
+  return new THREE.Vector3(0, lampY, tableZ).applyMatrix4(body);
+}
+
+/** Result of building a cottage: the chimney smoke anchor, its interactive door, and the lamp position. */
+export interface CottageBuild {
+  smoke: THREE.Vector3;
+  door: Door;
+  lamp: THREE.Vector3;
+}
+
+/** Adds a complete cottage to the kit and registers its collision volumes. */
+export function buildCottage(kit: MeshKit, colliders: Collider[], spec: CottageSpec): CottageBuild {
   const { x, z, yaw, w, h, d } = spec;
   const rng = createRng(spec.seed);
   const ground = Math.max(0, terrainHeightAt(x, z) - 0.02);
@@ -1098,14 +1320,12 @@ export function buildCottage(kit: MeshKit, colliders: Collider[], spec: CottageS
       );
     }
   }
-  // Solid core stops light leaking between boards
-  kit.box('wood', w - 0.02, h, d - 0.02, place(0, BASE + h / 2, 0, 0, 0, 0, body), {
-    bevel: 0,
-    color: DARK_TIMBER,
-  });
+  // Genuine walkable interior (floor, ceiling, inner walls, furniture)
+  const lamp = buildInterior(kit, spec, body, rng);
   buildWalls(kit, spec, body, rng);
   const smoke = buildRoof(kit, spec, body, rng);
-  buildDoor(kit, spec, place(0, BASE - 0.02, d / 2, 0, 0, 0, body));
+  // Static door frame merged into the village mesh
+  buildDoorFrame(kit, spec, place(0, BASE - 0.02, d / 2, 0, 0, 0, body));
   buildPorch(kit, spec, body, rng);
 
   const winY = BASE + Math.min(h * 0.54, 1.72);
@@ -1146,16 +1366,109 @@ export function buildCottage(kit: MeshKit, colliders: Collider[], spec: CottageS
       );
   }
 
-  colliders.push(
-    { kind: 'box', x, z, halfX: w / 2, halfZ: d / 2, yaw, minY: ground, maxY: ground + h + 0.4 },
-    {
-      kind: 'cylinder',
-      x,
-      z,
-      r: Math.max(w, d) * 0.62,
-      minY: ground + h + 0.4,
-      maxY: ground + h + ROOF_RISE + 0.3,
-    },
-  );
-  return smoke.applyMatrix4(body);
+  // --- Colliders: perimeter walls (front split for the door gap), floor,
+  // toggleable door, and the roof volume. The old single solid box is gone,
+  // so the interior is genuinely walkable. ---
+  const cy = Math.cos(yaw);
+  const sy = Math.sin(yaw);
+  const wx = (lx: number, lz: number) => x + lx * cy - lz * sy;
+  const wz = (lx: number, lz: number) => z + lx * sy + lz * cy;
+  const wallTop = ground + h;
+
+  // Floor: thin slab whose top supports the player at interior floor level.
+  colliders.push({
+    kind: 'box',
+    x: wx(0, 0),
+    z: wz(0, 0),
+    halfX: (w - 0.04) / 2,
+    halfZ: (d - 0.04) / 2,
+    yaw,
+    minY: ground + BASE - 0.12,
+    maxY: ground + BASE,
+  });
+
+  // Back wall
+  colliders.push({
+    kind: 'box',
+    x: wx(0, -d / 2),
+    z: wz(0, -d / 2),
+    halfX: w / 2,
+    halfZ: WALL_T / 2,
+    yaw,
+    minY: ground,
+    maxY: wallTop,
+  });
+  // Left / right walls
+  for (const s of [-1, 1])
+    colliders.push({
+      kind: 'box',
+      x: wx((s * w) / 2, 0),
+      z: wz((s * w) / 2, 0),
+      halfX: WALL_T / 2,
+      halfZ: d / 2,
+      yaw,
+      minY: ground,
+      maxY: wallTop,
+    });
+  // Front wall, split around the door opening. Each segment spans from the
+  // door edge to the wall corner; its centre is the midpoint of that span.
+  const segC = (w + DOOR_W) / 4;
+  const segHalf = (w - DOOR_W) / 4;
+  for (const s of [-1, 1])
+    colliders.push({
+      kind: 'box',
+      x: wx(s * segC, d / 2),
+      z: wz(s * segC, d / 2),
+      halfX: segHalf,
+      halfZ: WALL_T / 2,
+      yaw,
+      minY: ground,
+      maxY: wallTop,
+    });
+  // Door collider fills the gap; the door system toggles it open/closed.
+  const doorColliderIndex = colliders.length;
+  colliders.push({
+    kind: 'box',
+    x: wx(0, d / 2),
+    z: wz(0, d / 2),
+    halfX: DOOR_W / 2,
+    halfZ: WALL_T / 2,
+    yaw,
+    minY: ground,
+    maxY: wallTop,
+  });
+  // Roof volume
+  colliders.push({
+    kind: 'cylinder',
+    x,
+    z,
+    r: Math.max(w, d) * 0.62,
+    minY: ground + h + 0.4,
+    maxY: ground + h + ROOF_RISE + 0.3,
+  });
+
+  // --- Rotating door leaf: a separate group (not merged) so it can swing. ---
+  const leafKit = new MeshKit();
+  buildDoorLeaf(leafKit, spec);
+  const leaf = new THREE.Group();
+  leafKit.build(leaf, structureMaterials(), 'doorLeaf');
+  const hingeLocal = new THREE.Vector3(-DOOR_W / 2, BASE - 0.02, d / 2);
+  const hingeWorld = hingeLocal.applyMatrix4(body);
+  leaf.position.copy(hingeWorld);
+  leaf.rotation.y = yaw;
+
+  const door: Door = {
+    leaf,
+    colliderIndex: doorColliderIndex,
+    hingeWorld,
+    range: 3.0,
+    open: false,
+    angle: 0,
+    targetAngle: 0,
+    maxOpen: 1.4,
+    baseYaw: yaw,
+    colliderOpen: false,
+  };
+
+  return { smoke: smoke.applyMatrix4(body), door, lamp };
 }
