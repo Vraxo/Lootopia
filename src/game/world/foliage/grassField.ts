@@ -106,9 +106,14 @@ const GRASS_NORMAL = /* glsl */ `
   float gLean = aBlade.z * mix(0.62, 0.95, gLush);
   float gCurve = gLean * gT * gT;
 
-  float gGust = sin(uTime * 1.25 + gXZ.x * 0.13 + gXZ.y * 0.09) * 0.6 + sin(uTime * 2.7 + gXZ.x * 0.31 - gXZ.y * 0.22) * 0.25;
-  float gWave = wNoise(gXZ * 0.12 - vec2(uTime * 0.55, uTime * 0.33));
-  vec2 gWind = vec2(0.86, 0.51) * (0.10 + gGust * 0.12 + gWave * 0.34);
+  // A slow, low-amplitude breeze. The far field barely moves: sub-pixel blades swaying in
+  // unison read as the whole carpet flickering, so the gust fades out with distance.
+  float gWindT = uTime * 0.5;
+  float gGust = sin(gWindT * 1.1 + gXZ.x * 0.13 + gXZ.y * 0.09) * 0.6
+              + sin(gWindT * 1.9 + gXZ.x * 0.31 - gXZ.y * 0.22) * 0.25;
+  float gWave = wNoise(gXZ * 0.12 - vec2(gWindT * 0.5, gWindT * 0.3));
+  vec2 gWind = vec2(0.86, 0.51) * (0.033 + gGust * 0.033 + gWave * 0.085)
+    * mix(1.0, 0.08, smoothstep(12.0, 35.0, gDist));
   vec2 gAway = gXZ - uPlayerPos.xz;
   float gNear = length(gAway);
   gAway *= (1.0 - smoothstep(0.30, 1.15, gNear)) * 0.85 / max(gNear, 0.05);
@@ -153,7 +158,7 @@ function createGrassMaterial() {
         `vec3 transformed = gPos;
          vGrassT = gT;
          vGrassDist = gDist;
-         vGrassAO = mix(mix(0.30, 0.62, smoothstep(12.0, 50.0, gDist)), 1.0, smoothstep(0.0, 0.62, gT)) * mix(1.0, 0.82, gData.b);
+         vGrassAO = mix(mix(0.46, 0.70, smoothstep(12.0, 50.0, gDist)), 1.0, smoothstep(0.0, 0.62, gT)) * mix(1.0, 0.82, gData.b);
          vec3 tone = meadowTint(gXZ);
          // Species colour: blue-green turf, deep lush clumps, straw-tipped tall grass.
          tone *= mix(vec3(1.0), vec3(0.74, 0.90, 0.86), gLush);
@@ -187,7 +192,7 @@ function createGrassMaterial() {
         '#include <aomap_fragment>',
         `reflectedLight.indirectDiffuse *= vGrassAO;
          reflectedLight.indirectSpecular *= vGrassAO * 0.6;
-         reflectedLight.directDiffuse *= mix(0.45, 1.0, vGrassAO);
+         reflectedLight.directDiffuse *= mix(0.62, 1.0, vGrassAO);
          reflectedLight.directSpecular *= vGrassAO * vGrassAO;`,
       );
   };
