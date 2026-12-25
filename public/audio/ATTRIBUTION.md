@@ -5,3 +5,13 @@
 - Footsteps and the slide rustle are synthesized at runtime from Web Audio (band-passed noise), tuned to grass; the previously bundled one-shot grass sample was inaudible beyond its attack click and was removed.
 - Gunfire is synthesized at runtime from Web Audio; no Fortnite audio was extracted or redistributed. The proprietary Fortnite effects are not bundled.
 - `music/lobby.m4a` is the looping lobby music track bundled with the project.
+
+## Procedural ambience
+
+The ambient field — wind, rain, storm rumble, thunder, water lapping, birds and
+insects — and the surface-aware footsteps (grass, dirt, road, wood, metal,
+snow, wade) are all **synthesized at runtime from Web Audio primitives** in
+`src/audio/ambient.ts`, `src/audio/synth.ts` and `src/audio/surface.ts`. No
+ambience audio files are bundled or streamed. The reverb impulse response is a
+generated exponentially-decaying noise burst. No Fortnite audio was extracted or
+redistributed.

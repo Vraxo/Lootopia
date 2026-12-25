@@ -297,6 +297,8 @@ volumeInput.addEventListener('input', () => {
   localStorage.setItem('lootopia-volume', String(value));
 });
 window.addEventListener('pointerdown', () => void audio.unlock(), { passive: true });
+// Debug handle so the ambient field and audio bus can be driven from the console.
+Object.assign(window, { __lootopiaAudio: audio });
 document.querySelectorAll<HTMLButtonElement>('button').forEach((button) =>
   button.addEventListener('click', () => {
     void audio.unlock();

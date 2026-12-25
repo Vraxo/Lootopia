@@ -1,5 +1,7 @@
 import { MusicPlayer } from './audio/music';
+import { AmbientEngine } from './audio/ambient';
 import { playGunshot, playSlide, playStep } from './audio/synth';
+import type { Surface } from './audio/surface';
 
 type SoundName = 'click' | 'confirm' | 'back' | 'impact' | 'wood';
 
@@ -10,6 +12,7 @@ class AudioBus {
   private loading = false;
   private volume = 0.7;
   private readonly music = new MusicPlayer();
+  private readonly ambient = new AmbientEngine(this);
   private readonly files: Record<SoundName, string> = {
     click: 'click_001.wav',
     confirm: 'confirmation_001.wav',
@@ -48,14 +51,27 @@ class AudioBus {
   isDanceEmoteEnded() {
     return this.music.isDanceEmoteEnded();
   }
-  playStep(mode: 'walk' | 'sprint' | 'crouch' = 'walk') {
-    playStep(this, mode);
+  playStep(mode: 'walk' | 'sprint' | 'crouch' = 'walk', surface: Surface = 'grass') {
+    playStep(this, mode, surface);
   }
   playSlide() {
     playSlide(this);
   }
   playGunshot(shotgun = false, volume = 1) {
     playGunshot(this, shotgun, volume);
+  }
+  /**
+   * Drive the ambient field for one frame. Called from the game loop with the
+   * player's position, the storm depth, and the elapsed time.
+   */
+  updateAmbient(
+    position: { x: number; y: number; z: number } | null,
+    stormDepth: number,
+    dt: number,
+    time: number,
+    active: boolean,
+  ) {
+    this.ambient.update({ position, stormDepth, dt, time, active });
   }
   async unlock() {
     this.music.retry();
@@ -83,6 +99,7 @@ class AudioBus {
         }
       }),
     );
+    this.ambient.start();
   }
   play(name: SoundName, gain = 1) {
     if (!this.context || !this.master) return;

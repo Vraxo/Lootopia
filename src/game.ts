@@ -592,6 +592,10 @@ export class IslandGame {
       this.player ? this.player.root.position : null,
       this.camera,
     );
+    // Drive the procedural ambient field from the live world state.
+    const at = this.player ? this.player.root.position : null;
+    const depth = at ? stormDepth(at, this.stormRadius) : 1e9;
+    audio.updateAmbient(at, depth, dt, this.elapsed, this.active && !this.lobby);
     this.scene.environmentIntensity = this.lobby ? 0.0 : ISLAND_ENV_INTENSITY;
     this.faceBillboards();
     if (this.composer) {

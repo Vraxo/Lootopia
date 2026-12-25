@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { audio } from '../audio';
+import { surfaceAt } from '../audio/surface';
 import { applyAim, undoAim } from './aim';
 import { REF_SPEED, fadeDuration, selectClip } from './clips';
 import { installItemPortraits as installPortraits } from './portraits';
@@ -325,7 +326,12 @@ export class CharacterFactory {
     if (!actor.bot && !actor.remote && actor.walk && !actor.sliding && !actor.airborne) {
       actor.footstepTimer -= dt;
       if (actor.footstepTimer <= 0) {
-        audio.playStep(actor.crouched ? 'crouch' : actor.sprinting ? 'sprint' : 'walk');
+        const fx = actor.root.position.x;
+        const fz = actor.root.position.z;
+        audio.playStep(
+          actor.crouched ? 'crouch' : actor.sprinting ? 'sprint' : 'walk',
+          surfaceAt(fx, fz),
+        );
         actor.footstepTimer = actor.crouched
           ? 0.64
           : actor.sprinting
