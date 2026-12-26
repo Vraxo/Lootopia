@@ -21,6 +21,13 @@ export interface CameraHost {
 export function updateFollowCamera(host: CameraHost, dt: number) {
   if (!host.player) return;
   const position = host.player.root.position;
+  // The look direction is derived directly from the raw mouse-driven
+  // yaw/cameraPitch. It is NOT smoothed: smoothing the look target made
+  // the camera point where the mouse *was* ~0.1s ago, lagging behind every
+  // flick and disconnecting the view from the crosshair (which is driven by
+  // the same raw yaw/pitch). The camera orientation must track the mouse
+  // instantly. Only the camera *position* is smoothed, so the follow stays
+  // velocity-continuous without the surge-and-creep of an exponential lerp.
   const direction = new THREE.Vector3(
     Math.sin(host.yaw) * Math.cos(host.cameraPitch),
     Math.sin(host.cameraPitch),
@@ -44,6 +51,8 @@ export function updateFollowCamera(host: CameraHost, dt: number) {
     .clone()
     .addScaledVector(direction, -cameraDistance)
     .addScaledVector(right, shoulder);
+  // The look target is recomputed every frame from the current direction,
+  // so the camera always aims exactly where the mouse points.
   const lookTarget = focus.clone().addScaledVector(direction, 12);
   // Aim slightly above the player so they sit lower in the frame
   // (close over-shoulder framing), and keep the camera off the ground.
@@ -65,22 +74,18 @@ export function updateFollowCamera(host: CameraHost, dt: number) {
     host.cameraLookVel.z = 0;
     host.cameraInitialized = true;
   } else {
-    // Critically-damped (velocity-continuous) follow instead of an exponential
-    // lerp. Exponential chasing approaches the target faster when it is far
-    // and slower when it is near, so a fast mouse flick makes the camera
-    // surge to catch up and then creep to settle — a heavy, disorienting
-    // motion. SmoothDamp keeps a steady approach speed and never overshoots,
-    // so the camera glides to its place without the surge-and-creep.
+    // Critically-damped (velocity-continuous) follow for the position only.
+    // SmoothDamp keeps a steady approach speed and never overshoots, so the
+    // camera glides to its place without the surge-and-creep of an
+    // exponential lerp. The orientation is applied directly below.
     const follow = smoothDampVec3(host.camera.position, cameraPosition, host.cameraPosVel, 0.1, dt);
     host.camera.position.set(follow.value.x, follow.value.y, follow.value.z);
     host.cameraPosVel.x = follow.velocity.x;
     host.cameraPosVel.y = follow.velocity.y;
     host.cameraPosVel.z = follow.velocity.z;
-    const look = smoothDampVec3(host.cameraLookTarget, lookTarget, host.cameraLookVel, 0.1, dt);
-    host.cameraLookTarget.set(look.value.x, look.value.y, look.value.z);
-    host.cameraLookVel.x = look.velocity.x;
-    host.cameraLookVel.y = look.velocity.y;
-    host.cameraLookVel.z = look.velocity.z;
   }
+  // Orient the camera toward the freshly-computed look target immediately,
+  // so the view always matches the mouse. No smoothing on the orientation.
+  host.cameraLookTarget.copy(lookTarget);
   host.camera.lookAt(host.cameraLookTarget);
 }
