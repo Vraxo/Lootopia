@@ -254,6 +254,48 @@ runFlat('backpedal', 0, -8, { x: 0, y: 0, z: -16 });
   );
 }
 
+// Door collider toggle: a door's gap collider must block the player when
+// enabled (closed) and let them pass when disabled (open). Mirrors the real
+// BuildingSystem -> setColliderEnabled flow.
+{
+  const doorWorld = PhysicsWorld.create([
+    { kind: 'box', x: 0, z: 0, halfX: 0.5, halfZ: 0.5, yaw: 0, minY: 0, maxY: 3 },
+  ]);
+  await doorWorld.ready;
+  const stepDoor = (pos: any, st: any, vx: number, vz: number) =>
+    doorWorld.moveBody(pos, st, { x: vx, z: vz }, 1 / 60, { height: 1.8 });
+
+  // Closed (collider enabled): player walking +X into the door is blocked.
+  const closed = { x: -3, y: 0, z: 0 };
+  const closedSt = { velY: 0, grounded: true };
+  for (let t = 0; t < 1.5; t += 1 / 60) stepDoor(closed, closedSt, 8, 0);
+  check(
+    'door closed: blocks at front face',
+    approx(closed.x, -0.5 - 0.42, 0.03),
+    `x=${closed.x.toFixed(3)}`,
+  );
+
+  // Open (collider disabled): player walks straight through.
+  doorWorld.setColliderEnabled(0, false);
+  check('door open: collider disabled', !doorWorld.isColliderEnabled(0));
+  const open = { x: -3, y: 0, z: 0 };
+  const openSt = { velY: 0, grounded: true };
+  for (let t = 0; t < 1.5; t += 1 / 60) stepDoor(open, openSt, 8, 0);
+  check('door open: passes through', open.x > 0.5, `x=${open.x.toFixed(3)}`);
+
+  // Re-closed: blocks again.
+  doorWorld.setColliderEnabled(0, true);
+  check('door re-closed: collider enabled', doorWorld.isColliderEnabled(0));
+  const reclosed = { x: -3, y: 0, z: 0 };
+  const reclosedSt = { velY: 0, grounded: true };
+  for (let t = 0; t < 1.5; t += 1 / 60) stepDoor(reclosed, reclosedSt, 8, 0);
+  check(
+    'door re-closed: blocks at front face',
+    approx(reclosed.x, -0.5 - 0.42, 0.03),
+    `x=${reclosed.x.toFixed(3)}`,
+  );
+}
+
 // Rotated box: capsule must never penetrate; sliding around the corner
 // tip is legitimate, so assert the invariant rather than an exact stop.
 {

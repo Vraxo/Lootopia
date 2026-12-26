@@ -27,7 +27,16 @@ export interface Vec3Like {
 }
 
 export type Collider =
-  | { kind: 'cylinder'; x: number; z: number; r: number; minY: number; maxY: number }
+  | {
+      kind: 'cylinder';
+      x: number;
+      z: number;
+      r: number;
+      minY: number;
+      maxY: number;
+      /** Disabled colliders are skipped by both Rapier and the analytic fallback. */
+      enabled?: boolean;
+    }
   | {
       kind: 'box';
       x: number;
@@ -38,6 +47,8 @@ export type Collider =
       yaw: number;
       minY: number;
       maxY: number;
+      /** Disabled colliders are skipped by both Rapier and the analytic fallback. */
+      enabled?: boolean;
     }
   | {
       /** Convex solid; points and planes are relative to (x, 0, z). */
@@ -52,6 +63,8 @@ export type Collider =
       points: Float32Array;
       /** Outward normal and constant per face: inside where n·p + c <= 0. */
       planes: Float32Array;
+      /** Disabled colliders are skipped by both Rapier and the analytic fallback. */
+      enabled?: boolean;
     };
 
 export interface BodyState {
@@ -107,6 +120,11 @@ export class PhysicsWorld {
   private readonly colliders: Collider[];
   private readonly bodies = new WeakMap<BodyState, CharacterBody>();
   private readonly characterHandles = new Set<number>();
+  /** Rapier colliders created for each entry in `colliders`, kept for toggling. */
+  private rapierColliders: (RAPIER.Collider | null)[] = [];
+  /** For each static collider: its rigid body and a descriptor factory for recreating it. */
+  private staticColliderBodies: RAPIER.RigidBody[] = [];
+  private staticColliderFactories: Array<() => RAPIER.ColliderDesc> = [];
 
   static create(colliders: Collider[]): PhysicsWorld {
     return new PhysicsWorld(colliders);
@@ -133,7 +151,9 @@ export class PhysicsWorld {
           if (c.kind === 'hull') {
             const shape = RAPIER.ColliderDesc.convexHull(c.points);
             if (!shape) throw new Error('Degenerate hull collider');
-            this.world.createCollider(shape.setTranslation(c.x, 0, c.z));
+            const rc = this.world.createCollider(shape.setTranslation(c.x, 0, c.z), undefined);
+            this.rapierColliders.push(rc);
+            if (c.enabled === false) rc.setEnabled(false);
             continue;
           }
           const midY = (c.minY + c.maxY) / 2;
@@ -141,19 +161,25 @@ export class PhysicsWorld {
           const body = this.world.createRigidBody(
             RAPIER.RigidBodyDesc.fixed().setTranslation(c.x, midY, c.z),
           );
+          this.staticColliderBodies.push(body);
           if (c.kind === 'cylinder') {
-            this.world.createCollider(RAPIER.ColliderDesc.cylinder(halfH, c.r), body);
+            const desc = () => RAPIER.ColliderDesc.cylinder(halfH, c.r);
+            this.staticColliderFactories.push(desc);
+            this.rapierColliders.push(this.world.createCollider(desc(), body));
           } else {
-            this.world.createCollider(
-              RAPIER.ColliderDesc.cuboid(c.halfX, halfH, c.halfZ).setRotation({
-                x: 0,
-                y: Math.sin(c.yaw / 2),
-                z: 0,
-                w: Math.cos(c.yaw / 2),
-              }),
-              body,
-            );
+            const yawQ = {
+              x: 0,
+              y: Math.sin(c.yaw / 2),
+              z: 0,
+              w: Math.cos(c.yaw / 2),
+            };
+            const desc = () =>
+              RAPIER.ColliderDesc.cuboid(c.halfX, halfH, c.halfZ).setRotation(yawQ);
+            this.staticColliderFactories.push(desc);
+            this.rapierColliders.push(this.world.createCollider(desc(), body));
           }
+          if (c.enabled === false)
+            this.rapierColliders[this.rapierColliders.length - 1]!.setEnabled(false);
         }
         // Build the broadphase so the first controller queries are valid.
         this.world.step();
@@ -216,6 +242,53 @@ export class PhysicsWorld {
   }
 
   /**
+   * Enable or disable a static collider by its index in the world's
+   * collider list (the order `buildIsland` pushed them). Disabling removes
+   * it from collision on both the Rapier side and the analytic fallback, so
+   * door gaps open up for the character controller. Returns false when the
+   * index is out of range or Rapier has not initialized.
+   */
+  setColliderEnabled(index: number, enabled: boolean): boolean {
+    if (index < 0 || index >= this.colliders.length) return false;
+    this.colliders[index].enabled = enabled;
+    const rc = this.rapierColliders[index];
+    // The character controller does not honour setEnabled or collision
+    // groups on static colliders, so the only reliable way to make a door
+    // passable is to remove its Rapier collider entirely while open and
+    // recreate it when closed. The analytic fallback already respects the
+    // `enabled` flag, so both paths stay consistent.
+    if (this.world) {
+      if (enabled) {
+        if (!rc) {
+          const body = this.staticColliderBodies[index];
+          if (!body) return false;
+          const desc = this.staticColliderFactories[index];
+          if (!desc) return false;
+          this.rapierColliders[index] = this.world.createCollider(desc(), body);
+          // Rebuild the broadphase so the recreated collider is visible to
+          // the character controller's queries (same as the one-time build
+          // after initial collider creation).
+          this.world.step();
+        } else {
+          rc.setEnabled(true);
+        }
+      } else if (rc) {
+        this.world.removeCollider(rc, false);
+        this.rapierColliders[index] = null;
+      }
+    } else if (rc) {
+      rc.setEnabled(enabled);
+    }
+    return true;
+  }
+
+  /** Current enabled state of a static collider by index. */
+  isColliderEnabled(index: number): boolean {
+    if (index < 0 || index >= this.colliders.length) return false;
+    return this.colliders[index].enabled !== false;
+  }
+
+  /**
    * Highest support surface at (x, z) at or below maxTop, via a
    * downward raycast. (Movement itself is handled by the controller.)
    */
@@ -229,7 +302,8 @@ export class PhysicsWorld {
       undefined,
       undefined,
       undefined,
-      (c) => !this.characterHandles.has(c.handle),
+      // Skip character colliders and disabled static colliders (open doors).
+      (c) => !this.characterHandles.has(c.handle) && c.isEnabled(),
     );
     return hit
       ? Math.max(maxTop - hit.timeOfImpact, walkHeightAt(x, z))
@@ -247,7 +321,8 @@ export class PhysicsWorld {
       undefined,
       undefined,
       undefined,
-      (c) => !this.characterHandles.has(c.handle),
+      // Skip character colliders and disabled static colliders (open doors).
+      (c) => !this.characterHandles.has(c.handle) && c.isEnabled(),
     );
     return hit ? hit.timeOfImpact : null;
   }
@@ -290,6 +365,7 @@ export class PhysicsWorld {
     const terrain = walkHeightAt(x, z);
     let best = terrain <= maxTop ? terrain : -Infinity;
     for (const c of this.colliders) {
+      if (c.enabled === false) continue;
       if (c.maxY <= best || c.minY > maxTop) continue;
       const top = this.spanAt(c, x, z)?.[1] ?? -Infinity;
       if (top > best && top <= maxTop) best = top;
@@ -307,6 +383,7 @@ export class PhysicsWorld {
     const terrain = walkHeightAt(x, z);
     let top: number | null = y < terrain ? terrain : null;
     for (const c of this.colliders) {
+      if (c.enabled === false) continue;
       if (y < c.minY || y > c.maxY) continue;
       const span = this.spanAt(c, x, z);
       if (span && y >= span[0] && y <= span[1] && (top === null || span[1] > top)) top = span[1];
@@ -321,6 +398,7 @@ export class PhysicsWorld {
 
   private pointInCollider(x: number, y: number, z: number): boolean {
     for (const c of this.colliders) {
+      if (c.enabled === false) continue;
       if (y < c.minY || y > c.maxY) continue;
       const span = this.spanAt(c, x, z);
       if (span && y >= span[0] && y <= span[1]) return true;
@@ -341,7 +419,8 @@ export class PhysicsWorld {
       undefined,
       undefined,
       undefined,
-      (c) => !this.characterHandles.has(c.handle),
+      // Skip other character colliders and disabled static colliders (open doors).
+      (c) => !this.characterHandles.has(c.handle) && c.isEnabled(),
     );
     return hit !== null;
   }
@@ -350,6 +429,7 @@ export class PhysicsWorld {
   private analyticCeiling(x: number, z: number, fromY: number, maxDist: number): number | null {
     let room: number | null = null;
     for (const c of this.colliders) {
+      if (c.enabled === false) continue;
       if (c.maxY < fromY || c.minY > fromY + maxDist) continue;
       const span = this.spanAt(c, x, z);
       if (!span) continue;
@@ -408,7 +488,15 @@ export class PhysicsWorld {
         { x: vel.x * dt, y: 0, z: vel.z * dt },
         undefined,
         undefined,
-        (c) => c.handle !== bodyEntry.collider.handle && !this.characterHandles.has(c.handle),
+        // Skip the character's own collider, other character colliders, and
+        // any static collider that has been disabled (e.g. an open door).
+        // Rapier's character controller does not automatically skip disabled
+        // static colliders, so the enabled check is required for the door
+        // toggle to actually let the player walk through.
+        (c) =>
+          c.handle !== bodyEntry.collider.handle &&
+          !this.characterHandles.has(c.handle) &&
+          c.isEnabled(),
       );
       movement = this.controller.computedMovement();
       const center = bodyEntry.body.translation();
