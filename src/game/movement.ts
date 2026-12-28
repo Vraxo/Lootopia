@@ -94,7 +94,7 @@ export function movePlayer(host: MovementHost, dt: number) {
     host.moveVelocityX += (moveDirX * speed - host.moveVelocityX) * accelBlend;
     host.moveVelocityZ += (moveDirZ * speed - host.moveVelocityZ) * accelBlend;
   } else if (x || z) {
-    const MAX_ACCEL = 20.48;
+    const MAX_ACCEL = sprinting ? 28.0 : 20.48;
     const GROUND_FRICTION = 8.0;
     let vx = host.moveVelocityX;
     let vz = host.moveVelocityZ;

@@ -28,9 +28,10 @@ export function updateFollowCamera(host: CameraHost, dt: number) {
     Math.cos(host.yaw) * Math.cos(host.cameraPitch),
   );
   const right = new THREE.Vector3(Math.cos(host.yaw), 0, -Math.sin(host.yaw));
-  // Match Fortnite's comfortable over-the-shoulder perspective (less peripheral warp).
-  const targetFov = host.aiming ? 42 : 54;
-  host.camera.fov += (targetFov - host.camera.fov) * (1 - Math.exp(-14 * dt));
+  // Match Fortnite's comfortable over-the-shoulder perspective with a subtle
+  // FOV kick while sprinting so tactical sprint feels noticeably faster.
+  const targetFov = host.aiming ? 42 : host.player.sprinting ? 62 : 54;
+  host.camera.fov += (targetFov - host.camera.fov) * (1 - Math.exp(-10 * dt));
   host.camera.updateProjectionMatrix();
 
   const rawFocus = new THREE.Vector3(
