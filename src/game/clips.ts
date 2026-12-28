@@ -1,9 +1,8 @@
 import type { Actor, CharacterClipName } from './types';
 
 /** Ground speed (m/s) each locomotion cycle was authored for. */
-// The UAL clips are realistic-speed mocap, so these values are cadence
-// references: timeScale = moveSpeed / REF_SPEED lands near 1.0-1.35 at
-// each tier's game speed (ADS-walk 4.2, jog 8.0, sprint 12.5, crouch 3.8).
+// Cadence references matched to Fortnite speed tiers (ADS 3.2, run 5.5, sprint 7.4, crouch 3.0)
+// so timeScale = moveSpeed / REF_SPEED stays snappy (~1.0-1.15) instead of slow-motion.
 /** Directional walk clips by sector (0 = forward, clockwise in 45 deg steps). */
 export const DIRECTIONAL_WALK: CharacterClipName[] = [
   'Walk',
@@ -16,17 +15,17 @@ export const DIRECTIONAL_WALK: CharacterClipName[] = [
   'WalkFwdLeft',
 ];
 export const REF_SPEED: Partial<Record<CharacterClipName, number>> = {
-  Walk: 4.0,
-  Run: 7.3,
-  Sprint: 9.3,
-  CrouchWalk: 2.7,
-  WalkLeft: 4.0,
-  WalkRight: 4.0,
-  WalkBack: 4.0,
-  WalkBackLeft: 4.0,
-  WalkBackRight: 4.0,
-  WalkFwdLeft: 4.0,
-  WalkFwdRight: 4.0,
+  Walk: 3.2,
+  Run: 5.5,
+  Sprint: 6.8,
+  CrouchWalk: 2.5,
+  WalkLeft: 3.2,
+  WalkRight: 3.2,
+  WalkBack: 3.2,
+  WalkBackLeft: 3.2,
+  WalkBackRight: 3.2,
+  WalkFwdLeft: 3.2,
+  WalkFwdRight: 3.2,
 };
 
 export function selectClip(actor: Actor): CharacterClipName {
@@ -44,7 +43,7 @@ export function selectClip(actor: Actor): CharacterClipName {
   // strafing and backpedaling step properly instead of moonwalking
   // with the forward cycle. Forward/diagonal-forward jog uses Run.
   const sector = actor.moveSector & 7;
-  if (actor.moveSpeed < 6.5 || (sector >= 2 && sector <= 6))
+  if (actor.moveSpeed < 4.0 || (sector >= 2 && sector <= 6))
     return DIRECTIONAL_WALK[sector] ?? 'Walk';
   return 'Run';
 }
