@@ -72,15 +72,21 @@ export function movePlayer(host: MovementHost, dt: number) {
     moveDirX = sliding ? host.slideX : rightX * x + forwardX * z;
     moveDirZ = sliding ? host.slideZ : rightZ * x + forwardZ * z;
   }
-  // Crisp Fortnite-like ground acceleration/deceleration so WASD feels
-  // immediate instead of skating while the camera turns.
+  // Direct, locked-in ground movement (Fortnite-style): zero ice-skating
+  // when starting, stopping, or reversing strafe. Only sliding preserves
+  // smoothed momentum.
   const desiredVelX = moveDirX * speed,
     desiredVelZ = moveDirZ * speed;
-  const accelRate = sliding ? 14 : x || z ? 22 : 20;
-  const accelBlend = 1 - Math.exp(-accelRate * dt);
-  host.moveVelocityX += (desiredVelX - host.moveVelocityX) * accelBlend;
-  host.moveVelocityZ += (desiredVelZ - host.moveVelocityZ) * accelBlend;
-  if (!x && !z && !sliding && Math.hypot(host.moveVelocityX, host.moveVelocityZ) < 0.25) {
+  if (sliding) {
+    const accelBlend = 1 - Math.exp(-14 * dt);
+    host.moveVelocityX += (desiredVelX - host.moveVelocityX) * accelBlend;
+    host.moveVelocityZ += (desiredVelZ - host.moveVelocityZ) * accelBlend;
+  } else if (x || z) {
+    // Immediate velocity on input so direction reversals (A <-> D) snap crisply.
+    host.moveVelocityX = desiredVelX;
+    host.moveVelocityZ = desiredVelZ;
+  } else {
+    // Instant stop on release — no coasting.
     host.moveVelocityX = 0;
     host.moveVelocityZ = 0;
   }
