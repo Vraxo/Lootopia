@@ -7,8 +7,101 @@
     <meta name="description" content="Lootopia — drop in, gear up, and be the last one standing." />
     <title>Lootopia — Drop in.</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: #0b1b3a;
+        overflow: hidden;
+      }
+      #boot-screen {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 20px;
+        background:
+          radial-gradient(circle at 24% 18%, rgba(255, 214, 102, 0.2), transparent 44%),
+          radial-gradient(circle at 80% 20%, rgba(56, 189, 248, 0.28), transparent 48%),
+          linear-gradient(165deg, #0b1b3a 0%, #0f3a6d 46%, #0b1f3b 100%);
+        color: #f8fbff;
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        opacity: 1;
+        transition: opacity 280ms ease;
+      }
+      #boot-screen.is-fading {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .boot-brand {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        letter-spacing: 0.14em;
+        font-weight: 900;
+        font-size: clamp(28px, 5vw, 44px);
+      }
+      .boot-mark {
+        display: grid;
+        place-items: center;
+        width: 48px;
+        height: 48px;
+        border-radius: 10px;
+        background: linear-gradient(135deg, #facc15 0%, #f59e0b 100%);
+        color: #0b1b3a;
+        font-size: 28px;
+        font-weight: 900;
+        box-shadow: 0 8px 24px rgba(250, 204, 21, 0.28);
+      }
+      .boot-bar {
+        position: relative;
+        width: min(260px, 70vw);
+        height: 6px;
+        border-radius: 999px;
+        overflow: hidden;
+        background: rgba(6, 12, 26, 0.65);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+      }
+      .boot-bar::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        width: 45%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #38bdf8 0%, #7dd3fc 50%, #facc15 100%);
+        animation: boot-slide 1.15s ease-in-out infinite;
+      }
+      .boot-status {
+        margin: 0;
+        font-size: 13px;
+        font-weight: 600;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: rgba(217, 238, 255, 0.78);
+      }
+      @keyframes boot-slide {
+        0% {
+          transform: translateX(-100%);
+        }
+        100% {
+          transform: translateX(240%);
+        }
+      }
+    </style>
   </head>
   <body>
+    <div id="boot-screen" role="status" aria-live="polite" aria-label="Loading Lootopia">
+      <div class="boot-brand">
+        <span class="boot-mark">L</span>
+        <span>LOOTOPIA</span>
+      </div>
+      <div class="boot-bar" aria-hidden="true"></div>
+      <p class="boot-status">Loading…</p>
+    </div>
     <div id="game-root">
       <canvas id="world" aria-label="3D game world"></canvas>
       <div id="screen-tint"></div>
