@@ -42,8 +42,20 @@ export function movePlayer(host: MovementHost, dt: number) {
   if (sliding) host.aiming = false;
   // Water drags once it is over the knees.
   const wading = 1 - 0.55 * clamp((SEA_LEVEL - 0.35 - p.y) / (WADE_DEPTH - 0.35), 0, 1);
-  const speed =
-    (sliding ? 14.5 : crouched ? 3.8 : sprinting ? 12.5 : host.aiming ? 4.2 : 8.0) * wading;
+  // Directional speed modifiers matching Fortnite's fort_locomotion_component:
+  // forward = 1.0x, strafe = 0.88x, backward = 0.78x.
+  const dirScale = sliding ? 1 : z < 0 ? 0.78 : z === 0 && x !== 0 ? 0.88 : 1;
+  // Fortnite speed tiers (m/s): run 5.5, sprint 7.4, crouch 3.0, ADS 3.2, slide 9.5.
+  const baseSpeed = sliding
+    ? 9.5
+    : crouched
+      ? 3.0
+      : sprinting
+        ? 7.4
+        : host.aiming
+          ? 3.2
+          : 5.5;
+  const speed = baseSpeed * dirScale * wading;
   host.crouched = crouched;
   host.player.sprinting = sprinting;
   host.player.crouched = crouched;
@@ -72,23 +84,55 @@ export function movePlayer(host: MovementHost, dt: number) {
     moveDirX = sliding ? host.slideX : rightX * x + forwardX * z;
     moveDirZ = sliding ? host.slideZ : rightZ * x + forwardZ * z;
   }
-  // Direct, locked-in ground movement (Fortnite-style): zero ice-skating
-  // when starting, stopping, or reversing strafe. Only sliding preserves
-  // smoothed momentum.
-  const desiredVelX = moveDirX * speed,
-    desiredVelZ = moveDirZ * speed;
+  // Unreal Engine CharacterMovementComponent-style integrator:
+  // MaxAcceleration = 2048 cm/s^2 (20.48 m/s^2)
+  // GroundFriction  = 8.0 (1/s)
+  // BrakingDecel    = 2000 cm/s^2 (20.0 m/s^2)
+  // BrakingFrictionFactor = 2.0
   if (sliding) {
     const accelBlend = 1 - Math.exp(-14 * dt);
-    host.moveVelocityX += (desiredVelX - host.moveVelocityX) * accelBlend;
-    host.moveVelocityZ += (desiredVelZ - host.moveVelocityZ) * accelBlend;
+    host.moveVelocityX += (moveDirX * speed - host.moveVelocityX) * accelBlend;
+    host.moveVelocityZ += (moveDirZ * speed - host.moveVelocityZ) * accelBlend;
   } else if (x || z) {
-    // Immediate velocity on input so direction reversals (A <-> D) snap crisply.
-    host.moveVelocityX = desiredVelX;
-    host.moveVelocityZ = desiredVelZ;
+    const MAX_ACCEL = 20.48;
+    const GROUND_FRICTION = 8.0;
+    let vx = host.moveVelocityX;
+    let vz = host.moveVelocityZ;
+    const curSpeed = Math.hypot(vx, vz);
+    // Redirect existing velocity toward the new input direction via ground friction.
+    if (curSpeed > 0.001) {
+      const frictionBlend = Math.min(1, GROUND_FRICTION * dt);
+      vx += (moveDirX * curSpeed - vx) * frictionBlend;
+      vz += (moveDirZ * curSpeed - vz) * frictionBlend;
+    }
+    // Accelerate along input direction, clamped to target speed.
+    vx += moveDirX * MAX_ACCEL * dt;
+    vz += moveDirZ * MAX_ACCEL * dt;
+    const newSpeed = Math.hypot(vx, vz);
+    if (newSpeed > speed) {
+      const scale = speed / newSpeed;
+      vx *= scale;
+      vz *= scale;
+    }
+    host.moveVelocityX = vx;
+    host.moveVelocityZ = vz;
   } else {
-    // Instant stop on release — no coasting.
-    host.moveVelocityX = 0;
-    host.moveVelocityZ = 0;
+    const GROUND_FRICTION = 8.0;
+    const BRAKING_FRICTION_FACTOR = 2.0;
+    const BRAKING_DECEL = 20.0;
+    const vx = host.moveVelocityX;
+    const vz = host.moveVelocityZ;
+    const curSpeed = Math.hypot(vx, vz);
+    if (curSpeed < 0.05) {
+      host.moveVelocityX = 0;
+      host.moveVelocityZ = 0;
+    } else {
+      const drag = (GROUND_FRICTION * BRAKING_FRICTION_FACTOR * curSpeed + BRAKING_DECEL) * dt;
+      const nextSpeed = Math.max(0, curSpeed - drag);
+      const scale = nextSpeed / curSpeed;
+      host.moveVelocityX = vx * scale;
+      host.moveVelocityZ = vz * scale;
+    }
   }
   // Capsule physics: substepped integration with wall sliding,
   // step-up/ground support and gravity. The island has no edge to
