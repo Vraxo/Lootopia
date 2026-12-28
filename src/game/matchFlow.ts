@@ -46,6 +46,16 @@ export interface MatchFlowHost {
   cameraInitialized: boolean;
   cameraPosVel: { x: number; y: number; z: number };
   cameraLookVel: { x: number; y: number; z: number };
+  aimArmLength: number;
+  idleShoulder: number;
+  aimShoulder: number;
+  minArmLength: number;
+  cameraProbeRadius: number;
+  cameraArm: number;
+  cameraArmVel: number;
+  fovMinimumH: number;
+  fovMaximumH: number;
+  fovVel: number;
   yawVelocity: number;
   stationTurnActive: boolean;
   moveVelocityX: number;

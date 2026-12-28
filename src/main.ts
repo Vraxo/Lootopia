@@ -290,6 +290,37 @@ sensitivityInput.addEventListener('input', () => {
   $('#sensitivity-value').textContent = `${value.toFixed(1)}×`;
   localStorage.setItem('lootopia-sensitivity', String(value));
 });
+// Fortnite FOV Minimum / Maximum (horizontal degrees). Saved values are
+// re-clamped by setFovRange so a stale or hand-edited key cannot break the camera.
+const fovMinInput = $<HTMLInputElement>('#fov-min'),
+  fovMaxInput = $<HTMLInputElement>('#fov-max');
+const savedFovMin = Number(localStorage.getItem('lootopia-fov-min') ?? 80),
+  savedFovMax = Number(localStorage.getItem('lootopia-fov-max') ?? 80);
+fovMinInput.value = String(savedFovMin);
+fovMaxInput.value = String(savedFovMax);
+game.setFovRange(savedFovMin, savedFovMax);
+$('#fov-min-value').textContent = `${savedFovMin}°`;
+$('#fov-max-value').textContent = `${savedFovMax}°`;
+const applyFovRange = (source: 'min' | 'max') => {
+  // Keep Max ≥ Min by moving the other slider when the user crosses them.
+  let lo = Number(fovMinInput.value),
+    hi = Number(fovMaxInput.value);
+  if (source === 'min' && lo > hi) {
+    hi = lo;
+    fovMaxInput.value = String(hi);
+  }
+  if (source === 'max' && hi < lo) {
+    lo = hi;
+    fovMinInput.value = String(lo);
+  }
+  game.setFovRange(lo, hi);
+  $('#fov-min-value').textContent = `${lo}°`;
+  $('#fov-max-value').textContent = `${hi}°`;
+  localStorage.setItem('lootopia-fov-min', String(lo));
+  localStorage.setItem('lootopia-fov-max', String(hi));
+};
+fovMinInput.addEventListener('input', () => applyFovRange('min'));
+fovMaxInput.addEventListener('input', () => applyFovRange('max'));
 volumeInput.addEventListener('input', () => {
   const value = Number(volumeInput.value);
   audio.setVolume(value);

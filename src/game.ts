@@ -28,7 +28,7 @@ import {
 } from './game/matchFlow';
 import { yieldToUI } from './game/loadingScreen';
 import { movePlayer } from './game/movement';
-import { clamp } from './game/math';
+import { clamp, horizontalToVerticalFov } from './game/math';
 import { drawMap, drawMinimap, placeNameAt, setMapOpen as setMapOpenImpl } from './game/minimap';
 import {
   collectPickup as collectPickupImpl,
@@ -65,7 +65,6 @@ const FORTNITE_YAW_DEG_PER_COUNT = 0.5555;
 // 0.0028 rad/count feel exactly (0.289 × 0.5555° ≈ 0.1605°/count).
 const FORTNITE_BASE_SENS = 0.289;
 const FORTNITE_TARGETING_SENS = 0.55;
-const FORTNITE_BASE_FOV = 50.6; // 80° horizontal at 16:9, expressed as vertical FOV
 const FORTNITE_PITCH_LIMIT = 1.4; // rad — ≈ ±80°, Fortnite's gameplay pitch range
 
 export class IslandGame {
@@ -106,6 +105,23 @@ export class IslandGame {
   /** Fortnite look sensitivity in degrees per mouse count (yaw 0.5555°/count × slider). */
   private lookSensitivity = FORTNITE_BASE_SENS * FORTNITE_YAW_DEG_PER_COUNT;
   readonly cameraDistance = 3.4;
+  /** ADS boom length — Fortnite pulls the camera forward in space on aim, not a zoom. */
+  aimArmLength = 2.35;
+  /** Over-the-shoulder lateral offset; negative puts the character on screen-left. */
+  idleShoulder = -0.78;
+  aimShoulder = -0.9;
+  /** Hardest boom retract before clipping is accepted. */
+  minArmLength = 0.8;
+  /** Spring-arm collision probe radius (~12 cm in Fortnite). */
+  cameraProbeRadius = 0.14;
+  /** Live, damped boom-arm length. */
+  cameraArm = 3.4;
+  cameraArmVel = 0;
+  /** FOV Min/Max in HORIZONTAL degrees (Fortnite's settings units). Default 80/80 = Fortnite's
+   *  launch default (fixed FOV); raising Maximum enables the sprint widen (competitive 95–105). */
+  fovMinimumH = 80;
+  fovMaximumH = 80;
+  fovVel = 0;
   aiming = false;
   emoteWheelOpen = false;
   onEmoteWheelMove: ((dx: number, dy: number) => void) | null = null;
@@ -243,6 +259,12 @@ export class IslandGame {
   }
   setPaused(value: boolean) {
     this.paused = value;
+  }
+  /** Fortnite FOV Minimum (rest/ADS) and Maximum (fast movement), horizontal degrees. */
+  setFovRange(min: number, max: number) {
+    const lo = clamp(min, 70, 110);
+    this.fovMinimumH = lo;
+    this.fovMaximumH = clamp(max, lo, 120);
   }
   setLookSensitivity(value: number) {
     this.lookSensitivity = clamp(value, 0.5, 2) * FORTNITE_BASE_SENS * FORTNITE_YAW_DEG_PER_COUNT;
@@ -479,9 +501,15 @@ export class IslandGame {
       const dy = clamp(e.movementY, -150, 150);
       // Fortnite model: raw counts → degrees through the 0.5555° yaw table,
       // scaled by the Targeting Sensitivity multiplier while ADS and by the
-      // FOV ratio (sens scales with FOV — e.g. the sprint widen). ADS never
-      // changes FOV here, so its scale is purely the 0.55 multiplier.
-      const fovScale = this.camera.fov / FORTNITE_BASE_FOV;
+      // FOV ratio (sens scales with the RAW FOV ratio — e.g. the sprint
+      // widen when FOV Maximum > Minimum). The reference is the rendered FOV
+      // at the game's 80° default, recomputed for the current aspect so the
+      // scale stays exact whether the window is 16:9, 16:10 or 4:3.
+      const fovReference = horizontalToVerticalFov(
+        80,
+        this.camera.aspect > 0 ? this.camera.aspect : 16 / 9,
+      );
+      const fovScale = this.camera.fov / fovReference;
       const sensitivity =
         this.lookSensitivity *
         (this.aiming ? FORTNITE_TARGETING_SENS : 1) *
