@@ -72,17 +72,15 @@ export function movePlayer(host: MovementHost, dt: number) {
     moveDirX = sliding ? host.slideX : rightX * x + forwardX * z;
     moveDirZ = sliding ? host.slideZ : rightZ * x + forwardZ * z;
   }
-  // Accelerate and decelerate toward the desired velocity instead of
-  // snapping to it. Reversing strafe (A -> D) therefore bleeds off
-  // leftward speed, crosses through zero, and builds rightward speed
-  // rather than lurching sideways at full pace. The gait cadence
-  // follows the actual smoothed speed below.
+  // Crisp Fortnite-like ground acceleration/deceleration so WASD feels
+  // immediate instead of skating while the camera turns.
   const desiredVelX = moveDirX * speed,
     desiredVelZ = moveDirZ * speed;
-  const accelBlend = 1 - Math.exp(-(sliding ? 14 : 9) * dt);
+  const accelRate = sliding ? 14 : x || z ? 22 : 20;
+  const accelBlend = 1 - Math.exp(-accelRate * dt);
   host.moveVelocityX += (desiredVelX - host.moveVelocityX) * accelBlend;
   host.moveVelocityZ += (desiredVelZ - host.moveVelocityZ) * accelBlend;
-  if (!x && !z && !sliding && Math.hypot(host.moveVelocityX, host.moveVelocityZ) < 0.35) {
+  if (!x && !z && !sliding && Math.hypot(host.moveVelocityX, host.moveVelocityZ) < 0.25) {
     host.moveVelocityX = 0;
     host.moveVelocityZ = 0;
   }
