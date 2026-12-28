@@ -319,3 +319,11 @@ window.addEventListener('keydown', (event) => {
 });
 
 registerServiceWorkers();
+
+const bootScreen = document.querySelector<HTMLElement>('#boot-screen');
+if (bootScreen) {
+  requestAnimationFrame(() => {
+    bootScreen.classList.add('is-fading');
+    window.setTimeout(() => bootScreen.remove(), 320);
+  });
+}

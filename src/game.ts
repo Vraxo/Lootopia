@@ -455,19 +455,30 @@ export class IslandGame {
         this.onEmoteWheelMove?.(e.movementX, e.movementY);
         return;
       }
+      // Guard against occasional pointer-lock spike events in Chromium.
+      const dx = clamp(e.movementX, -150, 150);
+      const dy = clamp(e.movementY, -150, 150);
       // Mouse movement describes camera motion, opposite the direction the world moves.
       const sensitivity = this.lookSensitivity * (this.aiming ? 0.62 : 1);
-      this.yaw -= e.movementX * sensitivity;
+      this.yaw -= dx * sensitivity;
       this.yaw = THREE.MathUtils.euclideanModulo(this.yaw + Math.PI, Math.PI * 2) - Math.PI;
-      this.cameraPitch = clamp(this.cameraPitch - e.movementY * sensitivity, -0.55, 0.55);
+      this.cameraPitch = clamp(this.cameraPitch - dy * sensitivity, -1.2, 1.2);
     }
   };
   private onMouseDown = (e: MouseEvent) => {
     if (!this.active || this.paused || this.emoteWheelOpen) return;
     if (e.button === 0) {
       this.fireHeld = true;
-      if (document.pointerLockElement !== this.renderer.domElement)
-        this.renderer.domElement.requestPointerLock?.();
+      if (document.pointerLockElement !== this.renderer.domElement) {
+        try {
+          const promise = this.renderer.domElement.requestPointerLock?.({
+            unadjustedMovement: true,
+          }) as unknown as Promise<void> | undefined;
+          promise?.catch?.(() => this.renderer.domElement.requestPointerLock?.());
+        } catch {
+          this.renderer.domElement.requestPointerLock?.();
+        }
+      }
       this.shoot();
     }
     if (e.button === 2) {
