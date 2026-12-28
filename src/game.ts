@@ -50,6 +50,24 @@ import { STORM_HOLD, STORM_START_RADIUS } from './game/stormRules';
 import type { Actor, GameConfig, HudCallback, NetworkPeer, Pickup } from './game/types';
 export type { GameConfig, NetworkPeer, Playlist } from './game/types';
 
+// Fortnite-exact mouse look constants (reverse-engineered):
+// - Yaw: 0.5555° of camera rotation per mouse count at a 100% slider
+//   (0.005555°/count per 1% — Fortnite's config stores ¼ of the slider
+//   against a 2.222° base; the result is identical).
+// - Targeting Sensitivity (ADS): a multiplier on base look speed — Fortnite
+//   ADS never changes FOV, it only pulls the camera in (multiplier 0.55 ≈
+//   the 45–60% band pros run; Fortnite's own default is 50%).
+// - Sensitivity auto-scales with the FOV ratio (sens × currentFov / baseFov):
+//   Fortnite scales aim speed by raw FOV ratio whenever the FOV changes,
+//   e.g. the sprint FOV widen (NOT focal-length/tan scaling).
+const FORTNITE_YAW_DEG_PER_COUNT = 0.5555;
+// Slider 1.0 ≡ Fortnite 28.9% — the value that preserves the legacy
+// 0.0028 rad/count feel exactly (0.289 × 0.5555° ≈ 0.1605°/count).
+const FORTNITE_BASE_SENS = 0.289;
+const FORTNITE_TARGETING_SENS = 0.55;
+const FORTNITE_BASE_FOV = 50.6; // 80° horizontal at 16:9, expressed as vertical FOV
+const FORTNITE_PITCH_LIMIT = 1.4; // rad — ≈ ±80°, Fortnite's gameplay pitch range
+
 export class IslandGame {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 1000);
@@ -85,7 +103,8 @@ export class IslandGame {
   fireHeld = false;
   yaw = 0;
   cameraPitch = 0.18;
-  private lookSensitivity = 0.0028;
+  /** Fortnite look sensitivity in degrees per mouse count (yaw 0.5555°/count × slider). */
+  private lookSensitivity = FORTNITE_BASE_SENS * FORTNITE_YAW_DEG_PER_COUNT;
   readonly cameraDistance = 3.4;
   aiming = false;
   emoteWheelOpen = false;
@@ -226,7 +245,7 @@ export class IslandGame {
     this.paused = value;
   }
   setLookSensitivity(value: number) {
-    this.lookSensitivity = clamp(value, 0.5, 2) * 0.0028;
+    this.lookSensitivity = clamp(value, 0.5, 2) * FORTNITE_BASE_SENS * FORTNITE_YAW_DEG_PER_COUNT;
   }
   setEmoting(on: boolean) {
     const actor = this.lobby ? this.actors.find((a) => a.id === 'lobby') : this.player;
@@ -458,11 +477,24 @@ export class IslandGame {
       // Guard against occasional pointer-lock spike events in Chromium.
       const dx = clamp(e.movementX, -150, 150);
       const dy = clamp(e.movementY, -150, 150);
+      // Fortnite model: raw counts → degrees through the 0.5555° yaw table,
+      // scaled by the Targeting Sensitivity multiplier while ADS and by the
+      // FOV ratio (sens scales with FOV — e.g. the sprint widen). ADS never
+      // changes FOV here, so its scale is purely the 0.55 multiplier.
+      const fovScale = this.camera.fov / FORTNITE_BASE_FOV;
+      const sensitivity =
+        this.lookSensitivity *
+        (this.aiming ? FORTNITE_TARGETING_SENS : 1) *
+        fovScale *
+        (Math.PI / 180);
       // Mouse movement describes camera motion, opposite the direction the world moves.
-      const sensitivity = this.lookSensitivity * (this.aiming ? 0.62 : 1);
       this.yaw -= dx * sensitivity;
       this.yaw = THREE.MathUtils.euclideanModulo(this.yaw + Math.PI, Math.PI * 2) - Math.PI;
-      this.cameraPitch = clamp(this.cameraPitch - dy * sensitivity, -1.2, 1.2);
+      this.cameraPitch = clamp(
+        this.cameraPitch - dy * sensitivity,
+        -FORTNITE_PITCH_LIMIT,
+        FORTNITE_PITCH_LIMIT,
+      );
     }
   };
   private onMouseDown = (e: MouseEvent) => {

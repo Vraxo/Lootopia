@@ -28,9 +28,14 @@ export function updateFollowCamera(host: CameraHost, dt: number) {
     Math.cos(host.yaw) * Math.cos(host.cameraPitch),
   );
   const right = new THREE.Vector3(Math.cos(host.yaw), 0, -Math.sin(host.yaw));
-  // Match Fortnite's comfortable over-the-shoulder perspective with a subtle
-  // FOV kick while sprinting so tactical sprint feels noticeably faster.
-  const targetFov = host.aiming ? 42 : host.player.sprinting ? 62 : 54;
+  // Fortnite-exact FOV model: the base view is FIXED at 80° horizontal at
+  // 16:9 ≈ 50.6° vertical. ADS does NOT zoom the FOV — Fortnite only pulls
+  // the boom arm closer over the shoulder; the only widening is the sprint
+  // kick (62° v ≈ 94° h, inside Fortnite's 80–120° sprint band). Look
+  // sensitivity auto-scales with the FOV ratio in game.ts
+  // (sens × fov / 50.6), matching Fortnite's FOV-proportional scaling.
+  const BASE_FOV = 50.6;
+  const targetFov = host.player.sprinting && !host.aiming ? 62 : BASE_FOV;
   host.camera.fov += (targetFov - host.camera.fov) * (1 - Math.exp(-10 * dt));
   host.camera.updateProjectionMatrix();
 
