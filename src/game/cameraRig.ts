@@ -35,7 +35,12 @@ export function updateFollowCamera(host: CameraHost, dt: number) {
   // sensitivity auto-scales with the FOV ratio in game.ts
   // (sens × fov / 50.6), matching Fortnite's FOV-proportional scaling.
   const BASE_FOV = 50.6;
-  const targetFov = host.player.sprinting && !host.aiming ? 62 : BASE_FOV;
+  // Sliding widens the view a little, as Fortnite's slide does; sprint widens it more.
+  const targetFov = host.player.sliding
+    ? 56
+    : host.player.sprinting && !host.aiming
+      ? 62
+      : BASE_FOV;
   host.camera.fov += (targetFov - host.camera.fov) * expDamp(10, dt);
   host.camera.updateProjectionMatrix();
 
@@ -57,7 +62,13 @@ export function updateFollowCamera(host: CameraHost, dt: number) {
     host.cameraLookVel.z = 0;
     host.cameraInitialized = true;
   } else {
-    const smoothFocus = smoothDampVec3(host.cameraLookTarget, rawFocus, host.cameraPosVel, 0.03, dt);
+    const smoothFocus = smoothDampVec3(
+      host.cameraLookTarget,
+      rawFocus,
+      host.cameraPosVel,
+      0.03,
+      dt,
+    );
     host.cameraLookTarget.set(rawFocus.x, smoothFocus.value.y, rawFocus.z);
     host.cameraPosVel.x = 0;
     host.cameraPosVel.y = smoothFocus.velocity.y;
