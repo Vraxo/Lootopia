@@ -22,7 +22,10 @@ function snapshot(rig, metrics) {
 }
 
 const WEAPON_YAW = -18; // chest bladed toward weapon side
-function buildDerived(rig, { source, leanAdd = 0, name, yawScale = 1, stab = {}, start = 0, end = null }) {
+function buildDerived(
+  rig,
+  { source, leanAdd = 0, name, yawScale = 1, stab = {}, start = 0, end = null },
+) {
   const src = rig.sourceClips.get(source);
   const e = end ?? src.dur;
   const dur = e - start;
@@ -120,10 +123,22 @@ export function buildAllClips(rig) {
     buildDerived(rig, { source: 'Walk_Fwd_L_Loop', leanAdd: 2, name: 'WalkFwdLeft' }),
     buildDerived(rig, { source: 'Walk_Fwd_R_Loop', leanAdd: 2, name: 'WalkFwdRight' }),
     buildVerbatim(rig, { source: 'Dance_Loop', name: 'Dance' }),
-    buildDerived(rig, { source: 'Crouch_Idle_Loop', leanAdd: 2, yawScale: 0.8, name: 'CrouchIdle' }),
+    buildDerived(rig, {
+      source: 'Crouch_Idle_Loop',
+      leanAdd: 2,
+      yawScale: 0.8,
+      name: 'CrouchIdle',
+    }),
     buildDerived(rig, { source: 'Crouch_Fwd_Loop', leanAdd: 3, yawScale: 0.8, name: 'CrouchWalk' }),
     buildSlide(rig),
-    buildDerived(rig, { source: 'BK_Jump', leanAdd: 4, yawScale: 0.8, start: 0, end: 0.55, name: 'Jump' }),
+    buildDerived(rig, {
+      source: 'BK_Jump',
+      leanAdd: 4,
+      yawScale: 0.8,
+      start: 0,
+      end: 0.55,
+      name: 'Jump',
+    }),
     buildDerived(rig, { source: 'Jump_Loop', leanAdd: 4, yawScale: 0.8, name: 'Fall' }),
   ];
 }

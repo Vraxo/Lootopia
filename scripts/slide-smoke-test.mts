@@ -1,6 +1,14 @@
 // Slide dynamics guard: momentum, friction, slope response, limited steering and
 // the end conditions in src/game/slide.ts. Pure maths, so it runs headless.
 import { SLIDE, slideEntryVelocity, stepSlide, type SlideMotion } from '../src/game/slide.ts';
+import { SLIDE_EXIT_AT, SLIDE_INTRO_END, slideHoldTime } from '../src/game/clips.ts';
+import {
+  KICK,
+  SLIDE_SPREAD,
+  applySlideSpread,
+  knockDirection,
+  pickKickTarget,
+} from '../src/shared/slideKick.ts';
 
 let failures = 0;
 function check(name: string, ok: boolean, detail = '') {
@@ -11,6 +19,7 @@ function check(name: string, ok: boolean, detail = '') {
   }
 }
 const near = (a: number, b: number, tol: number) => Math.abs(a - b) <= tol;
+const near_ = (a: number, b: number) => near(a, b, 1e-6);
 const FLAT = { x: 0, z: 0 };
 
 /** Run steps until the slide ends (or the cap is hit); returns the final state and steps taken. */
@@ -123,6 +132,75 @@ function run(
   check('entry speed is capped', near(Math.hypot(e.x, e.z), SLIDE.maxEntrySpeed, 1e-9));
   const keep = slideEntryVelocity(6, 0);
   check('entry keeps sub-cap momentum', near(keep.x, 6, 1e-9));
+}
+
+// 8. Slide kick: target selection, knockback direction and aim jitter.
+{
+  const from = { x: 0, y: 0, z: 0 };
+  const course = { x: 1, z: 0 };
+  const ahead = { id: 'a', x: 1.0, y: 0, z: 0.2 };
+  const behind = { id: 'b', x: -1.0, y: 0, z: 0 };
+  const wayUp = { id: 'c', x: 0.8, y: 3, z: 0 };
+  const far = { id: 'd', x: KICK.range + 0.5, y: 0, z: 0 };
+  const side = { id: 'e', x: 0, y: 0, z: 0.9 };
+  const hit = pickKickTarget(from, course, [behind, wayUp, far, ahead]);
+  check(
+    'kick lands on the body ahead, in reach, at the same height',
+    hit?.id === 'a',
+    `got ${hit?.id}`,
+  );
+  check('kick ignores bodies behind the slider', pickKickTarget(from, course, [behind]) === null);
+  check('kick ignores bodies on a different level', pickKickTarget(from, course, [wayUp]) === null);
+  check('kick ignores bodies out of reach', pickKickTarget(from, course, [far]) === null);
+  check('kick ignores bodies well off the course', pickKickTarget(from, course, [side]) === null);
+  const nearBody = { id: 'n', x: 0.5, y: 0, z: 0 };
+  const nearerBody = { id: 'm', x: 0.3, y: 0, z: 0 };
+  check(
+    'kick picks the closest body',
+    pickKickTarget(from, course, [nearBody, nearerBody])?.id === 'm',
+  );
+  const dir = knockDirection({ x: 0, z: 0 }, { x: 3, z: 4 });
+  check('knockback runs from attacker to target', !!dir && near_(dir.x, 0.6) && near_(dir.z, 0.8));
+  check(
+    'knockback has no direction when the bodies coincide',
+    knockDirection({ x: 1, z: 1 }, { x: 1, z: 1 }) === null,
+  );
+
+  const aim = { x: 0, y: 0, z: 1 };
+  const seq = [0, 1, 0.25, 0.75];
+  let i = 0;
+  applySlideSpread(aim, () => seq[i++ % seq.length]);
+  check('aim jitter stays a unit vector', near_(Math.hypot(aim.x, aim.y, aim.z), 1));
+  // Yaw and pitch offsets are each bounded by SLIDE_SPREAD, so the combined angle stays
+  // within a small multiple of it.
+  const moved = Math.acos(Math.max(-1, Math.min(1, aim.z)));
+  check(
+    'aim jitter is bounded by the slide spread',
+    moved <= SLIDE_SPREAD * 1.25,
+    `moved=${moved}`,
+  );
+  check('slide spread is a real penalty (non-zero)', SLIDE_SPREAD > 0.01);
+}
+
+// 9. Slide animation: the held pose starts where the drop ends and never reaches the rise-out.
+{
+  check(
+    'held pose starts exactly where the drop ends',
+    near_(slideHoldTime(SLIDE_INTRO_END), SLIDE_INTRO_END),
+    `got ${slideHoldTime(SLIDE_INTRO_END)}`,
+  );
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (let t = 0; t <= 10; t += 0.01) {
+    const v = slideHoldTime(SLIDE_INTRO_END + t);
+    lo = Math.min(lo, v);
+    hi = Math.max(hi, v);
+  }
+  check(
+    'held pose stays inside the loop segment',
+    lo >= SLIDE_INTRO_END - 1e-6 && hi < SLIDE_EXIT_AT,
+    `range ${lo.toFixed(3)}..${hi.toFixed(3)}`,
+  );
 }
 
 if (failures > 0) {

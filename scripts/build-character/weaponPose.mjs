@@ -33,7 +33,10 @@ export function gunLine(rig, chestPos) {
     .clone()
     .addScaledVector(dir, HOLD.gripDist)
     .addScaledVector(rig.UP, -HOLD.gripDrop);
-  const fore = grip.clone().addScaledVector(dir, HOLD.foreDist).addScaledVector(rig.UP, -HOLD.foreDrop);
+  const fore = grip
+    .clone()
+    .addScaledVector(dir, HOLD.foreDist)
+    .addScaledVector(rig.UP, -HOLD.foreDrop);
   return { pocket, dir, grip, fore };
 }
 
@@ -47,7 +50,8 @@ export function measureCurlSigns(rig) {
   const { grip, fore } = REF_HOLD ? gunTargetsNow(rig) : { grip: null, fore: null };
   for (const side of ['Left', 'Right']) {
     const goal = side === 'Right' ? grip : fore;
-    const spread = rig.wp(rig.B(side + 'HandIndex1'))
+    const spread = rig
+      .wp(rig.B(side + 'HandIndex1'))
       .clone()
       .sub(rig.wp(rig.B(side + 'HandPinky1')))
       .normalize();
@@ -99,7 +103,8 @@ export function poseFingers(rig, side, handDelta, gripPoint) {
 const spreadRefs = {};
 export function measureSpread(rig, side) {
   rig.computeFK();
-  spreadRefs[side] = rig.wp(rig.B(side + 'HandIndex1'))
+  spreadRefs[side] = rig
+    .wp(rig.B(side + 'HandIndex1'))
     .clone()
     .sub(rig.wp(rig.B(side + 'HandPinky1')))
     .normalize();
@@ -153,11 +158,13 @@ export function poseWeaponArms(rig, stab = {}) {
     right: rig.worldQuat[rig.B('RightHand')].clone(),
   };
   const foreDirBefore = {
-    left: rig.wp(rig.B('LeftHand'))
+    left: rig
+      .wp(rig.B('LeftHand'))
       .clone()
       .sub(rig.wp(rig.B('LeftForeArm')))
       .normalize(),
-    right: rig.wp(rig.B('RightHand'))
+    right: rig
+      .wp(rig.B('RightHand'))
       .clone()
       .sub(rig.wp(rig.B('RightForeArm')))
       .normalize(),
@@ -171,12 +178,25 @@ export function poseWeaponArms(rig, stab = {}) {
     .multiplyScalar(-0.25)
     .addScaledVector(rig.UP, -0.9)
     .addScaledVector(rig.RIGHT, -0.3);
-  metrics.rightArm = rig.solveIK(rig.B('RightArm'), rig.B('RightForeArm'), rig.B('RightHand'), grip, rightPole);
-  metrics.leftArm = rig.solveIK(rig.B('LeftArm'), rig.B('LeftForeArm'), rig.B('LeftHand'), fore, leftPole);
+  metrics.rightArm = rig.solveIK(
+    rig.B('RightArm'),
+    rig.B('RightForeArm'),
+    rig.B('RightHand'),
+    grip,
+    rightPole,
+  );
+  metrics.leftArm = rig.solveIK(
+    rig.B('LeftArm'),
+    rig.B('LeftForeArm'),
+    rig.B('LeftHand'),
+    fore,
+    leftPole,
+  );
   // Hands follow the forearm rotation so grip orientation stays natural.
   for (const side of ['Left', 'Right']) {
     const key = side.toLowerCase();
-    const foreDirAfter = rig.wp(rig.B(side + 'Hand'))
+    const foreDirAfter = rig
+      .wp(rig.B(side + 'Hand'))
       .clone()
       .sub(rig.wp(rig.B(side + 'ForeArm')))
       .normalize();
@@ -189,7 +209,8 @@ export function poseWeaponArms(rig, stab = {}) {
   // left) so the curl wraps the grip instead of pointing along the forearm.
   for (const side of ['Right', 'Left']) {
     rig.computeFK();
-    const fingerDir = rig.wp(rig.B(side + 'HandMiddle1'))
+    const fingerDir = rig
+      .wp(rig.B(side + 'HandMiddle1'))
       .clone()
       .sub(rig.wp(rig.B(side + 'Hand')))
       .normalize();
@@ -219,17 +240,21 @@ export function poseWeaponArms(rig, stab = {}) {
   rig.computeFK();
   const handDelta = {
     Left: rig.worldQuat[rig.B('LeftHand')].clone().multiply(handWorldBefore.left.clone().invert()),
-    Right: rig.worldQuat[rig.B('RightHand')].clone().multiply(handWorldBefore.right.clone().invert()),
+    Right: rig.worldQuat[rig.B('RightHand')]
+      .clone()
+      .multiply(handWorldBefore.right.clone().invert()),
   };
   if (curlSign.Right === undefined) measureCurlSigns(rig);
   poseFingers(rig, 'Right', handDelta.Right, grip);
   poseFingers(rig, 'Left', handDelta.Left, fore);
   rig.computeFK();
-  const foreDirR = rig.wp(rig.B('RightHand'))
+  const foreDirR = rig
+    .wp(rig.B('RightHand'))
     .clone()
     .sub(rig.wp(rig.B('RightForeArm')))
     .normalize();
-  const gunOrigin = rig.wp(rig.B('RightHand'))
+  const gunOrigin = rig
+    .wp(rig.B('RightHand'))
     .clone()
     .addScaledVector(foreDirR, 0.055)
     .addScaledVector(rig.UP, -0.01);
@@ -243,6 +268,5 @@ export function poseWeaponArms(rig, stab = {}) {
   };
   return metrics;
 }
-
 
 // ---------------------------------------------------------------------------

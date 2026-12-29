@@ -95,4 +95,10 @@ export function updateFollowCamera(host: CameraHost, dt: number) {
   );
   host.camera.position.copy(cameraPosition);
   host.camera.lookAt(lookTarget);
+  // Sliding rattles the camera: a small, fast, two-frequency jitter.
+  if (host.player.sliding) {
+    const t = performance.now() / 1000;
+    host.camera.position.x += Math.sin(t * 41) * 0.018;
+    host.camera.position.y += Math.sin(t * 29 + 1.3) * 0.022;
+  }
 }

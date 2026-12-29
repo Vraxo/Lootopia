@@ -67,7 +67,11 @@ export function buildGlb(rig, clips) {
     });
     const timeAcc = rig.json.accessors.length;
     const tv = appendFloats(times);
-    rig.json.bufferViews.push({ buffer: 0, byteOffset: rig.binLen + tv.offset, byteLength: tv.byteLen });
+    rig.json.bufferViews.push({
+      buffer: 0,
+      byteOffset: rig.binLen + tv.offset,
+      byteLength: tv.byteLen,
+    });
     rig.json.accessors.push({
       bufferView: rig.json.bufferViews.length - 1,
       componentType: 5126,
@@ -82,7 +86,11 @@ export function buildGlb(rig, clips) {
       const values = makeValues();
       const accIdx = rig.json.accessors.length;
       const v = appendFloats(values);
-      rig.json.bufferViews.push({ buffer: 0, byteOffset: rig.binLen + v.offset, byteLength: v.byteLen });
+      rig.json.bufferViews.push({
+        buffer: 0,
+        byteOffset: rig.binLen + v.offset,
+        byteLength: v.byteLen,
+      });
       let min = null,
         max = null;
       if (path === 'translation') {
@@ -189,7 +197,26 @@ export function validateGlb(rig, buf) {
         out[i * n + c] = dv.getFloat32(base + i * stride + c * size, true);
     return out;
   };
-  const expected = ['Idle', 'Walk', 'Run', 'Sprint', 'CrouchIdle', 'CrouchWalk', 'Slide', 'Jump', 'Fall', 'IdleUnarmed', 'Dance', 'WalkLeft', 'WalkRight', 'WalkBack', 'WalkBackLeft', 'WalkBackRight', 'WalkFwdLeft', 'WalkFwdRight'];
+  const expected = [
+    'Idle',
+    'Walk',
+    'Run',
+    'Sprint',
+    'CrouchIdle',
+    'CrouchWalk',
+    'Slide',
+    'Jump',
+    'Fall',
+    'IdleUnarmed',
+    'Dance',
+    'WalkLeft',
+    'WalkRight',
+    'WalkBack',
+    'WalkBackLeft',
+    'WalkBackRight',
+    'WalkFwdLeft',
+    'WalkFwdRight',
+  ];
   const names = json2.animations.map((a) => a.name);
   for (const n of expected) if (!names.includes(n)) fail(`missing animation ${n}`);
   for (const anim of json2.animations) {
@@ -221,7 +248,10 @@ export function validateGlb(rig, buf) {
   }
   // FK spot check on Idle frame 0.
   const idle = json2.animations.find((a) => a.name === 'Idle');
-  const frameLocals = { quat: rig.restQuat.map((q) => q.clone()), pos: rig.restPos.map((p) => p.clone()) };
+  const frameLocals = {
+    quat: rig.restQuat.map((q) => q.clone()),
+    pos: rig.restPos.map((p) => p.clone()),
+  };
   for (const ch of idle.channels) {
     const vals = read2(idle.samplers[ch.sampler].output);
     if (ch.target.path === 'rotation') frameLocals.quat[ch.target.node].fromArray(vals, 0);
@@ -234,7 +264,11 @@ export function validateGlb(rig, buf) {
   const handWorld = new THREE.Matrix4().compose(
     handPos,
     rig.worldQuat[rig.B('RightHand')],
-    new THREE.Vector3(rig.cumScale[rig.B('RightHand')], rig.cumScale[rig.B('RightHand')], rig.cumScale[rig.B('RightHand')]),
+    new THREE.Vector3(
+      rig.cumScale[rig.B('RightHand')],
+      rig.cumScale[rig.B('RightHand')],
+      rig.cumScale[rig.B('RightHand')],
+    ),
   );
   const sock = json2.nodes[socketIdx];
   const sockLocal = new THREE.Matrix4().compose(

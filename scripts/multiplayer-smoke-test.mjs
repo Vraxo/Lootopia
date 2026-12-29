@@ -110,6 +110,21 @@ try {
     fail(
       `Expected server-side shield damage to leave 100 health / 24 shield, got ${damage.health} / ${damage.shield}`,
     );
+  // Slide kick: a sliding player in reach hurts the body in front of them (shield first,
+  // so a full 50-point shield takes the 20-point kick down to 30)
+  // and sends it a knockback. The server, not the client, decides the hit.
+  beta.socket.send(JSON.stringify({ type: 'state', x: 0, z: 1, yaw: Math.PI, alive: true }));
+  await delay(100);
+  alpha.socket.send(
+    JSON.stringify({ type: 'state', x: 0, z: 0, yaw: 0, alive: true, sliding: true }),
+  );
+  alpha.socket.send(JSON.stringify({ type: 'slide-kick', target: beta.id }));
+  const kickDamage = await waitMessage(beta, 'damage', (m) => m.attacker === alpha.id);
+  if (kickDamage.amount !== 20 || kickDamage.health !== 100 || kickDamage.shield !== 30)
+    fail(`Expected a 20-point kick to take the shield first, got ${JSON.stringify(kickDamage)}`);
+  const knock = await waitMessage(beta, 'knock');
+  if (Math.abs(knock.dx) > 1e-6 || Math.abs(knock.dz - 1) > 1e-6)
+    fail(`Expected knockback away from the slider (+z), got ${JSON.stringify(knock)}`);
   // Nothing but the storm holds a player on the island: positions past the old 75 m limit
   // are accepted, and being out there costs health.
   for (let x = 2; x <= 100; x += 2)

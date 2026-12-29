@@ -28,7 +28,11 @@ function shutdown(code = 0) {
 }
 
 function run(name, color, args) {
-  const child = spawn(node, args, { cwd: root, env: process.env, stdio: ['inherit', 'pipe', 'pipe'] });
+  const child = spawn(node, args, {
+    cwd: root,
+    env: process.env,
+    stdio: ['inherit', 'pipe', 'pipe'],
+  });
   const prefix = `\u001b[${color}m[${name}]\u001b[0m `;
   const forward = (stream) => (chunk) => {
     for (const line of chunk.toString().split('\n')) {
@@ -59,4 +63,6 @@ process.on('SIGTERM', () => shutdown(0));
 console.log('Launching Lootopia (dev): game server + Vite dev server...');
 run('server', 36, [tsxCli, 'server/index.ts']);
 run('vite', 35, [viteCli, '--host', '0.0.0.0', '--port', '5173', '--strictPort']);
-console.log('Open the Vite URL above (usually http://localhost:5173) — online play is proxied to the local server.');
+console.log(
+  'Open the Vite URL above (usually http://localhost:5173) — online play is proxied to the local server.',
+);

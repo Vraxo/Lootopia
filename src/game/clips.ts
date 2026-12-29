@@ -1,5 +1,34 @@
 import type { Actor, CharacterClipName } from './types';
 
+/**
+ * Slide clip timing, in seconds into the composed Slide clip (see
+ * scripts/build-character/clips.mjs): the start drop runs to SLIDE_INTRO_END, the
+ * held low pose swings around the loop segment while sliding, and the rise-out
+ * starts at SLIDE_EXIT_AT and runs to the end of the clip.
+ */
+export const SLIDE_INTRO_END = 0.72;
+export const SLIDE_EXIT_AT = 1.18;
+const SLIDE_HOLD_CENTER = 0.91;
+const SLIDE_HOLD_SWING = 0.19;
+const SLIDE_HOLD_RATE = 2.1;
+
+/** Clip time of the held low pose at `clock` seconds into the hold (starts where the drop ends). */
+export function slideHoldTime(clock: number): number {
+  return (
+    SLIDE_HOLD_CENTER - SLIDE_HOLD_SWING * Math.cos(SLIDE_HOLD_RATE * (clock - SLIDE_INTRO_END))
+  );
+}
+
+/** Restart the slide clip at the drop (`intro`) or at the rise-out (`exit`). */
+export function startSlidePhase(actor: Actor, phase: 'intro' | 'exit') {
+  actor.slidePhase = phase;
+  actor.slideClock = 0;
+  if (actor.activeAction) {
+    actor.activeAction.timeScale = 1;
+    actor.activeAction.time = phase === 'intro' ? 0 : SLIDE_EXIT_AT;
+  }
+}
+
 /** Ground speed (m/s) each locomotion cycle was authored for. */
 // Cadence references matched to Fortnite speed tiers (ADS 3.2, run 5.5, sprint 7.4, crouch 3.0)
 // so timeScale = moveSpeed / REF_SPEED stays snappy (~1.0-1.15) instead of slow-motion.
@@ -32,7 +61,8 @@ export function selectClip(actor: Actor): CharacterClipName {
   if (actor.emoting) return 'Dance';
   if (actor.isLobbyHero) return 'IdleUnarmed'; // lobby presentation: empty hands
   if (actor.airborne) return actor.airTime > 0.3 ? 'Fall' : 'Jump';
-  if (actor.sliding) return 'Slide';
+  // A slide keeps its clip through the rise-out after it ends.
+  if (actor.sliding || actor.slidePhase === 'exit') return 'Slide';
   if (actor.crouched) return actor.walk ? 'CrouchWalk' : 'CrouchIdle';
   // Turning in place to follow the camera: shuffle-step instead of
   // sliding the planted feet around.

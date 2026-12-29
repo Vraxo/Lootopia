@@ -19,6 +19,8 @@ import { PhysicsWorld, type Collider } from './game/physics';
 import { buildLobbyStage } from './game/lobby-stage';
 import { separateActors, updateBots } from './game/bots';
 import { updateFollowCamera } from './game/cameraRig';
+import { tickKnockback, updateSlideKick } from './game/slideKick';
+import { KICK } from './shared/slideKick';
 import {
   showLobby as showLobbyImpl,
   spawnLobbyHero,
@@ -133,6 +135,10 @@ export class IslandGame {
   slideX = 0;
   slideZ = 0;
   crouchHeldTime = -1;
+  /** Bodies kicked during the current slide (one kick per body per slide). */
+  readonly kickedThisSlide = new Set<string>();
+  /** Shoulder bash: one door per sprint, re-armed once the sprint or slide stops. */
+  doorBashArmed = true;
   /** Smooth-damp state for body facing (velocity continuity). */
   yawVelocity = 0;
   stationTurnActive = false;
@@ -623,6 +629,37 @@ export class IslandGame {
   }
 
   /** Toggle the door nearest the player; returns true if a door was found and toggled. */
+  /** A sprinting or sliding player who runs into a closed door bursts it open. */
+  private updateShoulderBash() {
+    const player = this.player;
+    if (!player || !this.island) return;
+    if (!player.sprinting && !player.sliding) {
+      this.doorBashArmed = true;
+      return;
+    }
+    if (!this.doorBashArmed) return;
+    const speed = Math.hypot(this.moveVelocityX, this.moveVelocityZ);
+    if (speed < 4) return;
+    const at = player.root.position;
+    const door = this.island.buildings.nearestDoor(at);
+    if (!door || door.open) return;
+    const toDoorX = door.hingeWorld.x - at.x;
+    const toDoorZ = door.hingeWorld.z - at.z;
+    const toDoor = Math.hypot(toDoorX, toDoorZ) || 1;
+    const facing = (toDoorX * this.moveVelocityX + toDoorZ * this.moveVelocityZ) / (toDoor * speed);
+    if (facing < 0.5) return;
+    this.island.buildings.toggleDoor(door);
+    this.doorBashArmed = false;
+  }
+
+  /** Remote knockback: the server says a slide kick hit this player. */
+  applyRemoteKnockback(dx: number, dz: number) {
+    if (!this.player) return;
+    endSlide(this);
+    this.moveVelocityX = dx * KICK.knockSpeed;
+    this.moveVelocityZ = dz * KICK.knockSpeed;
+  }
+
   toggleNearestDoor(): boolean {
     if (!this.player || !this.island) return false;
     const door = this.island.buildings.nearestDoor(this.player.root.position);
@@ -710,7 +747,12 @@ export class IslandGame {
     if (this.active && !this.paused) {
       this.elapsed += dt;
       movePlayer(this, dt);
+      updateSlideKick(this);
+      this.updateShoulderBash();
       updateBots(this, dt);
+      this.actors.forEach((a) => {
+        if (!a.remote) tickKnockback(a, dt);
+      });
       separateActors(this);
       updateStorm(this, dt);
       if (this.fireHeld) this.shoot();

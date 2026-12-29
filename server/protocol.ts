@@ -29,6 +29,7 @@ export type Player = {
   ready: boolean;
   lastStateAt: number;
   lastShotAt: number;
+  lastKickAt: number;
   lastStormDamageAt: number;
 };
 
