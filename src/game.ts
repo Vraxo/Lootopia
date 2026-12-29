@@ -77,6 +77,10 @@ const FORTNITE_BASE_SENS = 0.289;
 const FORTNITE_TARGETING_SENS = 0.55;
 const FORTNITE_BASE_FOV = 50.6; // 80° horizontal at 16:9, expressed as vertical FOV
 const FORTNITE_PITCH_LIMIT = 1.4; // rad — ≈ ±80°, Fortnite's gameplay pitch range
+/** Directions swept behind the loading screen (evenly spaced around the compass). */
+const SWEEP_YAW_STEPS = 8;
+/** Pitch offset (rad) for the extra up and down views swept at the spawn heading. */
+const SWEEP_PITCH = 0.42;
 
 export class IslandGame {
   readonly scene = new THREE.Scene();
@@ -330,6 +334,7 @@ export class IslandGame {
         } catch {
           this.renderer.compile(this.scene, this.camera);
         }
+        await this.sweepViews(onProgress);
         onProgress(86, 'Warming up lighting & shadows…');
         await yieldToUI();
         if (this.composer) {
@@ -341,6 +346,52 @@ export class IslandGame {
     } finally {
       this.loading = false;
       this.quality?.reset();
+    }
+  }
+
+  /**
+   * Vegetation is culled per view, so the first look in a new direction reveals
+   * instanced parts, grass tiles and shadow cascades that the spawn frame never drew.
+   * Their programs and GPU buffers were still cold, so each first look stalled the frame.
+   * Sweep the camera through the main view directions here, behind the loading screen,
+   * so everything reachable from the drop point is compiled and uploaded beforehand.
+   * The camera is restored afterwards; dt 0 leaves the follow smoothing untouched.
+   */
+  private async sweepViews(onProgress: MatchLoadProgress) {
+    const yaw = this.yaw;
+    const pitch = this.cameraPitch;
+    const views: Array<[number, number]> = [];
+    for (let i = 0; i < SWEEP_YAW_STEPS; i++) {
+      views.push([yaw + (i / SWEEP_YAW_STEPS) * Math.PI * 2, pitch]);
+    }
+    views.push([yaw, clamp(pitch + SWEEP_PITCH, -FORTNITE_PITCH_LIMIT, FORTNITE_PITCH_LIMIT)]);
+    views.push([yaw, clamp(pitch - SWEEP_PITCH, -FORTNITE_PITCH_LIMIT, FORTNITE_PITCH_LIMIT)]);
+    try {
+      for (let i = 0; i < views.length; i++) {
+        [this.yaw, this.cameraPitch] = views[i];
+        updateFollowCamera(this, 0);
+        this.island?.update(
+          0,
+          this.elapsed,
+          this.player ? this.player.root.position : null,
+          this.camera,
+        );
+        this.csm?.update();
+        if (this.composer) {
+          this.composer.render(0);
+        } else {
+          this.renderer.render(this.scene, this.camera);
+        }
+        onProgress(
+          80 + Math.round(((i + 1) / views.length) * 5),
+          'Scouting the island from every angle…',
+        );
+        await yieldToUI();
+      }
+    } finally {
+      this.yaw = yaw;
+      this.cameraPitch = pitch;
+      updateFollowCamera(this, 0);
     }
   }
 
