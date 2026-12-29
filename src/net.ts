@@ -105,6 +105,8 @@ export function connectOnline(
           data.source === 'storm',
         );
         if (data.eliminated) deps.showToast('YOU WERE ELIMINATED');
+      } else if (data.type === 'knock' && data.target === data.self) {
+        game.applyRemoteKnockback(Number(data.dx), Number(data.dz));
       } else if (data.type === 'elimination' && data.killer === data.self) {
         game.recordNetworkElimination();
         deps.showToast(`${data.name} ELIMINATED`);

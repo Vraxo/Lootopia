@@ -78,6 +78,13 @@ export interface Actor {
   muzzleRifle: THREE.Object3D | null;
   muzzleShotgun: THREE.Object3D | null;
   weaponKick: number;
+  /** Slide-kick knockback still to be carried out (m/s, ground plane). */
+  knockX?: number;
+  knockZ?: number;
+  /** Slide clip phase: intro drop, held low pose, or the rise-out after the slide ends. */
+  slidePhase?: 'intro' | 'hold' | 'exit' | 'done' | null;
+  /** Seconds spent in the current slide phase. */
+  slideClock?: number;
   reloadTimer: number;
   footstepTimer: number;
   visual: THREE.Object3D | null;

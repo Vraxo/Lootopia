@@ -4,7 +4,15 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { audio } from '../audio';
 import { surfaceAt } from '../audio/surface';
 import { applyAim, undoAim } from './aim';
-import { REF_SPEED, fadeDuration, selectClip } from './clips';
+import {
+  REF_SPEED,
+  SLIDE_EXIT_AT,
+  SLIDE_INTRO_END,
+  fadeDuration,
+  selectClip,
+  slideHoldTime,
+  startSlidePhase,
+} from './clips';
 import { installItemPortraits as installPortraits } from './portraits';
 import { RELOAD_DURATION, buildRifle, buildShotgun, updateWeaponMotion } from './weapons';
 import { START_HEALTH, type Actor, type CharacterClipName } from './types';
@@ -264,6 +272,16 @@ export class CharacterFactory {
     undoAim(actor);
     if (actor.steadySettle) actor.steadySettle = Math.max(0, actor.steadySettle - dt);
     actor.airTime = actor.airborne ? actor.airTime + dt : 0;
+    // Slide phases: a new slide restarts the drop (even mid rise-out), and a slide
+    // that ends on the ground plays the rise-out instead of snapping upright.
+    if (actor.activeClip === 'Slide' && actor.activeAction) {
+      if (actor.sliding) {
+        if (actor.slidePhase === 'exit' || actor.slidePhase === 'done')
+          startSlidePhase(actor, 'intro');
+      } else if (!actor.airborne && actor.slidePhase !== 'exit' && actor.slidePhase !== 'done') {
+        startSlidePhase(actor, 'exit');
+      }
+    }
     const desired = selectClip(actor);
     if (desired !== actor.activeClip) {
       // Steady-ADS references are slow pose averages of the current
@@ -278,6 +296,8 @@ export class CharacterFactory {
       actor.steadyRightHand = null;
       actor.steadyHipsY = null;
       actor.steadySettle = 0.35;
+      actor.slidePhase = desired === 'Slide' ? 'intro' : null;
+      actor.slideClock = 0;
       const next = actor.actions[desired];
       if (next) {
         const fade = fadeDuration(actor.activeClip, desired);
@@ -289,17 +309,30 @@ export class CharacterFactory {
         actor.activeClip = desired;
       }
     }
-    if (actor.activeAction && actor.activeClip) {
-      if (actor.activeClip === 'Slide') {
-        // The composed mocap slide (1.63 s) is time-scaled into the
-        // 0.72 s slide timer in game.ts.
-        actor.activeAction.timeScale = actor.activeAction.getClip().duration / 0.72;
-      } else {
-        const refSpeed = REF_SPEED[actor.activeClip];
-        actor.activeAction.timeScale = refSpeed
-          ? THREE.MathUtils.clamp(actor.moveSpeed / refSpeed, 0.5, 2.2)
-          : 1;
+    if (actor.activeAction && actor.activeClip === 'Slide') {
+      // Drop at natural speed, hold the low pose while sliding, then rise out.
+      const action = actor.activeAction;
+      const exitLength = action.getClip().duration - SLIDE_EXIT_AT;
+      const clock = (actor.slideClock ?? 0) + dt;
+      actor.slideClock = clock;
+      if (actor.slidePhase === 'intro') {
+        if (clock >= SLIDE_INTRO_END) {
+          actor.slidePhase = 'hold';
+          action.timeScale = 0;
+          action.time = slideHoldTime(clock);
+        } else action.timeScale = 1;
+      } else if (actor.slidePhase === 'hold') {
+        action.timeScale = 0;
+        action.time = slideHoldTime(clock);
+      } else if (actor.slidePhase === 'exit') {
+        action.timeScale = 1;
+        if (clock >= exitLength) actor.slidePhase = 'done';
       }
+    } else if (actor.activeAction && actor.activeClip) {
+      const refSpeed = REF_SPEED[actor.activeClip];
+      actor.activeAction.timeScale = refSpeed
+        ? THREE.MathUtils.clamp(actor.moveSpeed / refSpeed, 0.5, 2.2)
+        : 1;
     }
     actor.mixer.update(dt);
     // Full tracking while ADS or firing; in normal hip play the joints

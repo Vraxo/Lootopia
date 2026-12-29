@@ -2,6 +2,7 @@ import type { Server } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 import { randomUUID } from 'node:crypto';
 import { stormDamageAt, stormRadiusAt } from '../src/game/stormRules';
+import { KICK } from '../src/shared/slideKick';
 import { finite, rosterView, send, type Player } from './protocol';
 
 /** Rejects nonsense coordinates only; the storm, not a position limit, bounds the island. */
@@ -28,6 +29,46 @@ export class GameServer {
   private updateRoster(room: string) {
     const peers = rosterView(this.rooms.get(room) ?? []);
     this.broadcast(room, { type: 'players', peers });
+  }
+
+  /**
+   * Apply `amount` damage from `attacker` to `target` (shield first), then report the
+   * damage, any elimination and the roster. Shots and slide kicks both go through here.
+   */
+  private damagePlayer(attacker: Player, target: Player, amount: number, except: WebSocket) {
+    const shieldDamage = Math.min(target.shield, amount);
+    target.shield -= shieldDamage;
+    target.health = Math.max(0, target.health - (amount - shieldDamage));
+    target.alive = target.health > 0;
+    send(target.socket, {
+      type: 'damage',
+      self: target.id,
+      target: target.id,
+      amount,
+      health: target.health,
+      shield: target.shield,
+      eliminated: !target.alive,
+      attacker: attacker.id,
+    });
+    if (!target.alive) {
+      send(attacker.socket, {
+        type: 'elimination',
+        self: attacker.id,
+        killer: attacker.id,
+        name: target.name,
+      });
+      this.broadcast(
+        attacker.room,
+        { type: 'notice', message: `${attacker.name} ELIMINATED ${target.name}` },
+        except,
+      );
+      const survivors = [...(this.rooms.get(attacker.room) ?? [])].filter(
+        (candidate) => candidate.alive,
+      );
+      if (survivors.length === 1 && (this.rooms.get(attacker.room)?.size ?? 0) > 1)
+        send(survivors[0].socket, { type: 'victory', self: survivors[0].id });
+    }
+    this.updateRoster(attacker.room);
   }
 
   private handleConnection(socket: WebSocket) {
@@ -71,6 +112,7 @@ export class GameServer {
           ready: false,
           lastStateAt: Date.now(),
           lastShotAt: 0,
+          lastKickAt: 0,
           lastStormDamageAt: 0,
         };
         this.players.set(socket, player);
@@ -179,42 +221,33 @@ export class GameServer {
             target = candidate;
           }
         }
-        if (target) {
-          const amount = weapon === 1 ? 70 : 26,
-            shieldDamage = Math.min(target.shield, amount);
-          target.shield -= shieldDamage;
-          target.health = Math.max(0, target.health - (amount - shieldDamage));
-          target.alive = target.health > 0;
+        if (target) this.damagePlayer(player, target, weapon === 1 ? 70 : 26, socket);
+      } else if (msg.type === 'slide-kick') {
+        // A sliding player kicks a body in front of them. The server checks the
+        // attacker is alive and sliding, the target is alive and in reach, and
+        // the kick is not spammed, then applies the same damage as a shot.
+        if (!player.alive || !player.sliding) return;
+        const now = Date.now();
+        if (now - player.lastKickAt < KICK.cooldownMs) return;
+        const target = [...(this.rooms.get(player.room) ?? [])].find(
+          (candidate) => candidate.id === msg.target && candidate !== player && candidate.alive,
+        );
+        if (!target) return;
+        const dx = target.x - player.x,
+          dz = target.z - player.z,
+          distance = Math.hypot(dx, dz);
+        if (distance > KICK.range + KICK.serverSlack || distance < 1e-3) return;
+        if (Math.abs(target.y - player.y) > KICK.maxHeightGap + KICK.serverSlack) return;
+        player.lastKickAt = now;
+        this.damagePlayer(player, target, KICK.damage, socket);
+        if (target.alive)
           send(target.socket, {
-            type: 'damage',
-            self: target.id,
+            type: 'knock',
             target: target.id,
-            amount,
-            health: target.health,
-            shield: target.shield,
-            eliminated: !target.alive,
-            attacker: player.id,
+            self: target.id,
+            dx: dx / distance,
+            dz: dz / distance,
           });
-          if (!target.alive) {
-            send(player.socket, {
-              type: 'elimination',
-              self: player.id,
-              killer: player.id,
-              name: target.name,
-            });
-            this.broadcast(
-              player.room,
-              { type: 'notice', message: `${player.name} ELIMINATED ${target.name}` },
-              socket,
-            );
-            const survivors = [...(this.rooms.get(player.room) ?? [])].filter(
-              (candidate) => candidate.alive,
-            );
-            if (survivors.length === 1 && (this.rooms.get(player.room)?.size ?? 0) > 1)
-              send(survivors[0].socket, { type: 'victory', self: survivors[0].id });
-          }
-          this.updateRoster(player.room);
-        }
       } else if (msg.type === 'ready') {
         // Loading takes a while: restart the storm clock at the drop so the wall the player
         // sees and the one that hurts are the same. Only once, or the storm could be held off.

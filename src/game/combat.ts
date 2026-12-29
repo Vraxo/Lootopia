@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { audio } from '../audio';
 import { $$, findEl, setHidden } from '../engine/core/dom';
 import { basicMaterial } from '../engine/render/mesh';
+import { applySlideSpread } from '../shared/slideKick';
 import type { CharacterFactory } from './characters';
 import { clamp, distance } from './math';
 import type { PhysicsWorld } from './physics';
@@ -94,6 +95,8 @@ export function shoot(host: CombatHost) {
     viewDirection = host.camera.getWorldDirection(_viewDirection),
     sightPoint = _sightPoint.copy(host.camera.position).addScaledVector(viewDirection, 120);
   host.aim.copy(sightPoint.sub(eye).normalize());
+  // A shot fired from a slide is inaccurate: jitter the aim a little.
+  if (host.player.sliding) applySlideSpread(host.aim);
   const shotYaw = Math.atan2(host.aim.x, host.aim.z),
     shotPitch = Math.asin(clamp(host.aim.y, -1, 1)),
     maxRange = def.range;
