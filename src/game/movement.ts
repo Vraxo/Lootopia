@@ -1,8 +1,9 @@
 import { audio } from '../audio';
-import { clamp, expDamp, smoothDampAngle, wrapAngle } from './math';
+import { clamp, smoothDampAngle, wrapAngle } from './math';
 import type { PhysicsWorld } from './physics';
 import type { Actor } from './types';
-import { SEA_LEVEL, WADE_DEPTH } from './world/terrainHeight';
+import { SEA_LEVEL, WADE_DEPTH, terrainHeightAt } from './world/terrainHeight';
+import { SLIDE, slideEntryVelocity, stepSlide } from './slide';
 
 export interface MovementHost {
   player: Actor | null;
@@ -14,9 +15,15 @@ export interface MovementHost {
   weapon: number;
   crouchToggled: boolean;
   crouched: boolean;
+  /** A slide is in progress (see slide.ts). */
+  slideActive: boolean;
+  /** Seconds since the current slide started. */
   slideTime: number;
+  /** Current slide course (unit vector), used for facing. */
   slideX: number;
   slideZ: number;
+  /** Seconds Ctrl has been held since the press that may start a slide; -1 when idle. */
+  crouchHeldTime: number;
   moveVelocityX: number;
   moveVelocityZ: number;
   yawVelocity: number;
@@ -30,7 +37,8 @@ export function movePlayer(host: MovementHost, dt: number) {
   let x = (host.keys.has('KeyD') ? 1 : 0) - (host.keys.has('KeyA') ? 1 : 0),
     z = (host.keys.has('KeyW') ? 1 : 0) - (host.keys.has('KeyS') ? 1 : 0);
   const shiftHeld = host.keys.has('ShiftLeft') || host.keys.has('ShiftRight');
-  const sliding = host.slideTime > 0;
+  updateSlideTrigger(host, dt, shiftHeld && (x !== 0 || z !== 0));
+  const sliding = host.slideActive;
   // Effective crouch: the Ctrl toggle, plus the crouch forced by sliding
   // (which releases back to the toggle state when the slide ends).
   const crouched = host.crouchToggled || sliding;
@@ -45,16 +53,9 @@ export function movePlayer(host: MovementHost, dt: number) {
   // Directional speed modifiers matching Fortnite's fort_locomotion_component:
   // forward = 1.0x, strafe = 0.88x, backward = 0.78x.
   const dirScale = sliding ? 1 : z < 0 ? 0.78 : z === 0 && x !== 0 ? 0.88 : 1;
-  // Fortnite speed tiers (m/s): run 5.5, sprint 7.4, crouch 3.0, ADS 3.2, slide 9.5.
-  const baseSpeed = sliding
-    ? 9.5
-    : crouched
-      ? 3.0
-      : sprinting
-        ? 7.4
-        : host.aiming
-          ? 3.2
-          : 5.5;
+  // Fortnite speed tiers (m/s): run 5.5, sprint 7.4, crouch 3.0, ADS 3.2.
+  // A slide has no tier: it carries its momentum (see slide.ts).
+  const baseSpeed = crouched ? 3.0 : sprinting ? 7.4 : host.aiming ? 3.2 : 5.5;
   const speed = baseSpeed * dirScale * wading;
   host.crouched = crouched;
   host.player.sprinting = sprinting;
@@ -68,10 +69,9 @@ export function movePlayer(host: MovementHost, dt: number) {
       audio.stopDanceEmote();
     }
   }
-  if (host.slideTime > 0) host.slideTime = Math.max(0, host.slideTime - dt);
   let moveDirX = 0,
     moveDirZ = 0;
-  if (x || z || sliding) {
+  if (x || z) {
     const len = Math.hypot(x, z) || 1;
     x /= len;
     z /= len;
@@ -81,8 +81,8 @@ export function movePlayer(host: MovementHost, dt: number) {
       // so screen-right is -X there): D strafes right, A strafes left.
       rightX = -Math.cos(host.yaw),
       rightZ = Math.sin(host.yaw);
-    moveDirX = sliding ? host.slideX : rightX * x + forwardX * z;
-    moveDirZ = sliding ? host.slideZ : rightZ * x + forwardZ * z;
+    moveDirX = rightX * x + forwardX * z;
+    moveDirZ = rightZ * x + forwardZ * z;
   }
   // Unreal Engine CharacterMovementComponent-style integrator:
   // MaxAcceleration = 2048 cm/s^2 (20.48 m/s^2)
@@ -90,9 +90,25 @@ export function movePlayer(host: MovementHost, dt: number) {
   // BrakingDecel    = 2000 cm/s^2 (20.0 m/s^2)
   // BrakingFrictionFactor = 2.0
   if (sliding) {
-    const accelBlend = expDamp(14, dt);
-    host.moveVelocityX += (moveDirX * speed - host.moveVelocityX) * accelBlend;
-    host.moveVelocityZ += (moveDirZ * speed - host.moveVelocityZ) * accelBlend;
+    // Slides carry their momentum and follow the terrain instead of the
+    // walk/run acceleration; the input only steers the course a little.
+    const steer = x || z ? { x: moveDirX, z: moveDirZ } : null;
+    const slide = stepSlide(
+      { vx: host.moveVelocityX, vz: host.moveVelocityZ, time: host.slideTime },
+      steer,
+      slopeAt(p.x, p.z),
+      dt,
+    );
+    host.moveVelocityX = slide.vx;
+    host.moveVelocityZ = slide.vz;
+    host.slideTime = slide.time;
+    if (slide.ended || !host.player.grounded) {
+      endSlide(host);
+    } else {
+      const len = Math.hypot(slide.vx, slide.vz) || 1;
+      host.slideX = slide.vx / len;
+      host.slideZ = slide.vz / len;
+    }
   } else if (x || z) {
     const MAX_ACCEL = sprinting ? 28.0 : 20.48;
     const GROUND_FRICTION = 8.0;
@@ -228,4 +244,54 @@ export function movePlayer(host: MovementHost, dt: number) {
   );
   host.player.root.rotation.y = smoothed.angle;
   host.yawVelocity = smoothed.velocity;
+}
+
+/** Terrain gradient (rise over run) at a point, by central differences. */
+function slopeAt(x: number, z: number): { x: number; z: number } {
+  const e = 0.5;
+  return {
+    x: (terrainHeightAt(x + e, z) - terrainHeightAt(x - e, z)) / (2 * e),
+    z: (terrainHeightAt(x, z + e) - terrainHeightAt(x, z - e)) / (2 * e),
+  };
+}
+
+/**
+ * Hold-to-slide trigger. Ctrl pressed while sprinting on the ground starts a
+ * slide once it has been held for `SLIDE.holdTime`. A release before that is a
+ * plain crouch toggle (handled by the key-up in game.ts), and so is a hold that
+ * cannot start a slide.
+ */
+function updateSlideTrigger(host: MovementHost, dt: number, sprintingInput: boolean) {
+  if (host.crouchHeldTime < 0 || !host.player) return;
+  host.crouchHeldTime += dt;
+  if (host.crouchHeldTime < SLIDE.holdTime) return;
+  host.crouchHeldTime = -1;
+  const speed = Math.hypot(host.moveVelocityX, host.moveVelocityZ);
+  const eligible =
+    host.player.grounded && !host.aiming && sprintingInput && speed >= SLIDE.minEntrySpeed;
+  if (eligible) {
+    startSlide(host);
+  } else {
+    host.crouchToggled = !host.crouchToggled;
+  }
+}
+
+function startSlide(host: MovementHost) {
+  const entry = slideEntryVelocity(host.moveVelocityX, host.moveVelocityZ);
+  host.moveVelocityX = entry.x;
+  host.moveVelocityZ = entry.z;
+  const speed = Math.hypot(entry.x, entry.z) || 1;
+  host.slideX = entry.x / speed;
+  host.slideZ = entry.z / speed;
+  host.slideTime = 0;
+  host.slideActive = true;
+  host.aiming = false;
+  audio.playSlide();
+}
+
+/** Stop sliding. The player stands, or stays crouched if the Ctrl toggle is on. */
+export function endSlide(host: Pick<MovementHost, 'slideActive' | 'slideTime' | 'player'>) {
+  host.slideActive = false;
+  host.slideTime = 0;
+  if (host.player) host.player.sliding = false;
 }

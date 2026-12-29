@@ -29,7 +29,7 @@ import {
 import { findEl, setHidden } from './engine/core/dom';
 import { ammoOf, reserveOf, weaponDef } from './game/weapons';
 import { yieldToUI } from './game/loadingScreen';
-import { movePlayer } from './game/movement';
+import { endSlide, movePlayer } from './game/movement';
 import { clamp } from './game/math';
 import { drawMap, drawMinimap, placeNameAt, setMapOpen as setMapOpenImpl } from './game/minimap';
 import {
@@ -128,9 +128,11 @@ export class IslandGame {
   crouched = false;
   /** Ctrl toggles crouch on/off per press (effective crouch also includes sliding). */
   crouchToggled = false;
+  slideActive = false;
   slideTime = 0;
   slideX = 0;
   slideZ = 0;
+  crouchHeldTime = -1;
   /** Smooth-damp state for body facing (velocity continuity). */
   yawVelocity = 0;
   stationTurnActive = false;
@@ -500,6 +502,8 @@ export class IslandGame {
     if (e.code === 'Digit4') this.selectWeapon(3);
     if (e.code === 'Digit5') this.selectWeapon(4);
     if (e.code === 'Space' && this.active && this.player && this.player.grounded) {
+      // Jumping cancels a slide and keeps the momentum (Fortnite's slide cancel).
+      if (this.slideActive) endSlide(this);
       this.player.velY = 8.8;
       this.player.grounded = false;
     }
@@ -509,22 +513,26 @@ export class IslandGame {
     }
     if (e.code === 'KeyM' && this.active) this.setMapOpen(!this.mapOpen);
     if (e.code === 'ControlLeft' || e.code === 'ControlRight') {
-      const sprinting = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
-      if (sprinting && this.active && this.player && this.slideTime <= 0 && this.player.grounded) {
-        const forwardX = Math.sin(this.yaw),
-          forwardZ = Math.cos(this.yaw);
-        this.slideX = forwardX;
-        this.slideZ = forwardZ;
-        this.slideTime = 0.72;
-        audio.playSlide();
-      } else if (this.active) {
-        // Pressing Ctrl toggles crouch; it does not need to be held.
-        this.crouchToggled = !this.crouchToggled;
+      if (!this.active) return;
+      if (this.slideActive) {
+        // Pressing crouch during a slide springs back to your feet.
+        endSlide(this);
+      } else {
+        // Ctrl is resolved on release or after the hold time (see movement.ts):
+        // a quick tap toggles crouch, a hold while sprinting starts a slide.
+        this.crouchHeldTime = 0;
       }
     }
   };
   private onKeyUp = (e: KeyboardEvent) => {
     this.keys.delete(e.code);
+    if (e.code === 'ControlLeft' || e.code === 'ControlRight') {
+      // Released before the hold time: a plain crouch tap.
+      if (this.crouchHeldTime >= 0) {
+        this.crouchHeldTime = -1;
+        this.crouchToggled = !this.crouchToggled;
+      }
+    }
   };
   private onMouseMove = (e: MouseEvent) => {
     if (document.pointerLockElement === this.renderer.domElement && this.active) {

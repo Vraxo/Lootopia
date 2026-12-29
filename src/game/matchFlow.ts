@@ -51,9 +51,11 @@ export interface MatchFlowHost extends AmmoState {
   stationTurnActive: boolean;
   moveVelocityX: number;
   moveVelocityZ: number;
+  slideActive: boolean;
   slideTime: number;
   slideX: number;
   slideZ: number;
+  crouchHeldTime: number;
   crouchToggled: boolean;
   crouched: boolean;
   fireHeld: boolean;
@@ -103,7 +105,9 @@ function resetMovementState(
     MatchFlowHost,
     | 'crouchToggled'
     | 'crouched'
+    | 'slideActive'
     | 'slideTime'
+    | 'crouchHeldTime'
     | 'moveVelocityX'
     | 'moveVelocityZ'
     | 'yawVelocity'
@@ -112,7 +116,9 @@ function resetMovementState(
 ) {
   host.crouchToggled = false;
   host.crouched = false;
+  host.slideActive = false;
   host.slideTime = 0;
+  host.crouchHeldTime = -1;
   host.moveVelocityX = 0;
   host.moveVelocityZ = 0;
   host.yawVelocity = 0;
