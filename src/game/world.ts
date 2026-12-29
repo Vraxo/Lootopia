@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Scheduler, type System } from '../engine/core/scheduler';
 import type { Collider } from './physics';
-import type { Pickup } from './types';
+import type { LootChest, Pickup } from './types';
 import { BuildingSystem } from './world/structures/buildings';
 import { buildBackdrop } from './world/backdrop';
 import { buildFoliage, type FoliageSystem } from './world/foliage';
@@ -47,6 +47,7 @@ export class IslandWorld {
     private readonly scene: THREE.Scene,
     private readonly colliders: Collider[],
     private readonly pickups: Pickup[],
+    private readonly chests: LootChest[],
   ) {
     this.scene.add(this.group);
     this.storm = buildStormWall(this.group, SUN_DIR);
@@ -70,9 +71,9 @@ export class IslandWorld {
     const trees = buildForest(group, colliders, vegetation);
     scatterRocks(group, colliders, vegetation, trees);
     this.foliage = buildFoliage(group, vegetation, trees);
-    makeLootChest(group, colliders, -2, 4);
-    makeLootChest(group, colliders, 27, 18);
-    makeLootChest(group, colliders, -32, -21);
+    makeLootChest(group, colliders, -2, 4, this.chests, this.pickups);
+    makeLootChest(group, colliders, 27, 18, this.chests, this.pickups);
+    makeLootChest(group, colliders, -32, -21, this.chests, this.pickups);
     makePickup(group, this.pickups, 0, 6, 'ammo');
     makePickup(group, this.pickups, 29, 18, 'shield');
     makePickup(group, this.pickups, -30, -20, 'ammo');

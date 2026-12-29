@@ -6,7 +6,8 @@ import { applySlideSpread } from '../shared/slideKick';
 import type { CharacterFactory } from './characters';
 import { clamp, distance } from './math';
 import type { PhysicsWorld } from './physics';
-import type { Actor, Pickup } from './types';
+import type { Actor, LootChest, Pickup } from './types';
+import { CHEST_RANGE, openChest } from './chests';
 import { ammoOf, reserveOf, setAmmo, setReserve, weaponDef, type AmmoState } from './weapons';
 
 export interface CombatHost extends AmmoState {
@@ -27,6 +28,7 @@ export interface CombatHost extends AmmoState {
   elims: number;
   shield: number;
   pickups: Pickup[];
+  chests: LootChest[];
   networkSend: ((message: Record<string, unknown>) => void) | null;
   onEvent: (kind: 'hit' | 'elim' | 'damage' | 'reload' | 'storm', message: string) => void;
   syncHUD(): void;
@@ -284,9 +286,35 @@ function nearestPickup(host: CombatHost): Pickup | null {
   return chosen;
 }
 
+type Interactable = { kind: 'chest'; chest: LootChest } | { kind: 'pickup'; pickup: Pickup };
+
+/** The closest thing E would act on: a closed chest in range, or a ground pickup. */
+function nearestInteractable(host: CombatHost): Interactable | null {
+  if (!host.player) return null;
+  const p = host.player.root.position;
+  let best: Interactable | null = null,
+    bestDist = Infinity;
+  for (const chest of host.chests) {
+    if (chest.state !== 'closed') continue;
+    const d = distance(p, chest.root.position);
+    if (d < CHEST_RANGE && d < bestDist) {
+      bestDist = d;
+      best = { kind: 'chest', chest };
+    }
+  }
+  const pickup = nearestPickup(host);
+  if (pickup && distance(p, pickup.mesh.position) < bestDist) best = { kind: 'pickup', pickup };
+  return best;
+}
+
 export function collectPickup(host: CombatHost) {
-  const chosen = nearestPickup(host);
-  if (!chosen) return;
+  const target = nearestInteractable(host);
+  if (!target) return;
+  if (target.kind === 'chest') {
+    openChest(target.chest);
+    return;
+  }
+  const chosen = target.pickup;
   if (chosen.kind === 'ammo') {
     const def = weaponDef(1),
       reserve = reserveOf(host, 1);
@@ -317,8 +345,10 @@ export function updatePickupPrompt(host: CombatHost) {
   if (pickupHintEl === undefined) pickupHintEl = findEl<HTMLElement>('#pickup-hint');
   const hint = pickupHintEl;
   if (!hint) return;
-  const nearest = host.active && host.player ? nearestPickup(host) : null;
+  const nearest = host.active && host.player ? nearestInteractable(host) : null;
   setHidden(hint, !nearest);
-  if (nearest)
-    hint.textContent = `E · PICK UP ${nearest.kind === 'ammo' ? 'TACTICAL AMMO' : 'SHIELD POTION'}`;
+  if (!nearest) return;
+  if (nearest.kind === 'chest') hint.textContent = 'E · OPEN CHEST';
+  else
+    hint.textContent = `E · PICK UP ${nearest.pickup.kind === 'ammo' ? 'TACTICAL AMMO' : 'SHIELD POTION'}`;
 }

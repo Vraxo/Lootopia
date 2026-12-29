@@ -4,7 +4,7 @@ const TIPS = [
   'Press Shift to sprint, and Ctrl while sprinting to slide down hills.',
   'Press M anytime to open the island map and track the storm circle.',
   'Right-click aims down sights with rifles and shotguns, or drinks shields.',
-  'Press E near glowing pickups to collect weapons and shield potions.',
+  'Press E near loot chests to open them, then E near glowing pickups to collect ammo and shield potions.',
   'Press F11 in the desktop app to toggle borderless fullscreen.',
 ];
 

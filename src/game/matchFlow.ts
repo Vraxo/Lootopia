@@ -5,7 +5,15 @@ import { yieldToUI } from './loadingScreen';
 import { distance } from './math';
 import type { PhysicsWorld } from './physics';
 import { STORM_HOLD, stormRadiusAt } from './stormRules';
-import { START_HEALTH, START_SHIELD, type Actor, type GameConfig, type Pickup } from './types';
+import {
+  START_HEALTH,
+  START_SHIELD,
+  type Actor,
+  type GameConfig,
+  type LootChest,
+  type Pickup,
+} from './types';
+import { resetChests } from './chests';
 import { resetAmmo, type AmmoState } from './weapons';
 import type { IslandWorld } from './world';
 import { HAZE_COLOR, HAZE_DENSITY, ISLAND_ENV_INTENSITY } from './world/sky';
@@ -35,6 +43,7 @@ export interface MatchFlowHost extends AmmoState {
   actors: Actor[];
   peerActors: Map<string, Actor>;
   pickups: Pickup[];
+  chests: LootChest[];
   player: Actor | null;
   active: boolean;
   lobby: boolean;
@@ -88,12 +97,19 @@ function getBotCount(config: GameConfig): number {
 
 /** Clear every actor/peer and make all pickups available again (match end + lobby). */
 function clearActors(
-  host: Pick<MatchFlowHost, 'actors' | 'peerActors' | 'pickups' | 'removeActor'>,
+  host: Pick<MatchFlowHost, 'actors' | 'peerActors' | 'pickups' | 'chests' | 'removeActor'>,
 ) {
-  host.pickups.forEach((p) => {
+  for (let i = host.pickups.length - 1; i >= 0; i--) {
+    const p = host.pickups[i];
+    if (p.transient) {
+      p.mesh.removeFromParent();
+      host.pickups.splice(i, 1);
+      continue;
+    }
     p.available = true;
     p.mesh.visible = true;
-  });
+  }
+  resetChests(host.chests);
   host.actors.forEach((actor) => host.removeActor(actor));
   host.actors.length = 0;
   host.peerActors.clear();

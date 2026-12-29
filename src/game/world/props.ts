@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { addBox } from '../../engine/world/collider';
 import { radialGlowTexture } from '../../engine/render/canvasTexture';
 import type { Collider } from '../physics';
-import type { Pickup } from '../types';
+import type { LootChest, Pickup } from '../types';
 import { structureMaterials } from './structures/cottage';
 import { MeshKit, place } from './surface/meshKit';
 import { createRng, terrainHeightAt } from './terrainHeight';
@@ -52,12 +52,18 @@ function createGlow(color: number, radius: number, opacity: number) {
 }
 
 /** Banded timber loot chest with a staved barrel lid, forged straps and a gilded lock. */
-export function makeLootChest(group: THREE.Group, colliders: Collider[], x: number, z: number) {
+export function makeLootChest(
+  group: THREE.Group,
+  colliders: Collider[],
+  x: number,
+  z: number,
+  chests: LootChest[],
+  pickups: Pickup[],
+) {
   const groundY = terrainHeightAt(x, z);
   const chest = new THREE.Group();
   const kit = new MeshKit();
   const rng = createRng(Math.round(x * 31 + z * 17) + 900);
-  const root = new THREE.Matrix4();
   const oak = new THREE.Color(1.0, 0.62, 0.36);
   const W = 1.16;
   const D = 0.76;
@@ -89,17 +95,28 @@ export function makeLootChest(group: THREE.Group, colliders: Collider[], x: numb
   const staves = 9;
   const r = D / 2;
   const lidY = H + 0.03;
+  // The lid is its own group pivoting on the back hinge (local origin = hinge).
+  const lidKit = new MeshKit();
+  const lidRoot = new THREE.Matrix4().makeTranslation(0, -H, r);
   for (let i = 0; i < staves; i++) {
     const a = ((i + 0.5) / staves) * Math.PI;
-    const m = place(0, lidY + Math.sin(a) * r * 0.86, Math.cos(a) * r, Math.PI / 2 - a, 0, 0, root);
-    kit.box('wood', W, 0.05, (Math.PI * r) / staves + 0.004, m, {
+    const m = place(
+      0,
+      lidY + Math.sin(a) * r * 0.86,
+      Math.cos(a) * r,
+      Math.PI / 2 - a,
+      0,
+      0,
+      lidRoot,
+    );
+    lidKit.box('wood', W, 0.05, (Math.PI * r) / staves + 0.004, m, {
       bevel: 0.01,
       tile: 0.8,
       grain: 'x',
       color: oak.clone().multiplyScalar(0.86 + rng() * 0.28),
     });
     for (const sx of [-0.4, 0.4]) {
-      kit.box(
+      lidKit.box(
         'metal',
         0.1,
         0.062,
@@ -109,7 +126,7 @@ export function makeLootChest(group: THREE.Group, colliders: Collider[], x: numb
       );
     }
     for (const sx of [-1, 1]) {
-      kit.box(
+      lidKit.box(
         'gold',
         0.045,
         0.064,
@@ -128,14 +145,19 @@ export function makeLootChest(group: THREE.Group, colliders: Collider[], x: numb
         s * -Math.cos(a) * r * 0.97,
       );
     });
-    kit.poly(
+    lidKit.poly(
       'wood',
       pts,
       pts.map((p) => [p.z, p.y] as const),
-      root,
+      lidRoot,
       oak.clone().multiplyScalar(0.8),
     );
   }
+  const lid = new THREE.Group();
+  lid.position.set(0, H, -r);
+  chest.add(lid);
+  lidKit.build(lid, { ...structureMaterials(), gold: goldMat }, 'chest-lid');
+
   // Straps, rims, feet and corner caps
   for (const sx of [-0.4, 0.4]) {
     for (const s of [-1, 1])
@@ -181,6 +203,18 @@ export function makeLootChest(group: THREE.Group, colliders: Collider[], x: numb
   chest.position.set(x, groundY - 0.03, z);
   group.add(chest);
   addBox(colliders, x, z, 0.62, 0.42, 0, groundY, groundY + 0.98);
+  chests.push({
+    x,
+    z,
+    root: chest,
+    lid,
+    glow,
+    parent: group,
+    pickups,
+    state: 'closed',
+    elapsed: 0,
+    launches: [],
+  });
 }
 
 /** Open ammo box with brass rounds standing in it. */
@@ -283,13 +317,8 @@ function buildShieldPotion(target: THREE.Group) {
   kit.build(target, { ...structureMaterials(), gold: goldMat }, 'potion');
 }
 
-export function makePickup(
-  group: THREE.Group,
-  pickups: Pickup[],
-  x: number,
-  z: number,
-  kind: 'ammo' | 'shield',
-) {
+/** Build the glowing ammo box / shield potion mesh, origin at its centre. */
+export function buildPickupMesh(kind: 'ammo' | 'shield'): THREE.Group {
   const mesh = new THREE.Group();
   const color = kind === 'ammo' ? 0xffc35e : 0x63c9ff;
   if (kind === 'ammo') {
@@ -309,6 +338,17 @@ export function makePickup(
   const glow = createGlow(color, 0.95, 0.5);
   glow.position.y = -0.34;
   mesh.add(glow);
+  return mesh;
+}
+
+export function makePickup(
+  group: THREE.Group,
+  pickups: Pickup[],
+  x: number,
+  z: number,
+  kind: 'ammo' | 'shield',
+) {
+  const mesh = buildPickupMesh(kind);
   const groundY = terrainHeightAt(x, z);
   mesh.position.set(x, groundY + 1, z);
   mesh.userData.baseY = groundY + 1;
