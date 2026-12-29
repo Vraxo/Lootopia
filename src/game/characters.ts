@@ -7,7 +7,7 @@ import { applyAim, undoAim } from './aim';
 import { REF_SPEED, fadeDuration, selectClip } from './clips';
 import { installItemPortraits as installPortraits } from './portraits';
 import { RELOAD_DURATION, buildRifle, buildShotgun, updateWeaponMotion } from './weapons';
-import type { Actor, CharacterClipName } from './types';
+import { START_HEALTH, type Actor, type CharacterClipName } from './types';
 
 /**
  * The character model (public/assets/ual-armed.glb, built by
@@ -81,8 +81,8 @@ export class CharacterFactory {
       id: crypto.randomUUID(),
       root: group,
       mixer: null,
-      health: 100,
-      maxHealth: 100,
+      health: START_HEALTH,
+      maxHealth: START_HEALTH,
       alive: true,
       bot,
       remote,

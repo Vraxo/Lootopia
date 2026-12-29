@@ -47,13 +47,15 @@ The server is intentionally small and stateless: room membership is the playlist
 ## Architecture and checks
 
 - **Client:** TypeScript, Vite, Three.js; static output in `dist/` can be hosted by GitHub Pages or any static host.
+- **Engine core:** no external engine — `src/engine/` holds the game's own reusable core (math/noise/RNG, DOM helpers, shader-patch kit, canvas textures, collider vocabulary, frame scheduler), `src/shared/wire.ts` holds the client/server protocol types, and `src/game/` builds the game on them. See [`docs/ENGINE.md`](docs/ENGINE.md) for the layer map, extraction catalogue, and rules for new code.
 - **Character:** bundled skinned glTF (`public/assets/ual-armed.glb`) with a baked weapon-ready clip set — Idle, Walk, Run, Sprint, CrouchIdle, CrouchWalk, Slide, Jump, Fall — and a `weapon_socket` bone in the rig that the rifle/shotgun are parented to. The model is built by `scripts/build-character.mjs` (`npm run build:character`) from the CC0 Quaternius UAL mannequin (`assets/ual-mannequin.glb`, see `assets/UAL-NOTICE.md`): mocap locomotion/crouch/slide/jump clips with the arms re-posed to a rifle hold via IK; the game only crossfades clips and never poses bones or positions weapons per frame. All game assets needed at runtime ship locally, including the fonts.
 - **Server:** small Node HTTP + `ws` service at `/play`; no third-party account, analytics, or game API.
 - `npm run build` — type-check and production build.
 - `npm run build:character` — rebuild `ual-armed.glb` from `assets/ual-mannequin.glb` with the weapon-hold mocap clips.
 - `npm run test:character` — verifies the shipped character model matches the generator output and passes structural/placement checks.
 - `npm run test:multiplayer` — spins up the server and checks room matching, roster replication, and authoritative player damage.
-- `npm run check` — type-check, multiplayer smoke test, and production build.
+- `npm run check` — type-check, engine/physics/character/multiplayer smoke tests, and production build.
+- `npm run test:engine` — guards the extracted engine core (see `docs/ENGINE.md`).
 - `npm run electron` — builds `dist/` and launches Lootopia as a Windows desktop app via Electron (press **F11** for borderless fullscreen).
 - `launch.cmd` / `npm run launch:desktop` — automatically syncs `node_modules` when `package.json`/`package-lock.json` change or packages/Electron binary are missing, clears stale Vite cache when reinstalling, starts the local multiplayer server (`4173`) + Vite dev server (`5173`), and launches the Electron desktop window (stopping all servers when the window closes).
 - `npm run dist:win` — builds Windows installers/portable executables (`release/Lootopia-*-portable.exe` and NSIS installer).

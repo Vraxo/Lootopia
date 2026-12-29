@@ -21,6 +21,10 @@ export type CharacterClipName =
   | 'WalkFwdLeft'
   | 'WalkFwdRight';
 
+/** Starting vitality: every combatant spawns at full health/shield. */
+export const START_HEALTH = 100;
+export const START_SHIELD = 50;
+
 export interface Pickup {
   mesh: THREE.Group;
   kind: 'ammo' | 'shield';

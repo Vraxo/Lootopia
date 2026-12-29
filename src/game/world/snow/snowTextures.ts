@@ -1,31 +1,27 @@
-import * as THREE from 'three';
+import {
+  makeCanvasTexture,
+  radialGlowTexture,
+} from '../../../engine/render/canvasTexture';
 import { createRng } from '../terrainHeight';
 
 /** Soft round flake sprite. */
-export function createSnowflakeTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 64;
-  c.height = 64;
-  const ctx = c.getContext('2d')!;
-  const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
-  grad.addColorStop(0.0, 'rgba(255,255,255,1.0)');
-  grad.addColorStop(0.32, 'rgba(236,247,255,0.9)');
-  grad.addColorStop(0.68, 'rgba(198,228,255,0.32)');
-  grad.addColorStop(1.0, 'rgba(180,220,255,0.0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 64, 64);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+export function createSnowflakeTexture() {
+  return radialGlowTexture(
+    64,
+    [
+      [0.0, 'rgba(255,255,255,1.0)'],
+      [0.32, 'rgba(236,247,255,0.9)'],
+      [0.68, 'rgba(198,228,255,0.32)'],
+      [1.0, 'rgba(180,220,255,0.0)'],
+    ],
+    { innerRadius: 2 },
+  );
 }
 
 /** Billowing chimney smoke sprite built from overlapping soft puffs. */
-export function createSmokeTexture(): THREE.CanvasTexture {
+export function createSmokeTexture() {
   const size = 128;
-  const c = document.createElement('canvas');
-  c.width = size;
-  c.height = size;
-  const ctx = c.getContext('2d')!;
+  return makeCanvasTexture(size, size, (ctx) => {
   const rng = createRng(4141);
   for (let i = 0; i < 26; i++) {
     const a = rng() * Math.PI * 2;
@@ -39,18 +35,16 @@ export function createSmokeTexture(): THREE.CanvasTexture {
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, size, size);
   }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  });
 }
 
 /** Lake ice: depth gradient, clouded lenses, branching fractures and trapped bubbles. */
-export function createIceTexture(): THREE.CanvasTexture {
+export function createIceTexture() {
   const size = 1024;
-  const c = document.createElement('canvas');
-  c.width = size;
-  c.height = size;
-  const ctx = c.getContext('2d')!;
+  return makeCanvasTexture(
+    size,
+    size,
+    (ctx) => {
   const rng = createRng(6061);
   const depth = ctx.createRadialGradient(480, 520, 40, 512, 512, 520);
   depth.addColorStop(0, '#1f5f8c');
@@ -101,8 +95,7 @@ export function createIceTexture(): THREE.CanvasTexture {
     ctx.arc(rng() * size, rng() * size, 0.8 + rng() * 3, 0, 7);
     ctx.fill();
   }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  return tex;
+    },
+    { anisotropy: 8 },
+  );
 }

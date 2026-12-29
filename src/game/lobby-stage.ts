@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import { addMesh, basicMaterial, standardMaterial } from '../engine/render/mesh';
 import { addBuildings, addSigns } from './lobby/buildings';
-import { addPads, addStreetProps, type StageMaterial } from './lobby/props';
+import { addPads, addStreetProps } from './lobby/props';
 
 /**
  * Dedicated lobby diorama: a dark neon street with glowing party pads,
@@ -32,34 +33,45 @@ export function buildLobbyStage(): THREE.Group {
   cyan.position.set(4.2, 2.8, -4);
   stage.add(cyan);
 
-  const std: StageMaterial = (color: number, roughness = 0.9, metalness = 0) =>
-    new THREE.MeshStandardMaterial({ color, roughness, metalness });
-
   // Ground plane fading into the fog, a lit disc, and the raised platform.
-  const outer = new THREE.Mesh(new THREE.PlaneGeometry(90, 90), std(0x070a14, 1));
-  outer.rotation.x = -Math.PI / 2;
-  outer.position.y = -0.04;
-  stage.add(outer);
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(11, 48), std(0x161c2e, 0.95));
-  ground.rotation.x = -Math.PI / 2;
-  ground.receiveShadow = true;
-  stage.add(ground);
-  const platform = new THREE.Mesh(new THREE.CylinderGeometry(4.7, 4.95, 0.12, 56), std(0x1f2942, 0.8, 0.15));
-  platform.position.set(0, 0.06, 0.35);
-  platform.receiveShadow = true;
-  stage.add(platform);
-  const edge = new THREE.Mesh(
-    new THREE.TorusGeometry(4.7, 0.035, 8, 90),
-    new THREE.MeshBasicMaterial({ color: 0x59d8ff, toneMapped: false }),
+  addMesh(
+    stage,
+    new THREE.PlaneGeometry(90, 90),
+    standardMaterial({ color: 0x070a14, roughness: 1 }),
+    {
+      rotation: [-Math.PI / 2, 0, 0],
+      position: [0, -0.04, 0],
+    },
   );
-  edge.rotation.x = Math.PI / 2;
-  edge.position.set(0, 0.125, 0.35);
-  stage.add(edge);
+  addMesh(
+    stage,
+    new THREE.CircleGeometry(11, 48),
+    standardMaterial({ color: 0x161c2e, roughness: 0.95 }),
+    {
+      rotation: [-Math.PI / 2, 0, 0],
+      receiveShadow: true,
+    },
+  );
+  addMesh(
+    stage,
+    new THREE.CylinderGeometry(4.7, 4.95, 0.12, 56),
+    standardMaterial({ color: 0x1f2942, roughness: 0.8, metalness: 0.15 }),
+    { position: [0, 0.06, 0.35], receiveShadow: true },
+  );
+  addMesh(
+    stage,
+    new THREE.TorusGeometry(4.7, 0.035, 8, 90),
+    basicMaterial({ color: 0x59d8ff, toneMapped: false }),
+    {
+      rotation: [Math.PI / 2, 0, 0],
+      position: [0, 0.125, 0.35],
+    },
+  );
 
-  addPads(stage, std);
+  addPads(stage);
   addBuildings(stage);
   addSigns(stage);
-  addStreetProps(stage, std);
+  addStreetProps(stage);
 
   return stage;
 }

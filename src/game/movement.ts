@@ -1,5 +1,5 @@
 import { audio } from '../audio';
-import { clamp, smoothDampAngle, wrapAngle } from './math';
+import { clamp, expDamp, smoothDampAngle, wrapAngle } from './math';
 import type { PhysicsWorld } from './physics';
 import type { Actor } from './types';
 import { SEA_LEVEL, WADE_DEPTH } from './world/terrainHeight';
@@ -90,7 +90,7 @@ export function movePlayer(host: MovementHost, dt: number) {
   // BrakingDecel    = 2000 cm/s^2 (20.0 m/s^2)
   // BrakingFrictionFactor = 2.0
   if (sliding) {
-    const accelBlend = 1 - Math.exp(-14 * dt);
+    const accelBlend = expDamp(14, dt);
     host.moveVelocityX += (moveDirX * speed - host.moveVelocityX) * accelBlend;
     host.moveVelocityZ += (moveDirZ * speed - host.moveVelocityZ) * accelBlend;
   } else if (x || z) {

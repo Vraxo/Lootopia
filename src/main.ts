@@ -13,11 +13,11 @@ import { connectOnline, sendNetMessage, type NetDeps, type NetState } from './ne
 import { registerServiceWorkers } from './swRegistration';
 import { IslandGame, type Playlist } from './game';
 import { audio } from './audio';
+import { $ } from './engine/core/dom';
 
 // Boot flag read by the inline self-heal watchdog in index.html.
 (window as unknown as { __lootopiaBooted?: boolean }).__lootopiaBooted = true;
 
-const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const world = $<HTMLCanvasElement>('#world');
 const game = new IslandGame(world);
 const urlParams = new URLSearchParams(location.search);

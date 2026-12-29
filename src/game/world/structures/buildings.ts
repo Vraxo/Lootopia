@@ -66,13 +66,16 @@ export class BuildingSystem {
     this.lampPositions.push(lampPos);
   }
 
-  /** Nearest door within `range` of a world position, or null. */
-  nearestDoor(pos: THREE.Vector3, range: number): Door | null {
+  /**
+   * Nearest door within its own interaction `range` of a world position,
+   * or null. `maxRange` optionally caps every door's range further.
+   */
+  nearestDoor(pos: THREE.Vector3, maxRange = Infinity): Door | null {
     let best: Door | null = null;
-    let bestD = range;
+    let bestD = maxRange;
     for (const door of this.doors) {
       const d = door.hingeWorld.distanceTo(pos);
-      if (d < bestD) {
+      if (d < door.range && d < bestD) {
         bestD = d;
         best = door;
       }

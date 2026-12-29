@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { v3 as V } from '../../../engine/render/mesh';
 import { tallGrassFactor, woodlandFactor } from '../biomes';
 import { createFoliageMaterial } from '../surface/foliageMaterial';
 import {
@@ -27,7 +28,6 @@ import {
   type Canopy,
 } from '../vegetation/plantGeometry';
 
-const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 function canopyOf(height: number, radius: number, bend = 0.5): Canopy {
   return { center: V(0, height * 0.25, 0), radius: V(radius, height, radius), height, bend };

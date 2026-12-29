@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { addBox, addCylinder } from '../../../engine/world/collider';
+import { v3 as V } from '../../../engine/render/mesh';
+import { makeCanvasTexture } from '../../../engine/render/canvasTexture';
 import type { Collider } from '../../physics';
 import { createSurfaceMaterial } from '../surface/materials';
 import { MeshKit, place } from '../surface/meshKit';
@@ -38,38 +41,33 @@ const DOOR_OUT = 0.03; // door face offset from the wall surface
 // Wall thickness for interior surfaces and door-gapped colliders.
 const WALL_T = 0.12;
 
-const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 /** Painted interior seen through the panes: curtains, lamp glow and a dark room. */
+/** Painted interior seen through the panes: curtains, lamp glow and a dark room. */
 function createWindowTexture() {
-  const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
-  const g = c.getContext('2d')!;
-  const room = g.createRadialGradient(72, 60, 6, 64, 64, 90);
-  room.addColorStop(0, '#8a6a3c');
-  room.addColorStop(0.45, '#3d3122');
-  room.addColorStop(1, '#14161a');
-  g.fillStyle = room;
-  g.fillRect(0, 0, 128, 128);
-  for (const side of [0, 1]) {
-    for (let i = 0; i < 6; i++) {
-      const w = 40 - i * 6;
-      g.fillStyle = i % 2 ? 'rgba(196,186,166,0.85)' : 'rgba(158,146,126,0.9)';
-      g.beginPath();
-      const x0 = side ? 128 : 0;
-      const s = side ? -1 : 1;
-      g.moveTo(x0, 0);
-      g.lineTo(x0 + s * w, 0);
-      g.quadraticCurveTo(x0 + s * w * 0.95, 60, x0 + s * w * 0.34, 92);
-      g.lineTo(x0 + s * w * 0.5, 128);
-      g.lineTo(x0, 128);
-      g.fill();
+  return makeCanvasTexture(128, 128, (g) => {
+    const room = g.createRadialGradient(72, 60, 6, 64, 64, 90);
+    room.addColorStop(0, '#8a6a3c');
+    room.addColorStop(0.45, '#3d3122');
+    room.addColorStop(1, '#14161a');
+    g.fillStyle = room;
+    g.fillRect(0, 0, 128, 128);
+    for (const side of [0, 1]) {
+      for (let i = 0; i < 6; i++) {
+        const w = 40 - i * 6;
+        g.fillStyle = i % 2 ? 'rgba(196,186,166,0.85)' : 'rgba(158,146,126,0.9)';
+        g.beginPath();
+        const x0 = side ? 128 : 0;
+        const s = side ? -1 : 1;
+        g.moveTo(x0, 0);
+        g.lineTo(x0 + s * w, 0);
+        g.quadraticCurveTo(x0 + s * w * 0.95, 60, x0 + s * w * 0.34, 92);
+        g.lineTo(x0 + s * w * 0.5, 128);
+        g.lineTo(x0, 128);
+        g.fill();
+      }
     }
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  });
 }
 
 let shared: Record<string, THREE.Material> | null = null;
@@ -1376,76 +1374,49 @@ export function buildCottage(kit: MeshKit, colliders: Collider[], spec: CottageS
   const wallTop = ground + h;
 
   // Floor: thin slab whose top supports the player at interior floor level.
-  colliders.push({
-    kind: 'box',
-    x: wx(0, 0),
-    z: wz(0, 0),
-    halfX: (w - 0.04) / 2,
-    halfZ: (d - 0.04) / 2,
+  addBox(
+    colliders,
+    wx(0, 0),
+    wz(0, 0),
+    (w - 0.04) / 2,
+    (d - 0.04) / 2,
     yaw,
-    minY: ground + BASE - 0.12,
-    maxY: ground + BASE,
-  });
+    ground + BASE - 0.12,
+    ground + BASE,
+  );
 
   // Back wall
-  colliders.push({
-    kind: 'box',
-    x: wx(0, -d / 2),
-    z: wz(0, -d / 2),
-    halfX: w / 2,
-    halfZ: WALL_T / 2,
-    yaw,
-    minY: ground,
-    maxY: wallTop,
-  });
+  addBox(colliders, wx(0, -d / 2), wz(0, -d / 2), w / 2, WALL_T / 2, yaw, ground, wallTop);
   // Left / right walls
   for (const s of [-1, 1])
-    colliders.push({
-      kind: 'box',
-      x: wx((s * w) / 2, 0),
-      z: wz((s * w) / 2, 0),
-      halfX: WALL_T / 2,
-      halfZ: d / 2,
-      yaw,
-      minY: ground,
-      maxY: wallTop,
-    });
+    addBox(colliders, wx((s * w) / 2, 0), wz((s * w) / 2, 0), WALL_T / 2, d / 2, yaw, ground, wallTop);
   // Front wall, split around the door opening. Each segment spans from the
   // door edge to the wall corner; its centre is the midpoint of that span.
   const segC = (w + DOOR_W) / 4;
   const segHalf = (w - DOOR_W) / 4;
   for (const s of [-1, 1])
-    colliders.push({
-      kind: 'box',
-      x: wx(s * segC, d / 2),
-      z: wz(s * segC, d / 2),
-      halfX: segHalf,
-      halfZ: WALL_T / 2,
-      yaw,
-      minY: ground,
-      maxY: wallTop,
-    });
+    addBox(colliders, wx(s * segC, d / 2), wz(s * segC, d / 2), segHalf, WALL_T / 2, yaw, ground, wallTop);
   // Door collider fills the gap; the door system toggles it open/closed.
   const doorColliderIndex = colliders.length;
-  colliders.push({
-    kind: 'box',
-    x: wx(0, d / 2),
-    z: wz(0, d / 2),
-    halfX: DOOR_W / 2,
-    halfZ: WALL_T / 2,
+  addBox(
+    colliders,
+    wx(0, d / 2),
+    wz(0, d / 2),
+    DOOR_W / 2,
+    WALL_T / 2,
     yaw,
-    minY: ground,
-    maxY: wallTop,
-  });
+    ground,
+    wallTop,
+  );
   // Roof volume
-  colliders.push({
-    kind: 'cylinder',
+  addCylinder(
+    colliders,
     x,
     z,
-    r: Math.max(w, d) * 0.62,
-    minY: ground + h + 0.4,
-    maxY: ground + h + ROOF_RISE + 0.3,
-  });
+    Math.max(w, d) * 0.62,
+    ground + h + 0.4,
+    ground + h + ROOF_RISE + 0.3,
+  );
 
   // --- Rotating door leaf: a separate group (not merged) so it can swing. ---
   const leafKit = new MeshKit();

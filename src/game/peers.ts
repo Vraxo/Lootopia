@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { CharacterFactory } from './characters';
 import { makeMuzzle } from './combat';
-import { smoothDampAngle } from './math';
+import { expDamp, euclideanModulo, smoothDampAngle } from './math';
+import type { PlayerStateMessage } from '../shared/wire';
 import type { Actor, NetworkPeer } from './types';
 
 export interface PeersHost {
@@ -22,6 +23,12 @@ export interface PeersHost {
   finish(won: boolean): void;
 }
 
+// Scratch vectors (makeMuzzle copies what it is handed, and this is never
+// re-entered mid-call), so remote shots allocate nothing.
+const _shotDir = new THREE.Vector3();
+const _shotMuzzle = new THREE.Vector3();
+const _shotFallback = new THREE.Vector3();
+
 export function playRemoteShot(
   host: PeersHost,
   x: number,
@@ -31,16 +38,15 @@ export function playRemoteShot(
   id = '',
 ) {
   const c = Math.cos(pitch),
-    dir = new THREE.Vector3(Math.sin(yaw) * c, Math.sin(pitch), Math.cos(yaw) * c);
+    dir = _shotDir.set(Math.sin(yaw) * c, Math.sin(pitch), Math.cos(yaw) * c);
   const peer = host.peerActors.get(id);
-  const muzzlePos = new THREE.Vector3();
-  if (peer && host.characters.getMuzzleWorld(peer, muzzlePos)) {
+  if (peer && host.characters.getMuzzleWorld(peer, _shotMuzzle)) {
     host.characters.kickWeapon(peer);
-    makeMuzzle(host, muzzlePos, dir, true, false, 0.35);
+    makeMuzzle(host, _shotMuzzle, dir, true, false, 0.35);
   } else {
     makeMuzzle(
       host,
-      new THREE.Vector3(x + dir.x * 0.7, 1.3 + dir.y * 0.7, z + dir.z * 0.7),
+      _shotFallback.set(x + dir.x * 0.7, 1.3 + dir.y * 0.7, z + dir.z * 0.7),
       dir,
       true,
       false,
@@ -103,7 +109,7 @@ export function setRemotePeers(host: PeersHost, peers: NetworkPeer[]) {
 
 export function tickPeers(host: PeersHost, dt: number) {
   host.peerActors.forEach((a) => {
-    const blend = 1 - Math.exp(-11 * dt),
+    const blend = expDamp(11, dt),
       dx = a.targetX - a.root.position.x,
       dz = a.targetZ - a.root.position.z;
     a.root.position.x += dx * blend;
@@ -127,16 +133,14 @@ export function sendPlayerState(host: PeersHost) {
   const p = host.player.root.position;
   if (performance.now() - host.lastNetwork > 90) {
     host.lastNetwork = performance.now();
-    host.networkSend?.({
+    const message: PlayerStateMessage = {
       type: 'state',
       x: p.x,
       y: p.y,
       z: p.z,
       yaw: host.yaw,
       pitch: host.cameraPitch,
-      face:
-        THREE.MathUtils.euclideanModulo(host.player.root.rotation.y + Math.PI, Math.PI * 2) -
-        Math.PI,
+      face: euclideanModulo(host.player.root.rotation.y + Math.PI, Math.PI * 2) - Math.PI,
       speed: host.player.moveSpeed,
       crouched: host.player.crouched,
       dir: host.player.moveSector,
@@ -146,6 +150,7 @@ export function sendPlayerState(host: PeersHost) {
       weapon: host.weapon,
       health: host.health,
       alive: true,
-    });
+    };
+    host.networkSend?.(message);
   }
 }

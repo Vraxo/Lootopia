@@ -35,10 +35,13 @@ const DEBUG_OUTPUT: Record<string, string> = {
   shadow: 'reflectedLight.directDiffuse / max( diffuseColor.rgb, vec3( 0.004 ) )',
 };
 
+let debugChannelApplied = false;
+
 /** Runs before the island is first drawn, so every world material picks it up. */
 function applyDebugChannel(mode: string | null) {
   const output = mode ? DEBUG_OUTPUT[mode] : undefined;
-  if (!output) return;
+  if (!output || debugChannelApplied) return;
+  debugChannelApplied = true;
   THREE.ShaderChunk.meshphysical_frag = THREE.ShaderChunk.meshphysical_frag.replace(
     '#include <opaque_fragment>',
     `outgoingLight = ${output};\n#include <opaque_fragment>`,

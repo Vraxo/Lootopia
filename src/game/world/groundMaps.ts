@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { byte01 } from '../../engine/core/math';
 import { woodlandFactor } from './biomes';
 import {
   fbm2D,
@@ -81,7 +82,7 @@ export function getGroundMaps(): GroundMaps {
   const texel = TERRAIN_SIZE / CONTROL_SIZE;
   const control = new Uint8Array(CONTROL_SIZE * CONTROL_SIZE * 4);
   const asphalt = ROAD_WIDTH * 0.5;
-  const byte = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 255);
+  const byte = byte01;
 
   for (let iz = 1; iz < CONTROL_SIZE - 1; iz++) {
     const z = (iz + 0.5) * texel - TERRAIN_HALF_SIZE;

@@ -6,7 +6,6 @@ import { CharacterFactory } from './game/characters';
 import { createPostPipeline } from './game/post';
 import { QualityGovernor } from './game/quality';
 import { IslandWorld } from './game/world';
-import type { Door } from './game/world/structures/buildings';
 import { createWorldAssetLoader, type WorldAssetLoader } from './game/world/assetLoader';
 import { createIslandCsm, type IslandCsmController } from './game/world/csm';
 import {
@@ -22,10 +21,13 @@ import { separateActors, updateBots } from './game/bots';
 import { updateFollowCamera } from './game/cameraRig';
 import {
   showLobby as showLobbyImpl,
+  spawnLobbyHero,
   startMatch,
   startMatchAsync,
   type MatchLoadProgress,
 } from './game/matchFlow';
+import { findEl, setHidden } from './engine/core/dom';
+import { ammoOf, reserveOf, weaponDef } from './game/weapons';
 import { yieldToUI } from './game/loadingScreen';
 import { movePlayer } from './game/movement';
 import { clamp } from './game/math';
@@ -47,7 +49,15 @@ import {
 } from './game/peers';
 import { stormDepth, updateStorm } from './game/storm';
 import { STORM_HOLD, STORM_START_RADIUS } from './game/stormRules';
-import type { Actor, GameConfig, HudCallback, NetworkPeer, Pickup } from './game/types';
+import {
+  START_HEALTH,
+  START_SHIELD,
+  type Actor,
+  type GameConfig,
+  type HudCallback,
+  type NetworkPeer,
+  type Pickup,
+} from './game/types';
 export type { GameConfig, NetworkPeer, Playlist } from './game/types';
 
 // Fortnite-exact mouse look constants (reverse-engineered):
@@ -100,6 +110,8 @@ export class IslandGame {
   active = false;
   lobby = true;
   private disposed = false;
+  /** Cached door prompt element (resolved on first use; updateDoorPrompt runs per frame). */
+  private doorHintEl: HTMLElement | null | undefined;
   fireHeld = false;
   yaw = 0;
   cameraPitch = 0.18;
@@ -131,11 +143,11 @@ export class IslandGame {
   lobbyStage: THREE.Group | null = null;
   mapOpen = false;
   lastShot = 0;
-  ammo = 30;
-  reserve = 90;
-  shotgunAmmo = 8;
-  shotgunReserve = 24;
-  potions = 1;
+  ammo = weaponDef(0).startAmmo;
+  reserve = weaponDef(0).startReserve;
+  shotgunAmmo = weaponDef(1).startAmmo;
+  shotgunReserve = weaponDef(1).startReserve;
+  potions = weaponDef(2).startAmmo;
   weapon = 0;
   elims = 0;
   lastNetwork = 0;
@@ -145,8 +157,8 @@ export class IslandGame {
     () => {};
   private onFinish: (won: boolean) => void = () => {};
   networkSend: ((message: Record<string, unknown>) => void) | null = null;
-  shield = 50;
-  health = 100;
+  shield = START_SHIELD;
+  health = START_HEALTH;
   matchMode = 'SOLO · ZERO BUILD';
   onlineMode = false;
   networkId = 'local';
@@ -214,12 +226,7 @@ export class IslandGame {
     this.scene.add(this.lobbyStage);
     this.scene.background = new THREE.Color(0x0a0f22);
     this.scene.fog = new THREE.FogExp2(0x0a0f22, 0.028);
-    const lobbyHero = this.characters.createActor('RANGER', false, false);
-    lobbyHero.id = 'lobby';
-    lobbyHero.isLobbyHero = true;
-    lobbyHero.root.position.set(0, 0.2, -0.3);
-    lobbyHero.root.rotation.y = Math.PI; // face the lobby camera, on the center pad
-    this.actors.push(lobbyHero);
+    spawnLobbyHero(this);
     this.camera.fov = 54;
     this.camera.updateProjectionMatrix();
     this.camera.position.set(0, 1.9, -4.6);
@@ -558,36 +565,22 @@ export class IslandGame {
 
   /** Toggle the door nearest the player; returns true if a door was found and toggled. */
   toggleNearestDoor(): boolean {
-    const doors = this.island?.buildings.doors ?? [];
-    if (!this.player) return false;
-    let nearest: Door | null = null;
-    let best = Infinity;
-    for (const door of doors) {
-      const d = this.player.root.position.distanceTo(door.hingeWorld);
-      if (d < door.range && d < best) {
-        best = d;
-        nearest = door;
-      }
-    }
-    if (!nearest) return false;
-    this.island!.buildings.toggleDoor(nearest);
+    if (!this.player || !this.island) return false;
+    const door = this.island.buildings.nearestDoor(this.player.root.position);
+    if (!door) return false;
+    this.island.buildings.toggleDoor(door);
     return true;
   }
 
   updateDoorPrompt() {
-    const hint = document.getElementById('door-hint');
+    if (this.doorHintEl === undefined) this.doorHintEl = findEl<HTMLElement>('#door-hint');
+    const hint = this.doorHintEl;
     if (!hint) return;
-    let nearest: Door | null = null;
-    if (this.active && this.player && this.island) {
-      const doors = this.island.buildings.doors;
-      for (const door of doors) {
-        const d = this.player.root.position.distanceTo(door.hingeWorld);
-        if (d < door.range && (!nearest || d < nearest.range)) {
-          nearest = door;
-        }
-      }
-    }
-    hint.classList.toggle('hidden', !nearest);
+    const nearest =
+      this.active && this.player && this.island
+        ? this.island.buildings.nearestDoor(this.player.root.position)
+        : null;
+    setHidden(hint, !nearest);
     if (nearest) hint.textContent = `E · ${nearest.open ? 'CLOSE' : 'OPEN'} DOOR`;
   }
 
@@ -596,8 +589,8 @@ export class IslandGame {
     this.onHUD({
       health: this.health,
       shield: this.shield,
-      ammo: this.weapon === 0 ? this.ammo : this.weapon === 1 ? this.shotgunAmmo : this.potions,
-      reserve: this.weapon === 0 ? this.reserve : this.weapon === 1 ? this.shotgunReserve : 0,
+      ammo: ammoOf(this, this.weapon),
+      reserve: reserveOf(this, this.weapon),
       weapon: this.weapon,
       remaining:
         this.actors.filter((a) => a.bot && a.alive).length +

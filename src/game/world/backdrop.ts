@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { patchMaterial } from '../../engine/render/shaderPatch';
 import { GLSL_NOISE } from './surface/materials';
 import { SEA_LEVEL, terrainProfileAt } from './terrainHeight';
 
@@ -34,18 +35,20 @@ function createSeaMaterial(uTime: { value: number }) {
   const material = new THREE.MeshStandardMaterial({ roughness: 0.12, metalness: 0 });
   material.name = 'sea';
   const seabed = { value: bakeSeabed() };
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { uTime, uSeabed: seabed });
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
-      .replace(
-        '#include <worldpos_vertex>',
-        '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;',
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
+  patchMaterial(material, {
+    cacheKey: 'sea-v1',
+    uniforms: { uTime, uSeabed: seabed },
+    extend(shader) {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
+        .replace(
+          '#include <worldpos_vertex>',
+          '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;',
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
          varying vec3 vWPos;
          uniform float uTime;
          uniform sampler2D uSeabed;
@@ -56,10 +59,10 @@ function createSeaMaterial(uTime: { value: number }) {
                 + wNoise(p * 1.6 + vec2(-uTime * 0.52, uTime * 0.44)) * 0.15;
          }
          float seaFoam = 0.0;`,
-      )
-      .replace(
-        '#include <map_fragment>',
-        `float bed = texture2D(uSeabed, vWPos.xz / ${SEABED_EXTENT.toFixed(1)} + 0.5).r;
+        )
+        .replace(
+          '#include <map_fragment>',
+          `float bed = texture2D(uSeabed, vWPos.xz / ${SEABED_EXTENT.toFixed(1)} + 0.5).r;
          float depth = max(0.0, ${SEA_LEVEL.toFixed(2)} - bed);
          vec3 shallow = vec3(0.060, 0.300, 0.300);
          vec3 deep = vec3(0.008, 0.075, 0.150);
@@ -69,22 +72,22 @@ function createSeaMaterial(uTime: { value: number }) {
          seaFoam = smoothstep(1.25, 0.05, depth) * smoothstep(0.45, 0.9, lap * 0.55 + wNoise(vWPos.xz * 1.7 + uTime * 0.12) * 0.62);
          seaFoam = max(seaFoam, smoothstep(0.22, 0.0, depth));
          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.90, 0.90), seaFoam * 0.85);`,
-      )
-      .replace(
-        '#include <roughnessmap_fragment>',
-        'float roughnessFactor = mix(roughness, 0.85, seaFoam);',
-      )
-      .replace(
-        '#include <normal_fragment_maps>',
-        `float seaDist = length(vViewPosition);
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          'float roughnessFactor = mix(roughness, 0.85, seaFoam);',
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `float seaDist = length(vViewPosition);
          float s0 = swell(vWPos.xz);
          vec2 g = vec2(swell(vWPos.xz + vec2(0.35, 0.0)) - s0, swell(vWPos.xz + vec2(0.0, 0.35)) - s0) / 0.35;
          vec3 seaN = normalize(vec3(-g.x, 1.0, -g.y) * vec3(0.42, 1.0, 0.42));
          seaN = normalize(mix(seaN, vec3(0.0, 1.0, 0.0), smoothstep(60.0, 380.0, seaDist) * 0.8));
          normal = normalize((viewMatrix * vec4(seaN, 0.0)).xyz);`,
-      );
-  };
-  material.customProgramCacheKey = () => 'sea-v1';
+        );
+    },
+  });
   return material;
 }
 

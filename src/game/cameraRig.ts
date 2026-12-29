@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Actor } from './types';
 import { SEA_LEVEL, terrainHeightAt } from './world/terrainHeight';
-import { smoothDampVec3 } from './math';
+import { expDamp, smoothDampVec3 } from './math';
 
 export interface CameraHost {
   camera: THREE.PerspectiveCamera;
@@ -36,7 +36,7 @@ export function updateFollowCamera(host: CameraHost, dt: number) {
   // (sens × fov / 50.6), matching Fortnite's FOV-proportional scaling.
   const BASE_FOV = 50.6;
   const targetFov = host.player.sprinting && !host.aiming ? 62 : BASE_FOV;
-  host.camera.fov += (targetFov - host.camera.fov) * (1 - Math.exp(-10 * dt));
+  host.camera.fov += (targetFov - host.camera.fov) * expDamp(10, dt);
   host.camera.updateProjectionMatrix();
 
   const rawFocus = new THREE.Vector3(

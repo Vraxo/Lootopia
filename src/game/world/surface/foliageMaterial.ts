@@ -1,11 +1,16 @@
 import * as THREE from 'three';
 import {
+  afterChunk,
+  applyShaderPatch,
+  patchMaterial,
+  type ShaderObject,
+} from '../../../engine/render/shaderPatch';
+import {
   createSurfaceMaterial,
   GLSL_NOISE,
   patchLeafLighting,
   patchLodFade,
   windUniforms,
-  type ShaderObject,
 } from './materials';
 import { onSurface } from './worldTextures';
 
@@ -25,24 +30,22 @@ const WIND_VERTEX = /* glsl */ `
 /** Adds the shared wind response to a vegetation vertex shader. */
 export function patchWind(shader: ShaderObject, sway: number) {
   patchLodFade(shader);
-  shader.uniforms.uTime = windUniforms.uTime;
-  shader.uniforms.uSway = { value: sway };
-  shader.vertexShader = shader.vertexShader
-    .replace(
-      '#include <common>',
-      '#include <common>\nattribute vec4 aWind;\nuniform float uTime;\nuniform float uSway;\nvarying float vPlantAO;\nvarying vec3 vPlantPos;',
-    )
-    .replace(
-      '#include <begin_vertex>',
-      `#include <begin_vertex>
-       ${WIND_VERTEX}
+  applyShaderPatch(shader, {
+    uniforms: { uTime: windUniforms.uTime, uSway: { value: sway } },
+    vertex: [
+      afterChunk(
+        'common',
+        'attribute vec4 aWind;\nuniform float uTime;\nuniform float uSway;\nvarying float vPlantAO;\nvarying vec3 vPlantPos;',
+      ),
+      afterChunk(
+        'begin_vertex',
+        `${WIND_VERTEX}
        vPlantAO = aWind.w;
        vPlantPos = plantAt + transformed;`,
-    );
-  shader.fragmentShader = shader.fragmentShader.replace(
-    '#include <common>',
-    '#include <common>\nvarying float vPlantAO;\nvarying vec3 vPlantPos;',
-  );
+      ),
+    ],
+    fragment: [afterChunk('common', 'varying float vPlantAO;\nvarying vec3 vPlantPos;')],
+  });
 }
 
 export interface FoliageOptions {
@@ -68,29 +71,31 @@ export function createFoliageMaterial(options: FoliageOptions = {}) {
   });
   material.name = snow ? 'foliageSnow' : 'foliage';
   material.alphaToCoverage = true;
-  material.onBeforeCompile = (shader) => {
-    patchWind(shader, options.sway ?? 0.3);
-    patchLeafLighting(shader, options.translucency ?? 0.95);
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${snow ? GLSL_NOISE : ''}`)
-      .replace(
-        '#include <map_fragment>',
-        `#include <map_fragment>
-         {
+  patchMaterial(material, {
+    cacheKey: `foliage-v2|${snow}`,
+    extend(shader) {
+      patchWind(shader, options.sway ?? 0.3);
+      patchLeafLighting(shader, options.translucency ?? 0.95);
+      applyShaderPatch(shader, {
+        fragment: [
+          afterChunk('common', snow ? GLSL_NOISE : ''),
+          afterChunk(
+            'map_fragment',
+            `{
            // Alpha coverage shrinks with every mip; scale it back so crowns stay full far away.
            vec2 ddx = dFdx(vMapUv) * 2048.0, ddy = dFdy(vMapUv) * 2048.0;
            float lod = max(0.0, 0.5 * log2(max(dot(ddx, ddx), dot(ddy, ddy))));
            diffuseColor.a *= 1.0 + lod * 0.24;
            leafThin = texture2D(aoMap, vMapUv).r;
          }`,
-      )
-      .replace(
-        '#include <normal_fragment_begin>',
-        THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''),
-      )
-      .replace(
-        '#include <normal_fragment_maps>',
-        `vec4 nTex = texture2D(normalMap, vNormalMapUv);
+          ),
+          [
+            '#include <normal_fragment_begin>',
+            THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''),
+          ],
+          [
+            '#include <normal_fragment_maps>',
+            `vec4 nTex = texture2D(normalMap, vNormalMapUv);
          vec3 mapN = vec3(nTex.r * 2.0 - 1.0, nTex.a * 2.0 - 1.0, 0.0);
          mapN.z = sqrt(max(0.05, 1.0 - dot(mapN.xy, mapN.xy)));
          mapN.xy *= normalScale;
@@ -103,17 +108,19 @@ export function createFoliageMaterial(options: FoliageOptions = {}) {
                 leafThin *= 1.0 - load;`
              : ''
          }`,
-      )
-      .replace(
-        '#include <aomap_fragment>',
-        `float leafAO = texture2D(aoMap, vAoMapUv).a * vPlantAO;
+          ],
+          [
+            '#include <aomap_fragment>',
+            `float leafAO = texture2D(aoMap, vAoMapUv).a * vPlantAO;
          reflectedLight.indirectDiffuse *= leafAO;
          reflectedLight.indirectSpecular *= leafAO * leafAO;
          reflectedLight.directDiffuse *= mix(0.55, 1.0, vPlantAO);
          reflectedLight.directSpecular *= leafAO;`,
-      );
-  };
-  material.customProgramCacheKey = () => `foliage-v2|${snow}`;
+          ],
+        ],
+      });
+    },
+  });
   onSurface('foliage', (maps) => {
     material.map = maps.albedo;
     material.normalMap = maps.normal;
@@ -132,10 +139,11 @@ export function createBarkMaterial(surface: 'bark_oak' | 'bark_birch' | 'bark_pi
     key: 'bark-v2',
     extend(shader) {
       patchWind(shader, sway);
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <lights_fragment_end>',
-        '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= vPlantAO;',
-      );
+      applyShaderPatch(shader, {
+        fragment: [
+          afterChunk('lights_fragment_end', 'reflectedLight.indirectDiffuse *= vPlantAO;'),
+        ],
+      });
     },
   });
 }

@@ -1,3 +1,5 @@
+import { findEl } from '../engine/core/dom';
+
 const TIPS = [
   'Press Shift to sprint, and Ctrl while sprinting to slide down hills.',
   'Press M anytime to open the island map and track the storm circle.',
@@ -9,10 +11,6 @@ const TIPS = [
 let fadeTimer: number | undefined;
 let tipIndex = 0;
 
-function getEl<T extends HTMLElement>(selector: string): T | null {
-  return document.querySelector<T>(selector);
-}
-
 /** Yields one animation frame so the browser paints progress updates between heavy steps. */
 export function yieldToUI(): Promise<void> {
   return new Promise((resolve) => {
@@ -23,13 +21,13 @@ export function yieldToUI(): Promise<void> {
 }
 
 export function showLoadingScreen(modeLabel: string, status = 'Preparing the island…') {
-  const screen = getEl<HTMLElement>('#loading-screen');
+  const screen = findEl<HTMLElement>('#loading-screen');
   if (!screen) return;
   window.clearTimeout(fadeTimer);
   screen.classList.remove('hidden', 'is-fading');
-  const badge = getEl<HTMLElement>('#loading-mode-badge');
+  const badge = findEl<HTMLElement>('#loading-mode-badge');
   if (badge) badge.textContent = modeLabel;
-  const tip = getEl<HTMLElement>('#loading-tip');
+  const tip = findEl<HTMLElement>('#loading-tip');
   if (tip) {
     tip.textContent = `TIP · ${TIPS[tipIndex % TIPS.length]}`;
     tipIndex++;
@@ -39,18 +37,18 @@ export function showLoadingScreen(modeLabel: string, status = 'Preparing the isl
 
 export function setLoadingProgress(percent: number, status?: string) {
   const clamped = Math.max(0, Math.min(100, Math.round(percent)));
-  const fill = getEl<HTMLElement>('#loading-bar-fill');
+  const fill = findEl<HTMLElement>('#loading-bar-fill');
   if (fill) fill.style.width = `${clamped}%`;
-  const pct = getEl<HTMLElement>('#loading-percent');
+  const pct = findEl<HTMLElement>('#loading-percent');
   if (pct) pct.textContent = `${clamped}%`;
   if (status) {
-    const label = getEl<HTMLElement>('#loading-status');
+    const label = findEl<HTMLElement>('#loading-status');
     if (label) label.textContent = status;
   }
 }
 
 export function hideLoadingScreen(immediate = false) {
-  const screen = getEl<HTMLElement>('#loading-screen');
+  const screen = findEl<HTMLElement>('#loading-screen');
   if (!screen) return;
   window.clearTimeout(fadeTimer);
   if (immediate) {

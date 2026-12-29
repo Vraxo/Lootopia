@@ -1,3 +1,26 @@
+import {
+  fbm2D,
+  nearestPointDistance2D,
+  polylineDistance2D,
+  sampleClosedSpline,
+  smoothstep,
+} from '../../engine/core/math';
+
+/**
+ * Island height field: layout constants, road/trail centerlines and the
+ * masks/queries derived from them. The pure math/noise/PRNG primitives moved
+ * to `src/engine/core/math.ts` (re-exported below for existing importers);
+ * what remains here is island-specific data and policy built on them.
+ */
+export {
+  createRng,
+  fbm2D,
+  hash2D,
+  smoothstep,
+  valueNoise2D,
+  type Rng,
+} from '../../engine/core/math';
+
 export const TERRAIN_SIZE = 240;
 export const TERRAIN_HALF_SIZE = TERRAIN_SIZE / 2;
 export const TERRAIN_SEGMENTS = 240;
@@ -46,114 +69,19 @@ export const ROAD_CONTROL_POINTS: ReadonlyArray<readonly [number, number]> = [
   [-12, -21],
 ];
 
-export function smoothstep(edge0: number, edge1: number, value: number) {
-  const t = Math.max(0, Math.min(1, (value - edge0) / (edge1 - edge0)));
-  return t * t * (3 - 2 * t);
-}
-
-/** Deterministic fast hash in [0, 1) for repeatable world layout. */
-export function hash2D(x: number, z: number) {
-  const h = Math.sin(x * 127.1 + z * 311.7) * 43758.5453123;
-  return h - Math.floor(h);
-}
-
-/** Smooth 2D value noise in [0, 1]. */
-export function valueNoise2D(x: number, z: number) {
-  const ix = Math.floor(x);
-  const iz = Math.floor(z);
-  const fx = x - ix;
-  const fz = z - iz;
-  const ux = fx * fx * (3 - 2 * fx);
-  const uz = fz * fz * (3 - 2 * fz);
-  const a = hash2D(ix, iz);
-  const b = hash2D(ix + 1, iz);
-  const c = hash2D(ix, iz + 1);
-  const d = hash2D(ix + 1, iz + 1);
-  return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz;
-}
-
-/** Multi-octave fractional Brownian motion in [0, 1]. */
-export function fbm2D(x: number, z: number, octaves = 3) {
-  let sum = 0;
-  let amp = 0.5;
-  let freq = 1;
-  let norm = 0;
-  for (let i = 0; i < octaves; i++) {
-    sum += amp * valueNoise2D(x * freq, z * freq);
-    norm += amp;
-    amp *= 0.5;
-    freq *= 2.03;
-  }
-  return sum / norm;
-}
-
-/** Deterministic PRNG (Mulberry32) so flora & trees always place cleanly. */
-export function createRng(seed: number) {
-  let s = seed >>> 0;
-  return () => {
-    s += 0x6d2b79f5;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function catmullRom(p0: number, p1: number, p2: number, p3: number, t: number) {
-  const t2 = t * t;
-  const t3 = t2 * t;
-  return (
-    0.5 *
-    (2 * p1 +
-      (-p0 + p2) * t +
-      (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 +
-      (-p0 + 3 * p1 - 3 * p2 + p3) * t3)
-  );
-}
-
 let cachedRoadSamples: Array<[number, number]> | null = null;
 
 /** Closed loop sampled centerline points of the scenic asphalt road. */
 export function getRoadSamples(segments = 200): ReadonlyArray<readonly [number, number]> {
   if (cachedRoadSamples && segments === 200) return cachedRoadSamples;
-  const pts = ROAD_CONTROL_POINTS;
-  const n = pts.length;
-  const out: Array<[number, number]> = [];
-  for (let i = 0; i < segments; i++) {
-    const u = (i / segments) * n;
-    const seg = Math.floor(u) % n;
-    const t = u - Math.floor(u);
-    const p0 = pts[(seg - 1 + n) % n];
-    const p1 = pts[seg];
-    const p2 = pts[(seg + 1) % n];
-    const p3 = pts[(seg + 2) % n];
-    out.push([
-      catmullRom(p0[0], p1[0], p2[0], p3[0], t),
-      catmullRom(p0[1], p1[1], p2[1], p3[1], t),
-    ]);
-  }
+  const out = sampleClosedSpline(ROAD_CONTROL_POINTS, segments);
   if (segments === 200) cachedRoadSamples = out;
   return out;
 }
 
-function distanceToSegment(x: number, z: number, ax: number, az: number, bx: number, bz: number) {
-  const dx = bx - ax;
-  const dz = bz - az;
-  const lengthSq = dx * dx + dz * dz;
-  const t = lengthSq > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / lengthSq)) : 0;
-  return Math.hypot(x - (ax + dx * t), z - (az + dz * t));
-}
-
 /** Distance from (x, z) to the centerline of the curving asphalt road. */
 export function roadDistance(x: number, z: number) {
-  const samples = getRoadSamples(200);
-  let best = Infinity;
-  for (let i = 0; i < samples.length; i++) {
-    const a = samples[i];
-    const b = samples[(i + 1) % samples.length];
-    const d = distanceToSegment(x, z, a[0], a[1], b[0], b[1]);
-    if (d < best) best = d;
-  }
-  return best;
+  return polylineDistance2D(x, z, getRoadSamples(200), true);
 }
 
 const TRAIL_BEND = [1.5, -1.7, 0.7, 1.9, 1.6];
@@ -183,12 +111,8 @@ export function getTrailPaths(): ReadonlyArray<ReadonlyArray<readonly [number, n
 export function trailDistance(x: number, z: number) {
   let best = Infinity;
   for (const path of getTrailPaths()) {
-    for (let i = 0; i < path.length - 1; i++) {
-      const a = path[i];
-      const b = path[i + 1];
-      const d = distanceToSegment(x, z, a[0], a[1], b[0], b[1]);
-      if (d < best) best = d;
-    }
+    const d = polylineDistance2D(x, z, path);
+    if (d < best) best = d;
   }
   return best;
 }
@@ -215,12 +139,7 @@ export function snowFactor(x: number, z: number) {
 
 /** Distance to the nearest POI center (excluding Frosty Peaks if needed). */
 export function nearestPoiDistance(x: number, z: number) {
-  let best = Infinity;
-  for (const [px, pz] of POI_CENTERS) {
-    const d = Math.hypot(x - px, z - pz);
-    if (d < best) best = d;
-  }
-  return best;
+  return nearestPointDistance2D(x, z, POI_CENTERS);
 }
 
 /**

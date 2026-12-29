@@ -1,4 +1,4 @@
-const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
+import { $, on } from './engine/core/dom';
 
 const matchmakingPanel = $<HTMLElement>('#matchmaking-panel');
 const matchmakingStatus = $<HTMLElement>('#matchmaking-status');
@@ -24,7 +24,7 @@ export function hideMatchmaking() {
   matchmakingTimer = undefined;
 }
 export function initMatchmaking(onCancel: () => void) {
-  $<HTMLButtonElement>('#matchmaking-cancel').addEventListener('click', () => {
+  on($('#matchmaking-cancel'), 'click', () => {
     matchmakingCancelled = true;
     onCancel();
   });

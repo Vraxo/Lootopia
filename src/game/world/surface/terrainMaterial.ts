@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { afterChunk, patchMaterial } from '../../../engine/render/shaderPatch';
 import { getGroundMaps } from '../groundMaps';
 import { SEA_LEVEL, TERRAIN_HALF_SIZE, TERRAIN_SIZE } from '../terrainHeight';
 import { GLSL_NOISE } from './materials';
@@ -127,38 +128,36 @@ export function createTerrainMaterial() {
   const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
   material.name = 'terrain';
   const control = { value: getGroundMaps().control };
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, terrainArrayUniforms, { uControl: control });
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        '#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNormal;',
-      )
-      .replace(
-        '#include <worldpos_vertex>',
-        `#include <worldpos_vertex>
-         vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+  patchMaterial(material, {
+    cacheKey: 'terrain-v4',
+    uniforms: { ...terrainArrayUniforms, uControl: control },
+    vertex: [
+      afterChunk('common', 'varying vec3 vWPos;\nvarying vec3 vWNormal;'),
+      afterChunk(
+        'worldpos_vertex',
+        `vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
          vWNormal = objectNormal;`,
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${TERRAIN_PARS}`)
-      .replace(
+      ),
+    ],
+    fragment: [
+      afterChunk('common', TERRAIN_PARS),
+      [
         '#include <map_fragment>',
         'shadeTerrain(length(vViewPosition));\n diffuseColor.rgb = tAlbedo;',
-      )
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = tRough;')
-      .replace(
+      ],
+      ['#include <roughnessmap_fragment>', 'float roughnessFactor = tRough;'],
+      [
         '#include <normal_fragment_maps>',
         'normal = normalize((viewMatrix * vec4(tNormalW, 0.0)).xyz);',
-      )
-      .replace(
+      ],
+      [
         '#include <aomap_fragment>',
         `float ambientOcclusion = tAO;
          reflectedLight.indirectDiffuse *= tAO;
          reflectedLight.indirectSpecular *= tAO;
          reflectedLight.directDiffuse *= mix(1.0, tAO, 0.35);`,
-      );
-  };
-  material.customProgramCacheKey = () => 'terrain-v4';
+      ],
+    ],
+  });
   return material;
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { makeCanvasTexture } from '../../engine/render/canvasTexture';
 import type { Collider } from '../physics';
 import type { Door } from './structures/buildings';
 import { buildCottage, structureMaterials, type WallStyle } from './structures/cottage';
@@ -98,23 +99,20 @@ export function makePOI(
 }
 
 /** Sleek borderless floating POI label with crisp drop shadow (no clunky grey rectangle!). */
+/** Sleek borderless floating POI label with crisp drop shadow (no clunky grey rectangle!). */
 export function makeWorldLabel(text: string) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 96;
-  const c = canvas.getContext('2d')!;
-  c.clearRect(0, 0, 512, 96);
-  c.font = '900 50px "Barlow Condensed", Arial, sans-serif';
-  c.textAlign = 'center';
-  c.textBaseline = 'middle';
-  c.lineJoin = 'round';
-  c.lineWidth = 10;
-  c.strokeStyle = 'rgba(8, 16, 30, 0.78)';
-  c.strokeText(text, 256, 52);
-  c.fillStyle = '#ffe566';
-  c.fillText(text, 256, 52);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  const tex = makeCanvasTexture(512, 96, (c) => {
+    c.clearRect(0, 0, 512, 96);
+    c.font = '900 50px "Barlow Condensed", Arial, sans-serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.lineJoin = 'round';
+    c.lineWidth = 10;
+    c.strokeStyle = 'rgba(8, 16, 30, 0.78)';
+    c.strokeText(text, 256, 52);
+    c.fillStyle = '#ffe566';
+    c.fillText(text, 256, 52);
+  });
   const mesh = new THREE.Mesh(
     new THREE.PlaneGeometry(11.5, 2.15),
     new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }),

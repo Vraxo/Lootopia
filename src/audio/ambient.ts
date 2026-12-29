@@ -15,6 +15,7 @@
 import type { Surface } from './surface';
 import { exposureAt, surfaceAt } from './surface';
 import { woodlandFactor } from '../game/world/biomes';
+import { clamp01, smoothstep } from '../engine/core/math';
 import { snowFactor } from '../game/world/terrainHeight';
 
 export interface AmbientHost {
@@ -38,12 +39,6 @@ interface Bed {
   /** Master gain for the bed, ramped each frame. */
   gain: GainNode;
 }
-
-const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
-const smoothstep = (e0: number, e1: number, v: number) => {
-  const t = clamp01((v - e0) / (e1 - e0));
-  return t * t * (3 - 2 * t);
-};
 
 /** Smooth the storm depth into a 0..1 "how deep in the storm" amount. */
 function stormIntensity(depth: number) {
