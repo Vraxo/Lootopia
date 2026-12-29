@@ -1,6 +1,5 @@
 import type { IslandGame } from './game';
-
-const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
+import { $ } from './engine/core/dom';
 
 const emoteWheel = $<HTMLElement>('#emote-wheel');
 const emoteLabel = $<HTMLElement>('#emote-wheel-label');

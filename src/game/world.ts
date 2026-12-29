@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Scheduler, type System } from '../engine/core/scheduler';
 import type { Collider } from './physics';
 import type { Pickup } from './types';
 import { BuildingSystem } from './world/structures/buildings';
@@ -15,16 +16,28 @@ import { buildForest, scatterRocks, VegetationDirector } from './world/vegetatio
 
 const POI_NAMES = ['THE WILDS', 'OLD FORT', 'PINEWATCH', 'SUNSET CAMP'];
 
+/** Per-frame context handed to every island subsystem. */
+export interface IslandUpdateContext {
+  dt: number;
+  elapsed: number;
+  playerPos: THREE.Vector3 | null;
+  camera: THREE.PerspectiveCamera;
+}
+
 /**
  * The island: composition only. Terrain, POIs, vegetation, foliage, the snow
  * biome, and props live in src/game/world/*; this class wires them
- * together (in the original build order) and owns the group.
+ * together (in the original build order) and owns the group. Per-frame
+ * updates run through the engine `Scheduler` in registration order — the
+ * order below (terrain → backdrop/sea → storm → foliage → snow →
+ * buildings) is the frame order, keep it deliberate when adding systems.
  */
 export class IslandWorld {
   readonly group = new THREE.Group();
   readonly vegetation = new VegetationDirector();
   readonly storm: StormWall;
   readonly buildings: BuildingSystem;
+  private readonly systems = new Scheduler<IslandUpdateContext>();
   private snow: SnowScene | null = null;
   private terrain: TerrainScene | null = null;
   private foliage: FoliageSystem | null = null;
@@ -64,6 +77,43 @@ export class IslandWorld {
     makePickup(group, this.pickups, 29, 18, 'shield');
     makePickup(group, this.pickups, -30, -20, 'ammo');
     this.backdrop = buildBackdrop(group);
+    this.registerSystems();
+  }
+
+  /**
+   * Assemble the per-frame systems in frame order. Registration happens once
+   * at build time (after every subsystem exists); `update` itself is a
+   * single scheduler run.
+   */
+  private registerSystems() {
+    const systems: Array<System<IslandUpdateContext>> = [
+      {
+        name: 'terrain',
+        update: ({ dt, elapsed, camera }) => this.terrain?.update(dt, elapsed, camera),
+      },
+      {
+        name: 'backdrop',
+        update: ({ elapsed }) => this.backdrop?.update(elapsed),
+      },
+      {
+        name: 'storm',
+        update: ({ elapsed, camera }) => this.storm.update(elapsed, camera),
+      },
+      {
+        name: 'foliage',
+        update: ({ elapsed, playerPos, camera }) =>
+          this.foliage?.update(elapsed, playerPos, camera),
+      },
+      {
+        name: 'snow',
+        update: ({ dt, elapsed }) => this.snow?.update(dt, elapsed),
+      },
+      {
+        name: 'buildings',
+        update: ({ dt, playerPos }) => this.buildings.update(dt, playerPos),
+      },
+    ];
+    for (const system of systems) this.systems.add(system);
   }
 
   /** Drifting clouds, sea, storm, vegetation streaming and wind, falling snow. */
@@ -74,11 +124,6 @@ export class IslandWorld {
     camera: THREE.PerspectiveCamera,
   ) {
     if (!this.group.visible) return;
-    this.terrain?.update(dt, elapsed, camera);
-    this.backdrop?.update(elapsed);
-    this.storm.update(elapsed, camera);
-    this.foliage?.update(elapsed, playerPos, camera);
-    this.snow?.update(dt, elapsed);
-    this.buildings.update(dt, playerPos);
+    this.systems.run({ dt, elapsed, playerPos, camera });
   }
 }

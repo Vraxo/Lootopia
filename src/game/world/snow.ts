@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { addCylinder } from '../../engine/world/collider';
 import type { Collider } from '../physics';
 import type { Door } from './structures/buildings';
 import { fitHullCollider } from './colliderFit';
@@ -76,14 +77,14 @@ export function makeSnowPOI(
     for (const t of [0.95, 0.75, 0.55, 0.3]) {
       for (const along of [-1, 0, 1]) {
         const shift = along * (long - short) * t;
-        colliders.push({
-          kind: 'cylinder',
-          x: x + ux * shift,
-          z: z + uz * shift,
-          r: short * t,
-          minY: -0.3,
-          maxY: terrainHeightAt(x, z) - 0.03 + sy * (1 - t * t) ** 1.35,
-        });
+        addCylinder(
+          colliders,
+          x + ux * shift,
+          z + uz * shift,
+          short * t,
+          -0.3,
+          terrainHeightAt(x, z) - 0.03 + sy * (1 - t * t) ** 1.35,
+        );
       }
     }
   }

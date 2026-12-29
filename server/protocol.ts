@@ -1,4 +1,5 @@
 import { WebSocket } from 'ws';
+import type { NetworkPeer } from '../src/shared/wire';
 
 export type Player = {
   id: string;
@@ -35,7 +36,7 @@ export function send(socket: WebSocket, data: unknown) {
   if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(data));
 }
 
-export function rosterView(players: Iterable<Player>) {
+export function rosterView(players: Iterable<Player>): NetworkPeer[] {
   return [...players].map((p) => ({
     id: p.id,
     name: p.name,

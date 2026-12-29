@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { addCylinder } from '../../../engine/world/collider';
 import type { Collider } from '../../physics';
 import { coniferFactor, woodlandFactor } from '../biomes';
 import { createBarkMaterial, createFoliageMaterial } from '../surface/foliageMaterial';
@@ -198,23 +199,21 @@ export function buildForest(
     const s = item.scale;
     const y = item.y;
     // Trunk plus a crown volume that stops shots, as the previous trees did.
-    colliders.push(
-      {
-        kind: 'cylinder',
-        x: item.x,
-        z: item.z,
-        r: Math.max(0.24, m.trunkRadius * 1.15) * s,
-        minY: y,
-        maxY: y + Math.max(2.6, m.crownBase) * s,
-      },
-      {
-        kind: 'cylinder',
-        x: item.x,
-        z: item.z,
-        r: m.crownRadius * 0.52 * s,
-        minY: y + Math.max(2.6, m.crownBase * 1.05) * s,
-        maxY: y + m.height * 0.8 * s,
-      },
+    addCylinder(
+      colliders,
+      item.x,
+      item.z,
+      Math.max(0.24, m.trunkRadius * 1.15) * s,
+      y,
+      y + Math.max(2.6, m.crownBase) * s,
+    );
+    addCylinder(
+      colliders,
+      item.x,
+      item.z,
+      m.crownRadius * 0.52 * s,
+      y + Math.max(2.6, m.crownBase * 1.05) * s,
+      y + m.height * 0.8 * s,
     );
   }
 
@@ -253,14 +252,14 @@ export function buildForest(
   for (const { id, item } of sites.slice(inner)) {
     if (Math.hypot(item.x, item.z) > SOLID_RADIUS) continue;
     const m = modelOf(id);
-    colliders.push({
-      kind: 'cylinder',
-      x: item.x,
-      z: item.z,
-      r: Math.max(0.24, m.trunkRadius * 1.15) * item.scale,
-      minY: item.y - 0.5,
-      maxY: item.y + Math.max(2.6, m.crownBase) * item.scale,
-    });
+    addCylinder(
+      colliders,
+      item.x,
+      item.z,
+      Math.max(0.24, m.trunkRadius * 1.15) * item.scale,
+      item.y - 0.5,
+      item.y + Math.max(2.6, m.crownBase) * item.scale,
+    );
   }
 
   const foliage = createFoliageMaterial();
@@ -326,23 +325,14 @@ export function buildSnowSpruces(
       }));
     if (items.length === 0) return;
     for (const item of items) {
-      colliders.push(
-        {
-          kind: 'cylinder',
-          x: item.x,
-          z: item.z,
-          r: 0.3 * item.scale,
-          minY: item.y,
-          maxY: item.y + 2.2 * item.scale,
-        },
-        {
-          kind: 'cylinder',
-          x: item.x,
-          z: item.z,
-          r: 1.25 * item.scale,
-          minY: item.y + 1.8 * item.scale,
-          maxY: item.y + model.height * 0.75 * item.scale,
-        },
+      addCylinder(colliders, item.x, item.z, 0.3 * item.scale, item.y, item.y + 2.2 * item.scale);
+      addCylinder(
+        colliders,
+        item.x,
+        item.z,
+        1.25 * item.scale,
+        item.y + 1.8 * item.scale,
+        item.y + model.height * 0.75 * item.scale,
       );
     }
     director.add(

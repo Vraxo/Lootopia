@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { byte01 } from '../../engine/core/math';
 import { STORM_START_RADIUS } from '../stormRules';
 import { stormUniforms } from './surface/stormFog';
 import { createRng, smoothstep, walkHeightAt } from './terrainHeight';
@@ -79,7 +80,7 @@ function createStormNoise() {
     }
   }
   const data = new Uint8Array(N * N * 4);
-  const byte = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 255);
+  const byte = byte01;
   const sample = (x: number, y: number) => density[wrap(y, N) * N + wrap(x, N)];
   for (let y = 0; y < N; y++) {
     for (let x = 0; x < N; x++) {

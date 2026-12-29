@@ -1,5 +1,167 @@
 import * as THREE from 'three';
+import { addMesh, standardMaterial } from '../engine/render/mesh';
 import type { Actor } from './types';
+
+/**
+ * Data-driven weapon definitions: one table owns names, magazine/reserve
+ * sizes, fire interval, damage and hit ranges for every hotbar slot.
+ * Combat (`combat.ts`), HUD sync and match reset all read this table
+ * instead of open-coding `slot === 0 ? … : slot === 1 ? …` chains — adding
+ * a weapon is now adding a row (plus its model builder below).
+ */
+export interface WeaponDef {
+  slot: number;
+  name: string;
+  kind: 'firearm' | 'consumable' | 'empty';
+  /** Magazine capacity for firearms; carrying capacity for consumables. */
+  capacity: number;
+  startAmmo: number;
+  startReserve: number;
+  /** Reserve cap enforced by ammo pickups (firearms). */
+  reserveCapacity: number;
+  fireIntervalMs: number;
+  damage: number;
+  range: number;
+  hitRadius: number;
+  hitRadiusAiming: number;
+}
+
+const EMPTY_WEAPON: WeaponDef = {
+  slot: -1,
+  name: '',
+  kind: 'empty',
+  capacity: 0,
+  startAmmo: 0,
+  startReserve: 0,
+  reserveCapacity: 0,
+  fireIntervalMs: 0,
+  damage: 0,
+  range: 0,
+  hitRadius: 0,
+  hitRadiusAiming: 0,
+};
+
+export const WEAPON_DEFS: ReadonlyArray<WeaponDef> = [
+  {
+    slot: 0,
+    name: 'STRIKER AR',
+    kind: 'firearm',
+    capacity: 30,
+    startAmmo: 30,
+    startReserve: 90,
+    reserveCapacity: Number.POSITIVE_INFINITY,
+    fireIntervalMs: 140,
+    damage: 26,
+    range: 67,
+    hitRadius: 1.4,
+    hitRadiusAiming: 1.05,
+  },
+  {
+    slot: 1,
+    name: 'TACTICAL',
+    kind: 'firearm',
+    capacity: 8,
+    startAmmo: 8,
+    startReserve: 24,
+    reserveCapacity: 48,
+    fireIntervalMs: 650,
+    damage: 70,
+    range: 27,
+    hitRadius: 2.5,
+    hitRadiusAiming: 2.1,
+  },
+  {
+    slot: 2,
+    name: 'SHIELD POTION',
+    kind: 'consumable',
+    capacity: 2,
+    startAmmo: 1,
+    startReserve: 0,
+    reserveCapacity: 0,
+    fireIntervalMs: 0,
+    damage: 0,
+    range: 0,
+    hitRadius: 0,
+    hitRadiusAiming: 0,
+  },
+  { ...EMPTY_WEAPON, slot: 3, name: 'EMPTY SLOT' },
+  { ...EMPTY_WEAPON, slot: 4, name: 'EMPTY SLOT' },
+];
+
+/** Definition for a hotbar slot; out-of-range slots are empty. */
+export function weaponDef(slot: number): WeaponDef {
+  return WEAPON_DEFS[slot] ?? EMPTY_WEAPON;
+}
+
+/**
+ * The flat ammo fields every host (game, combat, match flow) carries.
+ * Slot→field mapping lives here exactly once.
+ */
+export interface AmmoState {
+  ammo: number;
+  reserve: number;
+  shotgunAmmo: number;
+  shotgunReserve: number;
+  potions: number;
+}
+
+export function ammoOf(state: AmmoState, slot: number): number {
+  switch (slot) {
+    case 0:
+      return state.ammo;
+    case 1:
+      return state.shotgunAmmo;
+    case 2:
+      return state.potions;
+    default:
+      return 0;
+  }
+}
+
+export function reserveOf(state: AmmoState, slot: number): number {
+  switch (slot) {
+    case 0:
+      return state.reserve;
+    case 1:
+      return state.shotgunReserve;
+    default:
+      return 0;
+  }
+}
+
+export function setAmmo(state: AmmoState, slot: number, value: number) {
+  switch (slot) {
+    case 0:
+      state.ammo = value;
+      break;
+    case 1:
+      state.shotgunAmmo = value;
+      break;
+    case 2:
+      state.potions = value;
+      break;
+  }
+}
+
+export function setReserve(state: AmmoState, slot: number, value: number) {
+  switch (slot) {
+    case 0:
+      state.reserve = value;
+      break;
+    case 1:
+      state.shotgunReserve = value;
+      break;
+  }
+}
+
+/** Reset every pool to its definition's starting amounts. */
+export function resetAmmo(state: AmmoState) {
+  for (const def of WEAPON_DEFS) {
+    if (def.kind === 'empty') continue;
+    setAmmo(state, def.slot, def.startAmmo);
+    setReserve(state, def.slot, def.startReserve);
+  }
+}
 
 /** Seconds a reload dip plays after dipWeapon(). */
 export const RELOAD_DURATION = 0.45;
@@ -26,12 +188,11 @@ export function weaponPart(
   z: number,
   rotX = 0,
 ) {
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.position.set(x, y, z);
-  mesh.rotation.x = rotX;
-  mesh.castShadow = true;
-  gun.add(mesh);
-  return mesh;
+  return addMesh(gun, geometry, material, {
+    position: [x, y, z],
+    rotation: [rotX, 0, 0],
+    castShadow: true,
+  });
 }
 
 /** Carbine built around the pistol grip (the socket origin): +Z is the barrel. */
@@ -53,7 +214,7 @@ export function buildShieldPotion() {
   ];
   const glass = new THREE.Mesh(
     new THREE.LatheGeometry(glassPts, 24),
-    new THREE.MeshStandardMaterial({
+    standardMaterial({
       color: 0xcfeaff,
       transparent: true,
       opacity: 0.32,
@@ -72,7 +233,7 @@ export function buildShieldPotion() {
   ];
   const liquid = new THREE.Mesh(
     new THREE.LatheGeometry(liquidPts, 24),
-    new THREE.MeshStandardMaterial({
+    standardMaterial({
       color: 0x1b9be0,
       emissive: 0x2ea9ff,
       emissiveIntensity: 0.5,
@@ -82,18 +243,18 @@ export function buildShieldPotion() {
   bottle.add(liquid);
   const cork = new THREE.Mesh(
     new THREE.CylinderGeometry(0.065, 0.075, 0.09, 16),
-    new THREE.MeshStandardMaterial({ color: 0xa9743f, roughness: 0.9 }),
+    standardMaterial({ color: 0xa9743f, roughness: 0.9 }),
   );
   cork.position.y = 0.69;
   bottle.add(cork);
   const band = new THREE.Mesh(
     new THREE.TorusGeometry(0.188, 0.016, 8, 32),
-    new THREE.MeshStandardMaterial({ color: 0xd4fc58, metalness: 0.4, roughness: 0.35 }),
+    standardMaterial({ color: 0xd4fc58, metalness: 0.4, roughness: 0.35 }),
   );
   band.rotation.x = Math.PI / 2;
   band.position.y = 0.18;
   bottle.add(band);
-  const bubbleMat = new THREE.MeshStandardMaterial({
+  const bubbleMat = standardMaterial({
     color: 0xeaf7ff,
     emissive: 0xbfe6ff,
     emissiveIntensity: 0.7,
@@ -114,13 +275,13 @@ export function buildShieldPotion() {
 export function buildRifle(accentColor: number) {
   const gun = new THREE.Group();
   gun.name = 'rifle';
-  const metal = new THREE.MeshStandardMaterial({
+  const metal = standardMaterial({
     color: 0x2c3637,
     metalness: 0.62,
     roughness: 0.38,
   });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x141a1a, roughness: 0.72 });
-  const accent = new THREE.MeshStandardMaterial({
+  const dark = standardMaterial({ color: 0x141a1a, roughness: 0.72 });
+  const accent = standardMaterial({
     color: accentColor,
     metalness: 0.25,
     roughness: 0.45,
@@ -155,14 +316,14 @@ export function buildRifle(accentColor: number) {
 export function buildShotgun(accentColor: number) {
   const gun = new THREE.Group();
   gun.name = 'shotgun';
-  const metal = new THREE.MeshStandardMaterial({
+  const metal = standardMaterial({
     color: 0x333d3e,
     metalness: 0.6,
     roughness: 0.4,
   });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x171d1d, roughness: 0.72 });
-  const wood = new THREE.MeshStandardMaterial({ color: 0x6b4a2f, roughness: 0.8 });
-  const accent = new THREE.MeshStandardMaterial({
+  const dark = standardMaterial({ color: 0x171d1d, roughness: 0.72 });
+  const wood = standardMaterial({ color: 0x6b4a2f, roughness: 0.8 });
+  const accent = standardMaterial({
     color: accentColor,
     metalness: 0.25,
     roughness: 0.45,

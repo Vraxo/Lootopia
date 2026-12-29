@@ -1,8 +1,21 @@
 import * as THREE from 'three';
+import {
+  afterChunk,
+  applyShaderPatch,
+  type ShaderObject,
+} from '../../../engine/render/shaderPatch';
 
 /**
  * Storm volume shared by every lit material, the sky and the storm wall. It lives in the stock
  * fog chunks, so it is applied per sample in the main pass and stays clean on foliage edges.
+ *
+ * Applied per material by `patchStormFog` (invoked from the CSM attach point in
+ * `world/csm.ts`, which is where these uniforms were always supplied). This used to mutate
+ * `THREE.ShaderChunk.fog_*` globally on import: that compiled the storm code into every
+ * fogged material whether or not it ever received the uniforms, and made correctness
+ * depend on this module being imported before any material compiled. Per-material
+ * patching has neither problem, and non-island materials (lobby, labels, sprites)
+ * no longer carry dead storm code in their programs.
  */
 export const stormUniforms = {
   /** Eye radius (0 disables the storm), haze per metre, maximum haze, time. */
@@ -52,9 +65,28 @@ const STORM_PARS = /* glsl */ `
 #endif
 `;
 
-/** Runs once on import, before any material compiles. */
-THREE.ShaderChunk.fog_pars_vertex += '\n#ifdef USE_FOG\n  varying vec3 vStormView;\n#endif\n';
-THREE.ShaderChunk.fog_vertex += '\n#ifdef USE_FOG\n  vStormView = mvPosition.xyz;\n#endif\n';
-THREE.ShaderChunk.fog_pars_fragment += STORM_PARS;
-THREE.ShaderChunk.fog_fragment +=
-  '\n#ifdef USE_FOG\n  if (uStorm.x > 0.0) gl_FragColor.rgb = applyStorm(gl_FragColor.rgb);\n#endif\n';
+/**
+ * Patch one lit material's shader with the storm volume: the exact chunk
+ * insertions this module previously appended to the global fog chunks,
+ * scoped to programs that actually receive `stormUniforms`. Anchoring on the
+ * fog chunk includes keeps the insertion points identical (pars declarations
+ * before `main`, the view-space ray assignment where `mvPosition` is live,
+ * and the storm blend right after the stock fog mix), and every insertion is
+ * `#ifdef USE_FOG`-guarded so fog-less programs compile unchanged.
+ */
+export function patchStormFog(shader: ShaderObject) {
+  applyShaderPatch(shader, {
+    uniforms: stormUniforms,
+    vertex: [
+      afterChunk('fog_pars_vertex', '#ifdef USE_FOG\n  varying vec3 vStormView;\n#endif'),
+      afterChunk('fog_vertex', '#ifdef USE_FOG\n  vStormView = mvPosition.xyz;\n#endif'),
+    ],
+    fragment: [
+      afterChunk('fog_pars_fragment', STORM_PARS),
+      afterChunk(
+        'fog_fragment',
+        '#ifdef USE_FOG\n  if (uStorm.x > 0.0) gl_FragColor.rgb = applyStorm(gl_FragColor.rgb);\n#endif',
+      ),
+    ],
+  });
+}

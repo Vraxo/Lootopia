@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { addCylinder } from '../../../engine/world/collider';
 import type { Collider } from '../../physics';
 import { createRng, terrainHeightAt } from '../terrainHeight';
 import { MeshKit, place } from '../surface/meshKit';
@@ -133,5 +134,5 @@ export function buildSnowman(group: THREE.Group, colliders: Collider[], x: numbe
     });
   }
   kit.build(group, structureMaterials(), 'snowman');
-  colliders.push({ kind: 'cylinder', x, z, r: 0.62, minY: 0, maxY: 2.2 });
+  addCylinder(colliders, x, z, 0.62, 0, 2.2);
 }

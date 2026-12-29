@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { patchMaterial } from '../../../engine/render/shaderPatch';
+import { lerp } from '../../../engine/core/math';
 import { getGroundMaps } from '../groundMaps';
 import { GLSL_NOISE, patchLeafLighting, windUniforms } from '../surface/materials';
 import { GLSL_MEADOW } from '../surface/terrainMaterial';
@@ -18,7 +20,7 @@ const SHAPE_RANGE = [4.5, 16];
 
 /** Fraction of tufts kept at a given distance; the shader widens survivors to compensate. */
 function densityAt(d: number) {
-  const mix = (a: number, b: number, t: number) => a + (b - a) * Math.max(0, Math.min(1, t));
+  const mix = lerp;
   if (d < 9) return 1;
   if (d < 26) return mix(1, 0.25, (d - 9) / 17);
   if (d < 52) return mix(0.25, 0.085, (d - 26) / 26);
@@ -144,18 +146,22 @@ function createGrassMaterial() {
   });
   material.name = 'grass';
   const maps = { value: getGroundMaps().foliage };
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.uTime = windUniforms.uTime;
-    shader.uniforms.uPlayerPos = windUniforms.uPlayerPos;
-    shader.uniforms.uGrassEye = grassEye;
-    shader.uniforms.uFoliageMap = maps;
-    patchLeafLighting(shader, 0.85);
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${GRASS_PARS}`)
-      .replace('#include <beginnormal_vertex>', GRASS_NORMAL)
-      .replace(
-        '#include <begin_vertex>',
-        `vec3 transformed = gPos;
+  patchMaterial(material, {
+    cacheKey: 'grass-field-v3',
+    uniforms: {
+      uTime: windUniforms.uTime,
+      uPlayerPos: windUniforms.uPlayerPos,
+      uGrassEye: grassEye,
+      uFoliageMap: maps,
+    },
+    extend(shader) {
+      patchLeafLighting(shader, 0.85);
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>\n${GRASS_PARS}`)
+        .replace('#include <beginnormal_vertex>', GRASS_NORMAL)
+        .replace(
+          '#include <begin_vertex>',
+          `vec3 transformed = gPos;
          vGrassT = gT;
          vGrassDist = gDist;
          vGrassAO = mix(mix(0.46, 0.70, smoothstep(12.0, 50.0, gDist)), 1.0, smoothstep(0.0, 0.62, gT)) * mix(1.0, 0.82, gData.b);
@@ -168,35 +174,35 @@ function createGrassMaterial() {
          float straw = step(0.90 - gTall * 0.12, fract(aBlade.w * 7.31 + gRand * 3.7));
          tone = mix(tone, vec3(2.35, 1.42, 1.25), straw * 0.62);
          vGrassTint = tone;`,
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        '#include <common>\nvarying vec3 vGrassTint;\nvarying float vGrassT;\nvarying float vGrassAO;\nvarying float vGrassDist;',
-      )
-      .replace(
-        '#include <normal_fragment_begin>',
-        THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''),
-      )
-      .replace(
-        '#include <color_fragment>',
-        `vec3 rootC = vec3(0.030, 0.070, 0.013);
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          '#include <common>\nvarying vec3 vGrassTint;\nvarying float vGrassT;\nvarying float vGrassAO;\nvarying float vGrassDist;',
+        )
+        .replace(
+          '#include <normal_fragment_begin>',
+          THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''),
+        )
+        .replace(
+          '#include <color_fragment>',
+          `vec3 rootC = vec3(0.030, 0.070, 0.013);
          vec3 bodyC = vec3(0.066, 0.160, 0.026);
          vec3 tipC  = vec3(0.150, 0.275, 0.050);
          vec3 gc = mix(rootC, bodyC, smoothstep(0.0, 0.45, vGrassT));
          gc = mix(gc, tipC, smoothstep(0.42, 1.0, vGrassT));
          diffuseColor.rgb = gc * vGrassTint;
          leafThin = smoothstep(0.1, 0.8, vGrassT);`,
-      )
-      .replace(
-        '#include <aomap_fragment>',
-        `reflectedLight.indirectDiffuse *= vGrassAO;
+        )
+        .replace(
+          '#include <aomap_fragment>',
+          `reflectedLight.indirectDiffuse *= vGrassAO;
          reflectedLight.indirectSpecular *= vGrassAO * 0.6;
          reflectedLight.directDiffuse *= mix(0.62, 1.0, vGrassAO);
          reflectedLight.directSpecular *= vGrassAO * vGrassAO;`,
-      );
-  };
-  material.customProgramCacheKey = () => 'grass-field-v3';
+        );
+    },
+  });
   return material;
 }
 

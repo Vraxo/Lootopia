@@ -5,7 +5,8 @@ import { yieldToUI } from './loadingScreen';
 import { distance } from './math';
 import type { PhysicsWorld } from './physics';
 import { STORM_HOLD, stormRadiusAt } from './stormRules';
-import type { Actor, GameConfig, Pickup } from './types';
+import { START_HEALTH, START_SHIELD, type Actor, type GameConfig, type Pickup } from './types';
+import { resetAmmo, type AmmoState } from './weapons';
 import type { IslandWorld } from './world';
 import { HAZE_COLOR, HAZE_DENSITY, ISLAND_ENV_INTENSITY } from './world/sky';
 import { terrainHeightAt } from './world/terrainHeight';
@@ -30,7 +31,7 @@ const BOT_NAMES = [
   'KITE',
 ];
 
-export interface MatchFlowHost {
+export interface MatchFlowHost extends AmmoState {
   actors: Actor[];
   peerActors: Map<string, Actor>;
   pickups: Pickup[];
@@ -58,11 +59,6 @@ export interface MatchFlowHost {
   fireHeld: boolean;
   health: number;
   shield: number;
-  ammo: number;
-  reserve: number;
-  shotgunAmmo: number;
-  shotgunReserve: number;
-  potions: number;
   elims: number;
   weapon: number;
   elapsed: number;
@@ -88,42 +84,74 @@ function getBotCount(config: GameConfig): number {
   return config.online ? 0 : config.playlist === 'solo' ? 10 : config.playlist === 'duos' ? 12 : 15;
 }
 
-function resetMatchState(host: MatchFlowHost, config: GameConfig) {
+/** Clear every actor/peer and make all pickups available again (match end + lobby). */
+function clearActors(
+  host: Pick<MatchFlowHost, 'actors' | 'peerActors' | 'pickups' | 'removeActor'>,
+) {
   host.pickups.forEach((p) => {
     p.available = true;
     p.mesh.visible = true;
   });
-  host.onlineMode = config.online;
-  host.elapsed = 0;
+  host.actors.forEach((actor) => host.removeActor(actor));
+  host.actors.length = 0;
+  host.peerActors.clear();
+}
+
+/** Zero the transient movement/turning state shared by match reset and lobby return. */
+function resetMovementState(
+  host: Pick<
+    MatchFlowHost,
+    | 'crouchToggled'
+    | 'crouched'
+    | 'slideTime'
+    | 'moveVelocityX'
+    | 'moveVelocityZ'
+    | 'yawVelocity'
+    | 'stationTurnActive'
+  >,
+) {
   host.crouchToggled = false;
   host.crouched = false;
   host.slideTime = 0;
   host.moveVelocityX = 0;
   host.moveVelocityZ = 0;
+  host.yawVelocity = 0;
+  host.stationTurnActive = false;
+}
+
+/** The unarmed lobby hero on the center pad, facing the lobby camera. */
+export function spawnLobbyHero(host: Pick<MatchFlowHost, 'actors' | 'characters'>) {
+  const hero = host.characters.createActor('RANGER', false, false);
+  hero.id = 'lobby';
+  hero.isLobbyHero = true;
+  hero.root.position.set(0, 0.2, -0.3);
+  hero.root.rotation.y = Math.PI;
+  host.actors.push(hero);
+  return hero;
+}
+
+function resetMatchState(host: MatchFlowHost, config: GameConfig) {
+  clearActors(host);
+  host.onlineMode = config.online;
+  host.elapsed = 0;
+  resetMovementState(host);
   host.nextStorm = STORM_HOLD;
   host.stormRadius = stormRadiusAt(0);
   host.island?.storm.setRadius(host.stormRadius);
   host.stormDamageTimer = 0;
   host.setMapOpen(false);
-  host.health = 100;
-  host.shield = 50;
-  host.ammo = 30;
-  host.reserve = 90;
-  host.shotgunAmmo = 8;
-  host.shotgunReserve = 24;
-  host.potions = 1;
+  host.health = START_HEALTH;
+  host.shield = START_SHIELD;
+  resetAmmo(host);
   host.elims = 0;
   host.weapon = 0;
-  host.actors.forEach((actor) => host.removeActor(actor));
-  host.actors.length = 0;
-  host.peerActors.clear();
   host.matchMode = `${config.playlist.toUpperCase()} · ZERO BUILD`;
 }
 
 function spawnPlayer(host: MatchFlowHost) {
   host.player = host.characters.createActor('RANGER', false, false);
   host.player.id = host.networkId;
-  host.player.health = 100;
+  host.player.health = START_HEALTH;
   host.player.alive = true;
   host.player.root.position.set(0, 0, 0);
   host.yaw = 0;
@@ -227,38 +255,21 @@ export async function startMatchAsync(
 }
 
 export function showLobby(host: MatchFlowHost) {
-  host.pickups.forEach((p) => {
-    p.available = true;
-    p.mesh.visible = true;
-  });
-  host.actors.forEach((actor) => host.removeActor(actor));
-  host.actors.length = 0;
-  host.peerActors.clear();
+  clearActors(host);
   host.player = null;
   host.lobby = true;
   host.paused = false;
   host.setMapOpen(false);
   host.onlineMode = false;
   host.elapsed = 0;
-  host.crouchToggled = false;
-  host.crouched = false;
-  host.slideTime = 0;
-  host.moveVelocityX = 0;
-  host.moveVelocityZ = 0;
-  host.yawVelocity = 0;
-  host.stationTurnActive = false;
-  host.health = 100;
-  host.shield = 50;
+  resetMovementState(host);
+  host.health = START_HEALTH;
+  host.shield = START_SHIELD;
   host.scene.background = new THREE.Color(0x0a0f22);
   host.scene.fog = new THREE.FogExp2(0x0a0f22, 0.028);
   if (host.lobbyStage) host.lobbyStage.visible = true;
   if (host.island) host.island.group.visible = false;
-  const hero = host.characters.createActor('RANGER', false, false);
-  hero.id = 'lobby';
-  hero.isLobbyHero = true;
-  hero.root.position.set(0, 0.2, -0.3);
-  hero.root.rotation.y = Math.PI;
-  host.actors.push(hero);
+  spawnLobbyHero(host);
   host.camera.fov = 54;
   host.camera.updateProjectionMatrix();
   host.camera.position.set(0, 1.9, -4.6);

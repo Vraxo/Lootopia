@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { addBox } from '../../engine/world/collider';
+import { afterChunk, applyShaderPatch } from '../../engine/render/shaderPatch';
 import type { Collider } from '../physics';
 import { createSurfaceMaterial, GLSL_NOISE } from './surface/materials';
 import { MeshKit, place } from './surface/meshKit';
@@ -96,29 +98,29 @@ export function buildScenicRoad(group: THREE.Group) {
     key: 'road',
     normalScale: 0.9,
     extend(shader) {
-      shader.vertexShader = shader.vertexShader
-        .replace(
-          '#include <common>',
-          '#include <common>\nattribute vec2 aRoad;\nvarying vec2 vRoad;\nvarying vec2 vRoadPos;',
-        )
-        .replace(
-          '#include <begin_vertex>',
-          '#include <begin_vertex>\nvRoad = aRoad;\nvRoadPos = position.xz;',
-        );
-      shader.fragmentShader = shader.fragmentShader
-        .replace(
-          '#include <common>',
-          `#include <common>
-           varying vec2 vRoad;
+      applyShaderPatch(shader, {
+        vertex: [
+          afterChunk(
+            'common',
+            'attribute vec2 aRoad;\nvarying vec2 vRoad;\nvarying vec2 vRoadPos;',
+          ),
+          afterChunk('begin_vertex', 'vRoad = aRoad;\nvRoadPos = position.xz;'),
+        ],
+        fragment: [
+          afterChunk(
+            'common',
+            `varying vec2 vRoad;
            varying vec2 vRoadPos;
            float roadRough = 1.0;
            ${GLSL_NOISE}`,
-        )
-        .replace('#include <map_fragment>', `#include <map_fragment>\n${ROAD_FRAGMENT}`)
-        .replace(
-          '#include <roughnessmap_fragment>',
-          '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor * roadRough, 0.0, 1.0);',
-        );
+          ),
+          afterChunk('map_fragment', ROAD_FRAGMENT),
+          afterChunk(
+            'roughnessmap_fragment',
+            'roughnessFactor = clamp(roughnessFactor * roadRough, 0.0, 1.0);',
+          ),
+        ],
+      });
     },
   });
   material.polygonOffset = true;
@@ -219,16 +221,16 @@ export function buildRoadFences(group: THREE.Group, colliders: Collider[]) {
             });
           }
           const midY = (curPt.y + prevPt.y) * 0.5;
-          colliders.push({
-            kind: 'box',
-            x: (curPt.x + prevPt.x) * 0.5,
-            z: (curPt.z + prevPt.z) * 0.5,
-            halfX: 0.14,
-            halfZ: segLen * 0.5,
-            yaw: segYaw,
-            minY: midY - 0.1,
-            maxY: midY + 1.05,
-          });
+          addBox(
+            colliders,
+            (curPt.x + prevPt.x) * 0.5,
+            (curPt.z + prevPt.z) * 0.5,
+            0.14,
+            segLen * 0.5,
+            segYaw,
+            midY - 0.1,
+            midY + 1.05,
+          );
         }
       }
       prevPt = curPt;

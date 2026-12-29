@@ -1,3 +1,5 @@
+import { findEl, setHidden } from '../engine/core/dom';
+import { makeCanvas } from '../engine/render/canvasTexture';
 import { stormDepth } from './storm';
 import type { Actor } from './types';
 import { clamp } from './math';
@@ -67,9 +69,7 @@ function traceLine(c: CanvasRenderingContext2D, path: ReadonlyArray<readonly [nu
 /** Shaded relief of the ground the player really walks on, with the road and trails over it. */
 function getSurvey() {
   if (survey) return survey;
-  const relief = document.createElement('canvas');
-  relief.width = relief.height = SURVEY_SAMPLES;
-  const r = relief.getContext('2d')!;
+  const [relief, r] = makeCanvas(SURVEY_SAMPLES, SURVEY_SAMPLES);
   const image = r.createImageData(SURVEY_SAMPLES, SURVEY_SAMPLES);
   const step = (SURVEY_HALF * 2) / SURVEY_SAMPLES;
   const row = SURVEY_SAMPLES + 1;
@@ -98,9 +98,8 @@ function getSurvey() {
   }
   r.putImageData(image, 0, 0);
 
-  survey = document.createElement('canvas');
-  survey.width = survey.height = SURVEY_SIZE;
-  const c = survey.getContext('2d')!;
+  const [surveyCanvas, c] = makeCanvas(SURVEY_SIZE, SURVEY_SIZE);
+  survey = surveyCanvas;
   c.imageSmoothingQuality = 'high';
   c.drawImage(relief, 0, 0, SURVEY_SIZE, SURVEY_SIZE);
   const scale = SURVEY_SIZE / (SURVEY_HALF * 2);
@@ -210,15 +209,20 @@ function drawPlayer(view: MapView, px: number, pz: number, yaw: number) {
   c.restore();
 }
 
+// Canvas elements are resolved once: drawMap/drawMinimap run per frame.
+let mapCanvasEl: HTMLCanvasElement | null | undefined;
+let minimapCanvasEl: HTMLCanvasElement | null | undefined;
+
 export function setMapOpen(host: MinimapHost, open: boolean) {
   host.mapOpen = open;
-  document.getElementById('world-map')?.classList.toggle('hidden', !open);
+  setHidden(findEl<HTMLElement>('#world-map'), !open);
   if (open) drawMap(host);
 }
 
 /** Fullscreen island map (M): drawn from live player/storm state. */
 export function drawMap(host: MinimapHost) {
-  const canvas = document.getElementById('map-canvas') as HTMLCanvasElement | null;
+  if (mapCanvasEl === undefined) mapCanvasEl = findEl<HTMLCanvasElement>('#map-canvas');
+  const canvas = mapCanvasEl;
   const c = canvas?.getContext('2d');
   if (!canvas || !c || !host.player) return;
   const S = canvas.width;
@@ -261,7 +265,8 @@ let lastDraw = -Infinity;
 /** Corner map: the same survey, centred on the player and redrawn about 15 times a second. */
 export function drawMinimap(host: MinimapHost, now = performance.now()) {
   if (now - lastDraw < MINIMAP_INTERVAL || !host.player) return;
-  const canvas = document.getElementById('minimap-canvas') as HTMLCanvasElement | null;
+  if (minimapCanvasEl === undefined) minimapCanvasEl = findEl<HTMLCanvasElement>('#minimap-canvas');
+  const canvas = minimapCanvasEl;
   const c = canvas?.getContext('2d');
   if (!canvas || !c) return;
   lastDraw = now;

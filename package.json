@@ -16,7 +16,7 @@
     "test:multiplayer": "node scripts/multiplayer-smoke-test.mjs",
     "format": "prettier --write \"**/*.{ts,tsx,js,mjs,json,css,html,md,yml,yaml}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,json,css,html,md,yml,yaml}\"",
-    "check": "tsc --noEmit && npm run test:character && npm run test:multiplayer && npm run test:physics && vite build",
+    "check": "tsc --noEmit && npm run test:engine && npm run test:character && npm run test:multiplayer && npm run test:physics && vite build",
     "test:physics": "tsx scripts/physics-smoke-test.mts",
     "build:character": "node scripts/build-character.mjs",
     "test:character": "node scripts/build-character.mjs --check",
@@ -24,7 +24,8 @@
     "launch:desktop": "node scripts/launch-desktop.mjs",
     "electron": "npm run build && electron .",
     "electron:dev": "electron .",
-    "dist:win": "npm run build && electron-builder --win"
+    "dist:win": "npm run build && electron-builder --win",
+    "test:engine": "tsx scripts/engine-smoke-test.mts"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

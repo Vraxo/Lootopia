@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { audio } from '../audio';
+import { $$, findEl, setHidden } from '../engine/core/dom';
+import { basicMaterial } from '../engine/render/mesh';
 import type { CharacterFactory } from './characters';
 import { clamp, distance } from './math';
 import type { PhysicsWorld } from './physics';
 import type { Actor, Pickup } from './types';
+import { ammoOf, reserveOf, setAmmo, setReserve, weaponDef, type AmmoState } from './weapons';
 
-export interface CombatHost {
+export interface CombatHost extends AmmoState {
   active: boolean;
   player: Actor | null;
   actors: Actor[];
@@ -19,11 +22,6 @@ export interface CombatHost {
   aiming: boolean;
   fireHeld: boolean;
   weapon: number;
-  ammo: number;
-  reserve: number;
-  shotgunAmmo: number;
-  shotgunReserve: number;
-  potions: number;
   lastShot: number;
   elims: number;
   shield: number;
@@ -37,97 +35,79 @@ export interface CombatHost {
 
 export function selectWeapon(host: CombatHost, slot: number) {
   host.weapon = slot;
+  const def = weaponDef(slot);
   if (host.player) host.characters.setWeaponVisual(host.player, slot);
-  document
-    .querySelectorAll('.weapon-slot')
-    .forEach((el, i) => el.classList.toggle('active', i === slot));
+  $$('.weapon-slot').forEach((el, i) => el.classList.toggle('active', i === slot));
   const ammo = document.getElementById('ammo-count'),
     reserve = document.getElementById('reserve-count');
-  if (ammo)
-    ammo.textContent =
-      slot === 0
-        ? String(host.ammo)
-        : slot === 1
-          ? String(host.shotgunAmmo)
-          : slot === 2
-            ? String(host.potions)
-            : '—';
-  if (reserve)
-    reserve.textContent =
-      slot === 0 ? String(host.reserve) : slot === 1 ? String(host.shotgunReserve) : '—';
+  if (ammo) ammo.textContent = def.kind === 'empty' ? '—' : String(ammoOf(host, slot));
+  if (reserve) reserve.textContent = def.kind === 'firearm' ? String(reserveOf(host, slot)) : '—';
   // Fortnite-style selected-item readout + per-slot counts. Every
   // ammo/potion mutation funnels back through selectWeapon(), so
   // refreshing the counts here keeps the whole hotbar in sync.
-  const names = ['STRIKER AR', 'TACTICAL', 'SHIELD POTION', 'EMPTY SLOT', 'EMPTY SLOT'];
   const readoutName = document.getElementById('readout-name');
-  if (readoutName) readoutName.textContent = names[slot] ?? '';
+  if (readoutName) readoutName.textContent = def.name;
   document.getElementById('hotbar-readout')?.classList.toggle('no-reserve', slot >= 2);
-  const counts = [host.ammo, host.shotgunAmmo, host.potions];
-  document.querySelectorAll<HTMLElement>('[data-count-for]').forEach((el) => {
+  $$<HTMLElement>('[data-count-for]').forEach((el) => {
     const i = Number(el.dataset.countFor);
-    if (counts[i] !== undefined) el.textContent = String(counts[i]);
+    if (i >= 0 && i < 3) el.textContent = String(ammoOf(host, i));
   });
 }
 export function reload(host: CombatHost) {
-  if (host.weapon === 0 && host.ammo < 30 && host.reserve > 0) {
-    const amount = Math.min(30 - host.ammo, host.reserve);
-    host.ammo += amount;
-    host.reserve -= amount;
-  } else if (host.weapon === 1 && host.shotgunAmmo < 8 && host.shotgunReserve > 0) {
-    const amount = Math.min(8 - host.shotgunAmmo, host.shotgunReserve);
-    host.shotgunAmmo += amount;
-    host.shotgunReserve -= amount;
-  } else return;
+  const def = weaponDef(host.weapon);
+  if (def.kind !== 'firearm') return;
+  const loaded = ammoOf(host, host.weapon),
+    reserve = reserveOf(host, host.weapon);
+  if (loaded >= def.capacity || reserve <= 0) return;
+  const amount = Math.min(def.capacity - loaded, reserve);
+  setAmmo(host, host.weapon, loaded + amount);
+  setReserve(host, host.weapon, reserve - amount);
   if (host.player) host.characters.dipWeapon(host.player);
   host.onEvent('reload', 'RELOADED');
   selectWeapon(host, host.weapon);
 }
+// Scratch vectors for shoot(): reused across calls (shoot is never re-entered
+// mid-call, and makeMuzzle copies the vectors it is handed), so firing — even
+// a full-auto hold with a lobby full of bots — allocates nothing.
+const _eye = new THREE.Vector3();
+const _viewDirection = new THREE.Vector3();
+const _sightPoint = new THREE.Vector3();
+const _toTarget = new THREE.Vector3();
+const _muzzlePos = new THREE.Vector3();
+const _fallbackMuzzle = new THREE.Vector3();
+
 export function shoot(host: CombatHost) {
-  if (!host.active || !host.player || host.weapon >= 2) return;
+  const def = weaponDef(host.weapon);
+  if (!host.active || !host.player || def.kind !== 'firearm') return;
   const now = performance.now();
-  if (now - host.lastShot < (host.weapon === 0 ? 140 : 650)) return;
+  if (now - host.lastShot < def.fireIntervalMs) return;
   host.lastShot = now;
-  if (host.weapon === 0) {
-    if (host.ammo <= 0) {
-      host.onEvent('reload', 'OUT OF AMMO · PRESS R');
-      return;
-    }
-    host.ammo--;
-  } else {
-    if (host.shotgunAmmo <= 0) {
-      host.onEvent('reload', 'OUT OF AMMO · PRESS R');
-      return;
-    }
-    host.shotgunAmmo--;
+  const loaded = ammoOf(host, host.weapon);
+  if (loaded <= 0) {
+    host.onEvent('reload', 'OUT OF AMMO · PRESS R');
+    return;
   }
+  setAmmo(host, host.weapon, loaded - 1);
   selectWeapon(host, host.weapon);
   const origin = host.player.root.position,
-    eye = new THREE.Vector3(origin.x, origin.y + 1.08, origin.z),
-    viewDirection = host.camera.getWorldDirection(new THREE.Vector3()),
-    sightPoint = host.camera.position.clone().addScaledVector(viewDirection, 120);
+    eye = _eye.set(origin.x, origin.y + 1.08, origin.z),
+    viewDirection = host.camera.getWorldDirection(_viewDirection),
+    sightPoint = _sightPoint.copy(host.camera.position).addScaledVector(viewDirection, 120);
   host.aim.copy(sightPoint.sub(eye).normalize());
   const shotYaw = Math.atan2(host.aim.x, host.aim.z),
     shotPitch = Math.asin(clamp(host.aim.y, -1, 1)),
-    maxRange = host.weapon === 0 ? 67 : 27;
+    maxRange = def.range;
   let target: Actor | null = null;
   let best = maxRange;
   for (const actor of host.actors) {
     if (!actor.alive || actor === host.player || actor.remote) continue;
-    const toTarget = new THREE.Vector3(
-        actor.root.position.x,
-        actor.root.position.y + 1.02,
-        actor.root.position.z,
-      ).sub(eye),
+    const toTarget = _toTarget
+        .set(actor.root.position.x, actor.root.position.y + 1.02, actor.root.position.z)
+        .sub(eye),
       along = toTarget.dot(host.aim);
     if (along < 1 || along > maxRange) continue;
     const perpendicular = toTarget.addScaledVector(host.aim, -along).length();
-    const hitRadius = host.aiming
-      ? host.weapon === 0
-        ? 1.05
-        : 2.1
-      : host.weapon === 0
-        ? 1.4
-        : 2.5;
+    const hitRadius = host.aiming ? def.hitRadiusAiming : def.hitRadius;
     if (perpendicular < hitRadius && along < best) {
       best = along;
       target = actor;
@@ -140,10 +120,9 @@ export function shoot(host: CombatHost) {
     wallDist = host.physics!.raycast(eye, host.aim, best);
     if (wallDist !== null) target = null;
   }
-  const muzzlePos = new THREE.Vector3();
-  const flashPos = host.characters.getMuzzleWorld(host.player, muzzlePos)
-    ? muzzlePos
-    : new THREE.Vector3(
+  const flashPos = host.characters.getMuzzleWorld(host.player, _muzzlePos)
+    ? _muzzlePos
+    : _fallbackMuzzle.set(
         origin.x + host.aim.x * 1.2,
         origin.y + 1.25 + host.aim.y * 1.2,
         origin.z + host.aim.z * 1.2,
@@ -154,11 +133,10 @@ export function shoot(host: CombatHost) {
     : wallDist !== null
       ? Math.min(Math.max(wallDist - 0.4, 1.5), 12)
       : 12;
-  makeMuzzle(host, flashPos, host.aim, true, host.weapon === 1, 1, beamLen);
+  makeMuzzle(host, flashPos, host.aim, true, def.slot === 1, 1, beamLen);
   if (target) {
     audio.play('impact', 0.42);
-    const damage = host.weapon === 0 ? 26 : 70;
-    target.health -= damage;
+    target.health -= def.damage;
     host.onEvent('hit', '');
     if (target.health <= 0) {
       target.alive = false;
@@ -173,6 +151,55 @@ export function shoot(host: CombatHost) {
   host.networkSend?.({ type: 'shoot', yaw: shotYaw, pitch: shotPitch, weapon: host.weapon });
   host.syncHUD();
 }
+/**
+ * Muzzle flash + tracer pool, one per scene: shared geometry/materials and
+ * meshes recycled across shots. This used to allocate a sphere, a line
+ * geometry and two materials per shot and dispose them 70 ms later — a
+ * steady churn of GPU buffers and GC pressure in every firefight. Pooled
+ * objects stay in the scene graph while idle (invisible, so they cost no
+ * draw calls) and return to the pool when their flash lifetime expires;
+ * the pool only grows to the peak number of simultaneous shots. Shared
+ * geometries/materials are never disposed: they live as long as the scene.
+ */
+interface MuzzlePool {
+  flashes: THREE.Mesh[];
+  beams: THREE.Line[];
+  flashGeometry: THREE.SphereGeometry;
+  flashMaterial: THREE.MeshBasicMaterial;
+  beamMaterial: THREE.LineBasicMaterial;
+}
+
+const muzzlePools = new WeakMap<THREE.Scene, MuzzlePool>();
+const MUZZLE_LIFETIME_MS = 70;
+
+function muzzlePool(scene: THREE.Scene): MuzzlePool {
+  let pool = muzzlePools.get(scene);
+  if (!pool) {
+    pool = {
+      flashes: [],
+      beams: [],
+      flashGeometry: new THREE.SphereGeometry(0.12, 6, 6),
+      flashMaterial: basicMaterial({ color: 0xffeab0 }),
+      beamMaterial: new THREE.LineBasicMaterial({
+        color: 0xffd868,
+        transparent: true,
+        opacity: 0.5,
+      }),
+    };
+    muzzlePools.set(scene, pool);
+  }
+  return pool;
+}
+
+function retire(object: THREE.Object3D, release: () => void) {
+  setTimeout(() => {
+    object.visible = false;
+    release();
+  }, MUZZLE_LIFETIME_MS);
+}
+
+const _beamEnd = new THREE.Vector3();
+
 export function makeMuzzle(
   host: { scene: THREE.Scene },
   pos: THREE.Vector3,
@@ -183,32 +210,45 @@ export function makeMuzzle(
   length = 12,
 ) {
   if (audible) audio.playGunshot(shotgun, volume);
-  const flash = new THREE.Mesh(
-    new THREE.SphereGeometry(0.12, 6, 6),
-    new THREE.MeshBasicMaterial({ color: 0xffeab0 }),
-  );
+  const pool = muzzlePool(host.scene);
+  const flash =
+    pool.flashes.pop() ??
+    (() => {
+      const mesh = new THREE.Mesh(pool.flashGeometry, pool.flashMaterial);
+      mesh.visible = false;
+      host.scene.add(mesh);
+      return mesh;
+    })();
   flash.position.copy(pos);
-  host.scene.add(flash);
-  setTimeout(() => {
-    host.scene.remove(flash);
-    flash.geometry.dispose();
-    (flash.material as THREE.Material).dispose();
-  }, 70);
-  const end = pos.clone().addScaledVector(dir, length);
-  const geom = new THREE.BufferGeometry().setFromPoints([pos, end]);
-  const beam = new THREE.Line(
-    geom,
-    new THREE.LineBasicMaterial({ color: 0xffd868, transparent: true, opacity: 0.5 }),
-  );
-  host.scene.add(beam);
-  setTimeout(() => {
-    host.scene.remove(beam);
-    geom.dispose();
-    (beam.material as THREE.Material).dispose();
-  }, 70);
+  flash.visible = true;
+  retire(flash, () => pool.flashes.push(flash));
+
+  const beam =
+    pool.beams.pop() ??
+    (() => {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute(
+        'position',
+        new THREE.Float32BufferAttribute(6, 3).setUsage(THREE.DynamicDrawUsage),
+      );
+      const line = new THREE.Line(geometry, pool.beamMaterial);
+      // Points are rewritten per shot in world space; a computed bounding
+      // sphere would go stale, so never cull pooled beams.
+      line.frustumCulled = false;
+      line.visible = false;
+      host.scene.add(line);
+      return line;
+    })();
+  _beamEnd.copy(pos).addScaledVector(dir, length);
+  const positions = beam.geometry.getAttribute('position') as THREE.BufferAttribute;
+  positions.setXYZ(0, pos.x, pos.y, pos.z);
+  positions.setXYZ(1, _beamEnd.x, _beamEnd.y, _beamEnd.z);
+  positions.needsUpdate = true;
+  beam.visible = true;
+  retire(beam, () => pool.beams.push(beam));
 }
 export function usePotion(host: CombatHost) {
-  if (host.weapon !== 2) return;
+  if (weaponDef(host.weapon).kind !== 'consumable') return;
   if (host.potions <= 0) {
     host.onEvent('damage', 'NO SHIELD POTIONS LEFT');
     return;
@@ -223,8 +263,10 @@ export function usePotion(host: CombatHost) {
   selectWeapon(host, 0);
   host.syncHUD();
 }
-export function collectPickup(host: CombatHost) {
-  if (!host.player) return;
+
+/** Nearest available pickup within interaction range, or null. */
+function nearestPickup(host: CombatHost): Pickup | null {
+  if (!host.player) return null;
   const p = host.player.root.position;
   let chosen: Pickup | null = null,
     best = 3.1;
@@ -236,16 +278,23 @@ export function collectPickup(host: CombatHost) {
       chosen = pickup;
     }
   }
+  return chosen;
+}
+
+export function collectPickup(host: CombatHost) {
+  const chosen = nearestPickup(host);
   if (!chosen) return;
   if (chosen.kind === 'ammo') {
-    if (host.shotgunReserve >= 48) {
+    const def = weaponDef(1),
+      reserve = reserveOf(host, 1);
+    if (reserve >= def.reserveCapacity) {
       host.onEvent('damage', 'SHOTGUN AMMO IS FULL');
       return;
     }
-    host.shotgunReserve = Math.min(48, host.shotgunReserve + 12);
+    setReserve(host, 1, Math.min(def.reserveCapacity, reserve + 12));
     host.onEvent('reload', 'TACTICAL AMMO +12');
   } else {
-    if (host.potions >= 2) {
+    if (host.potions >= weaponDef(2).capacity) {
       host.onEvent('damage', 'SHIELD POUCH IS FULL');
       return;
     }
@@ -257,22 +306,16 @@ export function collectPickup(host: CombatHost) {
   selectWeapon(host, host.weapon);
   host.syncHUD();
 }
+
+// Resolved once: this runs every frame, so it must not query the DOM per frame.
+let pickupHintEl: HTMLElement | null | undefined;
+
 export function updatePickupPrompt(host: CombatHost) {
-  const hint = document.getElementById('pickup-hint');
+  if (pickupHintEl === undefined) pickupHintEl = findEl<HTMLElement>('#pickup-hint');
+  const hint = pickupHintEl;
   if (!hint) return;
-  let nearest: Pickup | null = null,
-    range = 3.1;
-  if (host.active && host.player) {
-    for (const pickup of host.pickups) {
-      if (!pickup.available) continue;
-      const d = distance(host.player.root.position, pickup.mesh.position);
-      if (d < range) {
-        range = d;
-        nearest = pickup;
-      }
-    }
-  }
-  hint.classList.toggle('hidden', !nearest);
+  const nearest = host.active && host.player ? nearestPickup(host) : null;
+  setHidden(hint, !nearest);
   if (nearest)
     hint.textContent = `E · PICK UP ${nearest.kind === 'ammo' ? 'TACTICAL AMMO' : 'SHIELD POTION'}`;
 }

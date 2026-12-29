@@ -1,3 +1,4 @@
+import { clamp01 } from '../../engine/core/math';
 import { fbm2D, meadowGrassFactor, POI_CENTERS, seaDistance, smoothstep } from './terrainHeight';
 
 /**
@@ -23,7 +24,7 @@ export function woodlandFactor(x: number, z: number) {
 export function coniferFactor(x: number, z: number) {
   const n = fbm2D(x * 0.018 - 14.2, z * 0.018 + 6.9, 2);
   const cold = smoothstep(-10, -46, z) * 0.55 + smoothstep(30, 70, x) * 0.25;
-  return Math.max(0, Math.min(1, smoothstep(0.42, 0.62, n) * 0.8 + cold));
+  return clamp01(smoothstep(0.42, 0.62, n) * 0.8 + cold);
 }
 
 /** Tall-grass drifts and seeding stalks along glade edges (0..1). */

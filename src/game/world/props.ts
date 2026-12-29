@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { addBox } from '../../engine/world/collider';
+import { radialGlowTexture } from '../../engine/render/canvasTexture';
 import type { Collider } from '../physics';
 import type { Pickup } from '../types';
 import { structureMaterials } from './structures/cottage';
@@ -20,20 +22,15 @@ const brassMat = new THREE.MeshStandardMaterial({
   vertexColors: true,
 });
 
-function createGlowTexture() {
-  const c = document.createElement('canvas');
-  c.width = 64;
-  c.height = 64;
-  const g = c.getContext('2d')!;
-  const fade = g.createRadialGradient(32, 32, 2, 32, 32, 32);
-  fade.addColorStop(0, 'rgba(255,255,255,0.85)');
-  fade.addColorStop(0.45, 'rgba(255,255,255,0.28)');
-  fade.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = fade;
-  g.fillRect(0, 0, 64, 64);
-  return new THREE.CanvasTexture(c);
-}
-const glowTexture = createGlowTexture();
+const glowTexture = radialGlowTexture(
+  64,
+  [
+    [0, 'rgba(255,255,255,0.85)'],
+    [0.45, 'rgba(255,255,255,0.28)'],
+    [1, 'rgba(255,255,255,0)'],
+  ],
+  { srgb: false, innerRadius: 2 },
+);
 
 /** Soft additive pool of light on the ground: the loot glow without a per-pixel dynamic light. */
 function createGlow(color: number, radius: number, opacity: number) {
@@ -183,16 +180,7 @@ export function makeLootChest(group: THREE.Group, colliders: Collider[], x: numb
   // Sink slightly so slopes never leave an air gap beneath a corner
   chest.position.set(x, groundY - 0.03, z);
   group.add(chest);
-  colliders.push({
-    kind: 'box',
-    x,
-    z,
-    halfX: 0.62,
-    halfZ: 0.42,
-    yaw: 0,
-    minY: groundY,
-    maxY: groundY + 0.98,
-  });
+  addBox(colliders, x, z, 0.62, 0.42, 0, groundY, groundY + 0.98);
 }
 
 /** Open ammo box with brass rounds standing in it. */

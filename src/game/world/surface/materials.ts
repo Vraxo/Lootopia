@@ -1,7 +1,13 @@
 import * as THREE from 'three';
+import {
+  afterChunk,
+  applyShaderPatch,
+  patchMaterial,
+  type ShaderObject,
+} from '../../../engine/render/shaderPatch';
 import { onSurface, type SurfaceName } from './worldTextures';
 
-export type ShaderObject = Parameters<THREE.Material['onBeforeCompile']>[0];
+export type { ShaderObject };
 
 /** Shared wind clock for every vegetation shader. */
 export const windUniforms = {
@@ -38,11 +44,14 @@ const PACKED_AO = THREE.ShaderChunk.aomap_fragment.replace(
   'texture2D( aoMap, vAoMapUv ).a',
 );
 
+const PACKED_RULES = [
+  ['#include <normal_fragment_maps>', PACKED_NORMAL],
+  ['#include <aomap_fragment>', PACKED_AO],
+] as const;
+
 /** Adapts the stock PBR shader to the packed surface layout (XXXY normals, AO in alpha). */
 export function patchPackedMaps(shader: ShaderObject) {
-  shader.fragmentShader = shader.fragmentShader
-    .replace('#include <normal_fragment_maps>', PACKED_NORMAL)
-    .replace('#include <aomap_fragment>', PACKED_AO);
+  applyShaderPatch(shader, { fragment: PACKED_RULES });
 }
 
 export interface SurfaceOptions {
@@ -70,11 +79,11 @@ export function createSurfaceMaterial(name: SurfaceName, options: SurfaceOptions
     side: options.side ?? THREE.FrontSide,
   });
   material.name = `surface:${name}`;
-  material.onBeforeCompile = (shader) => {
-    patchPackedMaps(shader);
-    options.extend?.(shader);
-  };
-  material.customProgramCacheKey = () => `surface|${options.key ?? ''}`;
+  patchMaterial(material, {
+    cacheKey: `surface|${options.key ?? ''}`,
+    fragment: PACKED_RULES,
+    extend: options.extend,
+  });
   onSurface(name, (maps) => {
     material.map = maps.albedo;
     material.normalMap = maps.normal;
@@ -92,22 +101,22 @@ export function createSurfaceMaterial(name: SurfaceName, options: SurfaceOptions
  * both test the same screen pattern, so together they always cover every pixel.
  */
 export function patchLodFade(shader: ShaderObject) {
-  shader.vertexShader = shader.vertexShader
-    .replace(
-      '#include <common>',
-      '#include <common>\nattribute float aLodFade;\nvarying float vLodFade;',
-    )
-    .replace('#include <uv_vertex>', '#include <uv_vertex>\nvLodFade = aLodFade;');
-  shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying float vLodFade;')
-    .replace(
-      '#include <clipping_planes_fragment>',
-      `#include <clipping_planes_fragment>
-       if (vLodFade > 0.001) {
-         float lodCell = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
-         if (vLodFade < 1.5 ? lodCell >= vLodFade : lodCell < vLodFade - 2.0) discard;
-       }`,
-    );
+  applyShaderPatch(shader, {
+    vertex: [
+      afterChunk('common', 'attribute float aLodFade;\nvarying float vLodFade;'),
+      afterChunk('uv_vertex', 'vLodFade = aLodFade;'),
+    ],
+    fragment: [
+      afterChunk('common', 'varying float vLodFade;'),
+      afterChunk(
+        'clipping_planes_fragment',
+        `float lodCell = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+         if (vLodFade > 0.001) {
+           if (vLodFade < 1.5 ? lodCell >= vLodFade : lodCell < vLodFade - 2.0) discard;
+         }`,
+      ),
+    ],
+  });
 }
 
 /**
@@ -122,20 +131,18 @@ const LEAF_DIRECT = /* glsl */ `
 `;
 
 export function patchLeafLighting(shader: ShaderObject, translucency: number) {
-  shader.uniforms.uTranslucent = { value: translucency };
-  shader.fragmentShader = shader.fragmentShader
-    .replace(
-      '#include <lights_physical_pars_fragment>',
-      THREE.ShaderChunk.lights_physical_pars_fragment.replace(
-        'reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',
-        `reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );
-         ${LEAF_DIRECT}`,
-      ),
-    )
-    .replace(
-      '#include <common>',
-      `#include <common>
-       uniform float uTranslucent;
-       float leafThin = 1.0;`,
-    );
+  applyShaderPatch(shader, {
+    uniforms: { uTranslucent: { value: translucency } },
+    fragment: [
+      afterChunk('common', 'uniform float uTranslucent;\nfloat leafThin = 1.0;'),
+      [
+        '#include <lights_physical_pars_fragment>',
+        THREE.ShaderChunk.lights_physical_pars_fragment.replace(
+          'reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',
+          `reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );
+           ${LEAF_DIRECT}`,
+        ),
+      ],
+    ],
+  });
 }

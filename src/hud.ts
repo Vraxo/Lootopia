@@ -1,8 +1,7 @@
 import { audio } from './audio';
+import { $ } from './engine/core/dom';
 import { STORM_HOLD } from './game/stormRules';
 import type { GameEventKind, HudState } from './game/types';
-
-const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 
 export function applyHudState(value: HudState) {
   const health = $<HTMLElement>('#health-fill'),

@@ -20,52 +20,9 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { SEA_LEVEL, terrainHeightAt, WADE_DEPTH, walkHeightAt } from './world/terrainHeight';
 
-export interface Vec3Like {
-  x: number;
-  y: number;
-  z: number;
-}
+import type { Collider, Vec3Like } from '../engine/world/collider';
 
-export type Collider =
-  | {
-      kind: 'cylinder';
-      x: number;
-      z: number;
-      r: number;
-      minY: number;
-      maxY: number;
-      /** Disabled colliders are skipped by both Rapier and the analytic fallback. */
-      enabled?: boolean;
-    }
-  | {
-      kind: 'box';
-      x: number;
-      z: number;
-      halfX: number;
-      halfZ: number;
-      /** Rotation about Y, three.js convention. */
-      yaw: number;
-      minY: number;
-      maxY: number;
-      /** Disabled colliders are skipped by both Rapier and the analytic fallback. */
-      enabled?: boolean;
-    }
-  | {
-      /** Convex solid; points and planes are relative to (x, 0, z). */
-      kind: 'hull';
-      x: number;
-      z: number;
-      /** Bounding radius about the vertical axis. */
-      r: number;
-      minY: number;
-      maxY: number;
-      /** xyz per corner. */
-      points: Float32Array;
-      /** Outward normal and constant per face: inside where n·p + c <= 0. */
-      planes: Float32Array;
-      /** Disabled colliders are skipped by both Rapier and the analytic fallback. */
-      enabled?: boolean;
-    };
+export type { Collider, Vec3Like };
 
 export interface BodyState {
   velY: number;
