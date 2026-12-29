@@ -41,6 +41,7 @@ const DOOR_OUT = 0.03; // door face offset from the wall surface
 // Wall thickness for interior surfaces and door-gapped colliders.
 const WALL_T = 0.12;
 
+
 /** Painted interior seen through the panes: curtains, lamp glow and a dark room. */
 /** Painted interior seen through the panes: curtains, lamp glow and a dark room. */
 function createWindowTexture() {
@@ -1388,34 +1389,25 @@ export function buildCottage(kit: MeshKit, colliders: Collider[], spec: CottageS
   addBox(colliders, wx(0, -d / 2), wz(0, -d / 2), w / 2, WALL_T / 2, yaw, ground, wallTop);
   // Left / right walls
   for (const s of [-1, 1])
-    addBox(
-      colliders,
-      wx((s * w) / 2, 0),
-      wz((s * w) / 2, 0),
-      WALL_T / 2,
-      d / 2,
-      yaw,
-      ground,
-      wallTop,
-    );
+    addBox(colliders, wx((s * w) / 2, 0), wz((s * w) / 2, 0), WALL_T / 2, d / 2, yaw, ground, wallTop);
   // Front wall, split around the door opening. Each segment spans from the
   // door edge to the wall corner; its centre is the midpoint of that span.
   const segC = (w + DOOR_W) / 4;
   const segHalf = (w - DOOR_W) / 4;
   for (const s of [-1, 1])
-    addBox(
-      colliders,
-      wx(s * segC, d / 2),
-      wz(s * segC, d / 2),
-      segHalf,
-      WALL_T / 2,
-      yaw,
-      ground,
-      wallTop,
-    );
+    addBox(colliders, wx(s * segC, d / 2), wz(s * segC, d / 2), segHalf, WALL_T / 2, yaw, ground, wallTop);
   // Door collider fills the gap; the door system toggles it open/closed.
   const doorColliderIndex = colliders.length;
-  addBox(colliders, wx(0, d / 2), wz(0, d / 2), DOOR_W / 2, WALL_T / 2, yaw, ground, wallTop);
+  addBox(
+    colliders,
+    wx(0, d / 2),
+    wz(0, d / 2),
+    DOOR_W / 2,
+    WALL_T / 2,
+    yaw,
+    ground,
+    wallTop,
+  );
   // Roof volume
   addCylinder(
     colliders,

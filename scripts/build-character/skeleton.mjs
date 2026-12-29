@@ -31,19 +31,10 @@ const BONE_MAP = {
   RightFoot: 'foot_r',
   RightToeBase: 'ball_r',
 };
-for (const [side, suf] of [
-  ['Left', 'l'],
-  ['Right', 'r'],
-]) {
-  for (const [finger, ual] of [
-    ['Index', 'index'],
-    ['Middle', 'middle'],
-    ['Ring', 'ring'],
-    ['Pinky', 'pinky'],
-  ]) {
+for (const [side, suf] of [['Left', 'l'], ['Right', 'r']]) {
+  for (const [finger, ual] of [['Index', 'index'], ['Middle', 'middle'], ['Ring', 'ring'], ['Pinky', 'pinky']]) {
     for (let s = 1; s <= 4; s++)
-      BONE_MAP[`${side}Hand${finger}${s}`] =
-        s <= 3 ? `${ual}_0${s}_${suf}` : `${ual}_04_leaf_${suf}`;
+      BONE_MAP[`${side}Hand${finger}${s}`] = s <= 3 ? `${ual}_0${s}_${suf}` : `${ual}_04_leaf_${suf}`;
   }
   for (let s = 1; s <= 3; s++) BONE_MAP[`${side}HandThumb${s}`] = `thumb_0${s}_${suf}`;
 }
@@ -57,10 +48,7 @@ export class SkeletonRig {
   wp = (idx) => this.worldPos[idx];
   B = (name) => this.byName.get(BONE_MAP[name] ?? name);
   toWorld = (x, y, s) =>
-    this.ORIGIN.clone()
-      .addScaledVector(this.RIGHT, x)
-      .addScaledVector(this.UP, y)
-      .addScaledVector(this.FWD, s);
+    this.ORIGIN.clone().addScaledVector(this.RIGHT, x).addScaledVector(this.UP, y).addScaledVector(this.FWD, s);
   fromWorld = (v) => {
     const d = v.clone().sub(this.ORIGIN);
     return { x: d.dot(this.RIGHT), y: d.dot(this.UP), s: d.dot(this.FWD) };
@@ -84,15 +72,11 @@ export class SkeletonRig {
       this.children[i].forEach(walk);
     };
     walk(this.json.scenes[0].nodes[0]);
-    this.restPos = this.json.nodes.map((n) =>
-      new THREE.Vector3().fromArray(n.translation ?? [0, 0, 0]),
-    );
+    this.restPos = this.json.nodes.map((n) => new THREE.Vector3().fromArray(n.translation ?? [0, 0, 0]));
     this.restQuat = this.json.nodes.map((n) =>
       n.rotation ? new THREE.Quaternion().fromArray(n.rotation) : new THREE.Quaternion(),
     );
-    this.restScale = this.json.nodes.map((n) =>
-      new THREE.Vector3().fromArray(n.scale ?? [1, 1, 1]),
-    );
+    this.restScale = this.json.nodes.map((n) => new THREE.Vector3().fromArray(n.scale ?? [1, 1, 1]));
     this.byName = new Map(this.json.nodes.map((n, i) => [n.name, i]));
     this.JOINTS = this.json.skins[0].joints;
     this.HIPS = this.B('Hips');
@@ -261,7 +245,13 @@ export class SkeletonRig {
     return Math.atan2(sin, LEFT.dot(side)) / DEG;
   }
 
-  applySpinePose({ leanDeg, yawDeg, absoluteYawDeg = null, headLeanDeg = 0, headYawDeg = 0 }) {
+  applySpinePose({
+    leanDeg,
+    yawDeg,
+    absoluteYawDeg = null,
+    headLeanDeg = 0,
+    headYawDeg = 0,
+  }) {
     if (absoluteYawDeg !== null) yawDeg = absoluteYawDeg - this.chestYawDeviation();
     const parts = [
       [this.B('Spine'), 0.22],
@@ -269,9 +259,7 @@ export class SkeletonRig {
       [this.B('Spine2'), 0.45],
     ];
     for (const [idx, w] of parts) {
-      const d = axisAngle(this.UP, yawDeg * w * DEG).multiply(
-        axisAngle(this.RIGHT, -leanDeg * w * DEG),
-      );
+      const d = axisAngle(this.UP, yawDeg * w * DEG).multiply(axisAngle(this.RIGHT, -leanDeg * w * DEG));
       this.applyWorldDelta(idx, d);
     }
     this.applyWorldDelta(
@@ -280,9 +268,7 @@ export class SkeletonRig {
     );
     this.applyWorldDelta(
       this.B('Head'),
-      axisAngle(this.UP, headYawDeg * 0.6 * DEG).multiply(
-        axisAngle(this.RIGHT, headLeanDeg * 0.4 * DEG),
-      ),
+      axisAngle(this.UP, headYawDeg * 0.6 * DEG).multiply(axisAngle(this.RIGHT, headLeanDeg * 0.4 * DEG)),
     );
   }
 
@@ -312,13 +298,7 @@ export class SkeletonRig {
   }
 
   applyClavicles({ leftDeg, rightDeg }) {
-    this.applyWorldDelta(
-      this.B('LeftShoulder'),
-      axisAngle(this.UP, this.clavicleSign.left * leftDeg * DEG),
-    );
-    this.applyWorldDelta(
-      this.B('RightShoulder'),
-      axisAngle(this.UP, this.clavicleSign.right * rightDeg * DEG),
-    );
+    this.applyWorldDelta(this.B('LeftShoulder'), axisAngle(this.UP, this.clavicleSign.left * leftDeg * DEG));
+    this.applyWorldDelta(this.B('RightShoulder'), axisAngle(this.UP, this.clavicleSign.right * rightDeg * DEG));
   }
 }

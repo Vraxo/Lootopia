@@ -4,16 +4,7 @@ import { $ } from './engine/core/dom';
 const emoteWheel = $<HTMLElement>('#emote-wheel');
 const emoteLabel = $<HTMLElement>('#emote-wheel-label');
 const emoteSegs = [...document.querySelectorAll<HTMLButtonElement>('.emote-seg')];
-const EMOTE_NAMES = [
-  'DEFAULT DANCE',
-  'LOCKED',
-  'LOCKED',
-  'LOCKED',
-  'LOCKED',
-  'LOCKED',
-  'LOCKED',
-  'LOCKED',
-];
+const EMOTE_NAMES = ['DEFAULT DANCE', 'LOCKED', 'LOCKED', 'LOCKED', 'LOCKED', 'LOCKED', 'LOCKED', 'LOCKED'];
 let emoteOpen = false;
 let emoteSelected = 0;
 let emoteVec = { x: 0, y: -1 };
@@ -30,7 +21,7 @@ function setEmoteSelection(i: number) {
 
 function steerEmoteSelection(dx: number, dy: number) {
   const ang = (Math.atan2(dy, dx) * 180) / Math.PI;
-  setEmoteSelection(Math.round(((((ang + 90) % 360) + 360) % 360) / 45));
+  setEmoteSelection(Math.round((((ang + 90) % 360) + 360) % 360 / 45));
 }
 
 function openEmoteWheel(game: IslandGame) {

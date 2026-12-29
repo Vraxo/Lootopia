@@ -28,6 +28,7 @@ import {
   type Canopy,
 } from '../vegetation/plantGeometry';
 
+
 function canopyOf(height: number, radius: number, bend = 0.5): Canopy {
   return { center: V(0, height * 0.25, 0), radius: V(radius, height, radius), height, bend };
 }
