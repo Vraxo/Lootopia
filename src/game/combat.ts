@@ -3,6 +3,7 @@ import { audio } from '../audio';
 import { $$, findEl, setHidden } from '../engine/core/dom';
 import { basicMaterial } from '../engine/render/mesh';
 import { applySlideSpread } from '../shared/slideKick';
+import { applySpread, spreadRadius } from './spread';
 import type { CharacterFactory } from './characters';
 import { clamp, distance } from './math';
 import type { PhysicsWorld } from './physics';
@@ -22,6 +23,10 @@ export interface CombatHost extends AmmoState {
   yaw: number;
   cameraPitch: number;
   aiming: boolean;
+  /** 0 = hip, 1 = fully aimed; rises over the weapon's ADS time. */
+  adsAmount: number;
+  /** Seconds left on the current reload, 0 when not reloading. */
+  reloadRemaining: number;
   fireHeld: boolean;
   weapon: number;
   lastShot: number;
@@ -37,6 +42,8 @@ export interface CombatHost extends AmmoState {
 }
 
 export function selectWeapon(host: CombatHost, slot: number) {
+  // Swapping weapons cancels a reload in progress.
+  if (slot !== host.weapon) host.reloadRemaining = 0;
   host.weapon = slot;
   const def = weaponDef(slot);
   if (host.player) host.characters.setWeaponVisual(host.player, slot);
@@ -56,19 +63,47 @@ export function selectWeapon(host: CombatHost, slot: number) {
     if (i >= 0 && i < 3) el.textContent = String(ammoOf(host, i));
   });
 }
+/** Start a timed reload. Ammo is moved into the magazine when the reload completes. */
 export function reload(host: CombatHost) {
   const def = weaponDef(host.weapon);
-  if (def.kind !== 'firearm') return;
+  if (def.kind !== 'firearm' || host.reloadRemaining > 0) return;
   const loaded = ammoOf(host, host.weapon),
     reserve = reserveOf(host, host.weapon);
   if (loaded >= def.capacity || reserve <= 0) return;
-  const amount = Math.min(def.capacity - loaded, reserve);
+  host.reloadRemaining = def.reloadTime;
+  if (host.player) host.characters.dipWeapon(host.player);
+  host.onEvent('reload', 'RELOADING');
+}
+
+function finishReload(host: CombatHost) {
+  const def = weaponDef(host.weapon);
+  const loaded = ammoOf(host, host.weapon),
+    reserve = reserveOf(host, host.weapon);
+  const amount = Math.max(0, Math.min(def.capacity - loaded, reserve));
   setAmmo(host, host.weapon, loaded + amount);
   setReserve(host, host.weapon, reserve - amount);
-  if (host.player) host.characters.dipWeapon(host.player);
   host.onEvent('reload', 'RELOADED');
   selectWeapon(host, host.weapon);
 }
+
+/** Advance the reload timer and ease ADS in and out. Call once per frame. */
+export function updateAimTimers(host: CombatHost, dt: number) {
+  if (host.reloadRemaining > 0) {
+    host.reloadRemaining = Math.max(0, host.reloadRemaining - dt);
+    if (host.reloadRemaining === 0) finishReload(host);
+  }
+  const def = weaponDef(host.weapon);
+  const target = host.aiming ? 1 : 0;
+  // Raising takes the weapon's ADS time; lowering is quick.
+  const rate =
+    target > host.adsAmount ? (def.adsTime > 0 ? 1 / def.adsTime : Infinity) : 1 / ADS_RELEASE_TIME;
+  const step = rate * dt;
+  const diff = target - host.adsAmount;
+  host.adsAmount += Math.max(-step, Math.min(step, diff));
+}
+
+/** Seconds to lower the sights again when aiming stops. */
+const ADS_RELEASE_TIME = 0.12;
 // Scratch vectors for shoot(): reused across calls (shoot is never re-entered
 // mid-call, and makeMuzzle copies the vectors it is handed), so firing — even
 // a full-auto hold with a lobby full of bots — allocates nothing.
@@ -82,6 +117,7 @@ const _fallbackMuzzle = new THREE.Vector3();
 export function shoot(host: CombatHost) {
   const def = weaponDef(host.weapon);
   if (!host.active || !host.player || def.kind !== 'firearm') return;
+  if (host.reloadRemaining > 0) return;
   const now = performance.now();
   if (now - host.lastShot < def.fireIntervalMs) return;
   host.lastShot = now;
@@ -97,6 +133,16 @@ export function shoot(host: CombatHost) {
     viewDirection = host.camera.getWorldDirection(_viewDirection),
     sightPoint = _sightPoint.copy(host.camera.position).addScaledVector(viewDirection, 120);
   host.aim.copy(sightPoint.sub(eye).normalize());
+  // Spread: tighter when aimed or crouched, wider when moving or in the air.
+  applySpread(
+    host.aim,
+    spreadRadius(def.spread, def.adsSpreadScale, {
+      adsAmount: host.adsAmount,
+      crouched: host.player.crouched,
+      moving: host.player.walk,
+      airborne: host.player.airborne,
+    }),
+  );
   // A shot fired from a slide is inaccurate: jitter the aim a little.
   if (host.player.sliding) applySlideSpread(host.aim);
   const shotYaw = Math.atan2(host.aim.x, host.aim.z),
@@ -112,7 +158,7 @@ export function shoot(host: CombatHost) {
       along = toTarget.dot(host.aim);
     if (along < 1 || along > maxRange) continue;
     const perpendicular = toTarget.addScaledVector(host.aim, -along).length();
-    const hitRadius = host.aiming ? def.hitRadiusAiming : def.hitRadius;
+    const hitRadius = host.adsAmount >= 0.5 ? def.hitRadiusAiming : def.hitRadius;
     if (perpendicular < hitRadius && along < best) {
       best = along;
       target = actor;

@@ -51,6 +51,9 @@ export interface MatchFlowHost extends AmmoState {
   yaw: number;
   cameraPitch: number;
   aiming: boolean;
+  aimHeld: boolean;
+  adsAmount: number;
+  reloadRemaining: number;
   cameraDistance: number;
   cameraLookTarget: THREE.Vector3;
   cameraInitialized: boolean;
@@ -166,6 +169,9 @@ function resetMatchState(host: MatchFlowHost, config: GameConfig) {
   host.health = START_HEALTH;
   host.shield = START_SHIELD;
   resetAmmo(host);
+  host.aimHeld = false;
+  host.adsAmount = 0;
+  host.reloadRemaining = 0;
   host.elims = 0;
   host.weapon = 0;
   host.matchMode = `${config.playlist.toUpperCase()} · ZERO BUILD`;
