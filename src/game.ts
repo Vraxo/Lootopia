@@ -42,6 +42,7 @@ import {
   shoot as shootImpl,
   updatePickupPrompt,
   usePotion as usePotionImpl,
+  updateAimTimers,
 } from './game/combat';
 import {
   applyRemoteDamage as applyRemoteDamageImpl,
@@ -130,6 +131,12 @@ export class IslandGame {
   private lookSensitivity = FORTNITE_BASE_SENS * FORTNITE_YAW_DEG_PER_COUNT;
   readonly cameraDistance = 3.4;
   aiming = false;
+  /** Right mouse button held: ADS engages whenever the state allows it (see movement). */
+  aimHeld = false;
+  /** 0 = hip, 1 = fully aimed; eases over the weapon's ADS time. */
+  adsAmount = 0;
+  /** Seconds left on the current reload, 0 when not reloading. */
+  reloadRemaining = 0;
   emoteWheelOpen = false;
   onEmoteWheelMove: ((dx: number, dy: number) => void) | null = null;
   crouched = false;
@@ -561,7 +568,7 @@ export class IslandGame {
       const fovScale = this.camera.fov / FORTNITE_BASE_FOV;
       const sensitivity =
         this.lookSensitivity *
-        (this.aiming ? FORTNITE_TARGETING_SENS : 1) *
+        (1 + (FORTNITE_TARGETING_SENS - 1) * this.adsAmount) *
         fovScale *
         (Math.PI / 180);
       // Mouse movement describes camera motion, opposite the direction the world moves.
@@ -592,12 +599,12 @@ export class IslandGame {
     }
     if (e.button === 2) {
       if (this.weapon === 2) this.usePotion();
-      else if (this.weapon < 2) this.aiming = true;
+      else if (this.weapon < 2) this.aimHeld = true;
     }
   };
   private onMouseUp = (e: MouseEvent) => {
     if (e.button === 0) this.fireHeld = false;
-    if (e.button === 2) this.aiming = false;
+    if (e.button === 2) this.aimHeld = false;
   };
   private onWheel = (e: WheelEvent) => {
     if (!this.active || this.paused || this.emoteWheelOpen || e.deltaY === 0) return;
@@ -761,6 +768,7 @@ export class IslandGame {
       });
       separateActors(this);
       updateStorm(this, dt);
+      updateAimTimers(this, dt);
       if (this.fireHeld) this.shoot();
       this.actors.forEach((a) => {
         if (!a.remote) this.characters.tickActor(a, dt);

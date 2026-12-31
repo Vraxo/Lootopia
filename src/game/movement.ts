@@ -7,6 +7,8 @@ import { SLIDE, slideEntryVelocity, stepSlide } from './slide';
 
 export interface MovementHost {
   player: Actor | null;
+  aimHeld: boolean;
+  reloadRemaining: number;
   keys: Set<string>;
   yaw: number;
   cameraPitch: number;
@@ -46,6 +48,10 @@ export function movePlayer(host: MovementHost, dt: number) {
   // aiming slows you to a walk. ADS takes priority over sprint:
   // pressing ADS while sprinting stops the sprint and drops to the
   // ADS-walk tier. Sliding still cancels ADS.
+  // ADS needs a firearm, a grounded player and no reload in progress; holding the button
+  // resumes it on landing.
+  host.aiming =
+    host.aimHeld && host.weapon < 2 && host.reloadRemaining <= 0 && host.player.grounded;
   const sprinting = shiftHeld && (x !== 0 || z !== 0) && !crouched && !host.aiming;
   if (sliding) host.aiming = false;
   // Water drags once it is over the knees.

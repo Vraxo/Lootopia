@@ -25,6 +25,8 @@ export interface CameraHost {
   yaw: number;
   cameraPitch: number;
   aiming: boolean;
+  /** 0 = hip, 1 = fully aimed; eases the boom and shoulder between the two framings. */
+  adsAmount: number;
   crouched: boolean;
   cameraDistance: number;
   cameraLookTarget: THREE.Vector3;
@@ -92,11 +94,12 @@ export function updateFollowCamera(host: CameraHost, dt: number) {
     host.cameraPosVel.z = 0;
   }
 
-  const cameraDistance = host.aiming ? 2.35 : host.cameraDistance;
+  const ads = host.adsAmount;
+  const cameraDistance = THREE.MathUtils.lerp(host.cameraDistance, 2.35, ads);
   // Negative: the camera sits over the player's right shoulder so the
   // character renders to the LEFT of the crosshair. (`right` above is
   // screen-left in this yaw convention — forward is +Z at yaw 0.)
-  const shoulder = host.aiming ? -0.9 : -0.78;
+  const shoulder = THREE.MathUtils.lerp(-0.78, -0.9, ads);
   // The boom is tested against the world (walls, doors, roofs, terrain) from the
   // pivot outwards and pulled in short of the first hit, like Fortnite's boom arm.
   const boom = new THREE.Vector3()
@@ -120,7 +123,7 @@ export function updateFollowCamera(host: CameraHost, dt: number) {
   }
   const cameraPosition = host.cameraLookTarget.clone().addScaledVector(boom, host.cameraBoomScale);
   const lookTarget = host.cameraLookTarget.clone().addScaledVector(direction, 20);
-  lookTarget.y += host.aiming ? 0.08 : 0.22;
+  lookTarget.y += THREE.MathUtils.lerp(0.22, 0.08, ads);
 
   cameraPosition.y = Math.max(
     cameraPosition.y,

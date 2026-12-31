@@ -24,6 +24,14 @@ export interface WeaponDef {
   range: number;
   hitRadius: number;
   hitRadiusAiming: number;
+  /** Hip-fire spread cone half-angle (radians), before stance and motion. */
+  spread: number;
+  /** Spread multiplier at full ADS (1 = ADS does not tighten this weapon). */
+  adsSpreadScale: number;
+  /** Seconds to raise the weapon to full ADS. */
+  adsTime: number;
+  /** Seconds a reload takes; firing and ADS are blocked meanwhile. */
+  reloadTime: number;
 }
 
 const EMPTY_WEAPON: WeaponDef = {
@@ -39,6 +47,10 @@ const EMPTY_WEAPON: WeaponDef = {
   range: 0,
   hitRadius: 0,
   hitRadiusAiming: 0,
+  spread: 0,
+  adsSpreadScale: 1,
+  adsTime: 0,
+  reloadTime: 0,
 };
 
 export const WEAPON_DEFS: ReadonlyArray<WeaponDef> = [
@@ -55,6 +67,10 @@ export const WEAPON_DEFS: ReadonlyArray<WeaponDef> = [
     range: 67,
     hitRadius: 1.4,
     hitRadiusAiming: 1.05,
+    spread: 0.03,
+    adsSpreadScale: 0.35,
+    adsTime: 0.22,
+    reloadTime: 2.6,
   },
   {
     slot: 1,
@@ -69,6 +85,10 @@ export const WEAPON_DEFS: ReadonlyArray<WeaponDef> = [
     range: 27,
     hitRadius: 2.5,
     hitRadiusAiming: 2.1,
+    spread: 0.06,
+    adsSpreadScale: 0.5,
+    adsTime: 0.3,
+    reloadTime: 2.0,
   },
   {
     slot: 2,
@@ -83,6 +103,10 @@ export const WEAPON_DEFS: ReadonlyArray<WeaponDef> = [
     range: 0,
     hitRadius: 0,
     hitRadiusAiming: 0,
+    spread: 0,
+    adsSpreadScale: 1,
+    adsTime: 0,
+    reloadTime: 0,
   },
   { ...EMPTY_WEAPON, slot: 3, name: 'EMPTY SLOT' },
   { ...EMPTY_WEAPON, slot: 4, name: 'EMPTY SLOT' },
