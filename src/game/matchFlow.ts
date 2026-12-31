@@ -54,6 +54,7 @@ export interface MatchFlowHost extends AmmoState {
   cameraDistance: number;
   cameraLookTarget: THREE.Vector3;
   cameraInitialized: boolean;
+  cameraBoomScale: number;
   cameraPosVel: { x: number; y: number; z: number };
   cameraLookVel: { x: number; y: number; z: number };
   yawVelocity: number;
