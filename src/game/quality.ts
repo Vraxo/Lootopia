@@ -34,7 +34,6 @@ export class QualityGovernor {
   private elapsed = 0;
   private step = 0;
   private calmWindows = 0;
-  private upgradesLeft = 2;
   /** Last window's median frame time (ms), for the debug readout. */
   lastMedian = 0;
 
@@ -68,10 +67,9 @@ export class QualityGovernor {
     if (median > SLOW_MS && this.step < STEPS.length - 1) {
       this.calmWindows = 0;
       this.apply(this.step + 1);
-    } else if (median < FAST_MS && this.step > 0 && this.upgradesLeft > 0) {
+    } else if (median < FAST_MS && this.step > 0) {
       if (++this.calmWindows < 8) return;
       this.calmWindows = 0;
-      this.upgradesLeft--;
       this.apply(this.step - 1);
     } else {
       this.calmWindows = 0;
