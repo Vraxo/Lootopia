@@ -1,10 +1,26 @@
 import * as THREE from 'three';
+import type { PhysicsWorld } from './physics';
 import type { Actor } from './types';
 import { SEA_LEVEL, terrainHeightAt } from './world/terrainHeight';
 import { expDamp, smoothDampVec3 } from './math';
 
+/** The part of the physics world the camera needs to test its boom against walls. */
+export type BoomRaycaster = Pick<PhysicsWorld, 'raycast'>;
+
+/** Closest the boom may get to the pivot when a wall blocks it (metres). */
+const MIN_BOOM = 0.6;
+/** Gap kept between the camera and the surface that blocks it (metres). */
+const BOOM_MARGIN = 0.2;
+/** Pull-in rate: the boom snaps in quickly so the camera never sits past a wall. */
+const PULL_IN_RATE = 30;
+/** Recovery rate: the boom returns slowly, so doorways don't make the camera bounce. */
+const PULL_OUT_RATE = 3;
+
 export interface CameraHost {
   camera: THREE.PerspectiveCamera;
+  physics: BoomRaycaster | null;
+  /** Fraction of the full boom currently extended (1 = unobstructed). */
+  cameraBoomScale: number;
   player: Actor | null;
   yaw: number;
   cameraPitch: number;
@@ -60,6 +76,7 @@ export function updateFollowCamera(host: CameraHost, dt: number) {
     host.cameraLookVel.x = 0;
     host.cameraLookVel.y = 0;
     host.cameraLookVel.z = 0;
+    host.cameraBoomScale = 1;
     host.cameraInitialized = true;
   } else {
     const smoothFocus = smoothDampVec3(
@@ -80,10 +97,28 @@ export function updateFollowCamera(host: CameraHost, dt: number) {
   // character renders to the LEFT of the crosshair. (`right` above is
   // screen-left in this yaw convention — forward is +Z at yaw 0.)
   const shoulder = host.aiming ? -0.9 : -0.78;
-  const cameraPosition = host.cameraLookTarget
-    .clone()
+  // The boom is tested against the world (walls, doors, roofs, terrain) from the
+  // pivot outwards and pulled in short of the first hit, like Fortnite's boom arm.
+  const boom = new THREE.Vector3()
     .addScaledVector(direction, -cameraDistance)
     .addScaledVector(right, shoulder);
+  const boomLength = boom.length();
+  let wantScale = 1;
+  if (host.physics) {
+    const hit = host.physics.raycast(
+      host.cameraLookTarget,
+      boom.clone().divideScalar(boomLength),
+      boomLength,
+    );
+    if (hit !== null) wantScale = Math.min(1, Math.max(MIN_BOOM, hit - BOOM_MARGIN) / boomLength);
+  }
+  if (wantScale < host.cameraBoomScale) {
+    host.cameraBoomScale += (wantScale - host.cameraBoomScale) * expDamp(PULL_IN_RATE, dt);
+    host.cameraBoomScale = Math.min(host.cameraBoomScale, wantScale);
+  } else {
+    host.cameraBoomScale += (wantScale - host.cameraBoomScale) * expDamp(PULL_OUT_RATE, dt);
+  }
+  const cameraPosition = host.cameraLookTarget.clone().addScaledVector(boom, host.cameraBoomScale);
   const lookTarget = host.cameraLookTarget.clone().addScaledVector(direction, 20);
   lookTarget.y += host.aiming ? 0.08 : 0.22;
 

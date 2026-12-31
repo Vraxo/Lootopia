@@ -115,6 +115,8 @@ export class IslandGame {
   /** Velocity state for the critically-damped camera look-target follow. */
   readonly cameraLookVel = { x: 0, y: 0, z: 0 };
   cameraInitialized = false;
+  /** Fraction of the camera boom currently extended (see cameraRig). */
+  cameraBoomScale = 1;
   player: Actor | null = null;
   active = false;
   lobby = true;
