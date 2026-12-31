@@ -507,6 +507,22 @@ export class IslandGame {
     addEventListener('mouseup', this.onMouseUp);
     this.renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
   }
+  /** F3 debug readout of the quality governor; null while hidden. */
+  private qualityReadout: HTMLElement | null = null;
+  private qualityReadoutClock = 0;
+  private updateQualityReadout(dt: number) {
+    if (!this.qualityReadout) return;
+    this.qualityReadoutClock += dt;
+    if (this.qualityReadoutClock < 0.5) return;
+    this.qualityReadoutClock = 0;
+    const q = this.quality?.info;
+    if (!q) return;
+    this.qualityReadout.textContent =
+      `quality step ${q.step}/${q.of}\n` +
+      `pixel ratio ${q.pixelRatio.toFixed(2)} (device ${devicePixelRatio})\n` +
+      `msaa ${q.msaa}x  lod ${q.lod}\n` +
+      `median frame ${q.medianMs.toFixed(1)} ms`;
+  }
   private onKeyDown = (e: KeyboardEvent) => {
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code))
       e.preventDefault();
@@ -514,6 +530,20 @@ export class IslandGame {
     this.keys.add(e.code);
     if (e.repeat) return;
     if (e.code === 'KeyR' && this.active) this.reload();
+    if (e.code === 'F3') {
+      if (this.qualityReadout) {
+        this.qualityReadout.remove();
+        this.qualityReadout = null;
+      } else {
+        const el = document.createElement('pre');
+        el.style.cssText =
+          'position:fixed;left:8px;top:8px;margin:0;padding:6px 8px;background:rgba(0,0,0,.6);color:#9f9;font:12px monospace;z-index:9999;pointer-events:none';
+        document.body.appendChild(el);
+        this.qualityReadout = el;
+        this.qualityReadoutClock = 1;
+      }
+      e.preventDefault();
+    }
     if (e.code === 'Digit1') this.selectWeapon(0);
     if (e.code === 'Digit2') this.selectWeapon(1);
     if (e.code === 'Digit3') this.selectWeapon(2);
@@ -737,6 +767,7 @@ export class IslandGame {
     const delta = this.clock.getDelta();
     const dt = Math.min(delta, 0.05);
     if (this.active && !document.hidden) this.quality?.sample(delta * 1000);
+    this.updateQualityReadout(delta);
     this.pickups.forEach((pickup) => {
       if (pickup.available) {
         pickup.mesh.position.y =

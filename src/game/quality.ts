@@ -35,6 +35,8 @@ export class QualityGovernor {
   private step = 0;
   private calmWindows = 0;
   private upgradesLeft = 2;
+  /** Last window's median frame time (ms), for the debug readout. */
+  lastMedian = 0;
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
@@ -60,6 +62,7 @@ export class QualityGovernor {
     const frames = this.times.length;
     if (frames < WINDOW && (frames < MIN_FRAMES || this.elapsed < WINDOW_MS)) return;
     const median = this.times.sort((a, b) => a - b)[frames >> 1];
+    this.lastMedian = median;
     this.times.length = 0;
     this.elapsed = 0;
     if (median > SLOW_MS && this.step < STEPS.length - 1) {
@@ -75,9 +78,25 @@ export class QualityGovernor {
     }
   }
 
+  /** Current step and its settings, for the F3 readout. */
+  get info() {
+    const { lod, msaa } = STEPS[this.step];
+    return {
+      step: this.step,
+      of: STEPS.length - 1,
+      pixelRatio: this.pixelRatio,
+      msaa: this.composer ? Math.min(msaa, this.renderer.capabilities.maxSamples) : 0,
+      lod,
+      medianMs: this.lastMedian,
+    };
+  }
+
   private apply(step: number) {
     this.step = step;
     const { lod, msaa } = STEPS[step];
+    console.info(
+      `[Lootopia] quality step ${step}: pixelRatio ${Math.min(devicePixelRatio, STEPS[step].pixelRatio)}, msaa ${msaa}, lod ${lod}`,
+    );
     this.vegetation.lodScale = lod;
     this.vegetation.invalidate();
     if (this.composer) {
