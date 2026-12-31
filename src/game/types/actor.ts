@@ -30,6 +30,31 @@ export interface Pickup {
   kind: 'ammo' | 'shield';
   available: boolean;
   phase: number;
+  /** Spawned by an opened chest; removed (not revived) when the match resets. */
+  transient?: boolean;
+}
+
+/** An item in flight from an opened chest, landing at `to`. */
+export interface ChestLaunch {
+  pickup: Pickup;
+  from: THREE.Vector3;
+  to: THREE.Vector3;
+  /** Seconds after the chest starts opening before this item leaves the chest. */
+  delay: number;
+}
+
+export interface LootChest {
+  x: number;
+  z: number;
+  root: THREE.Group;
+  lid: THREE.Group;
+  glow: THREE.Object3D;
+  /** Group the chest and its spawned loot live in. */
+  parent: THREE.Group;
+  pickups: Pickup[];
+  state: 'closed' | 'opening' | 'opened';
+  elapsed: number;
+  launches: ChestLaunch[];
 }
 
 export interface Actor {

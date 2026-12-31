@@ -3,7 +3,7 @@ import { AmbientEngine } from './audio/ambient';
 import { playGunshot, playSlide, playStep } from './audio/synth';
 import type { Surface } from './audio/surface';
 
-type SoundName = 'click' | 'confirm' | 'back' | 'impact' | 'wood';
+type SoundName = 'click' | 'confirm' | 'back' | 'impact' | 'wood' | 'chest';
 
 class AudioBus {
   private context: AudioContext | null = null;
@@ -19,6 +19,7 @@ class AudioBus {
     back: 'back_001.wav',
     impact: 'impact_metal_medium_000.ogg',
     wood: 'impact_wood_heavy_000.ogg',
+    chest: 'chest.mp3',
   };
 
   get ctx(): AudioContext | null {

@@ -6,6 +6,7 @@ import { CharacterFactory } from './game/characters';
 import { createPostPipeline } from './game/post';
 import { QualityGovernor } from './game/quality';
 import { IslandWorld } from './game/world';
+import { updateLootChests } from './game/chests';
 import { createWorldAssetLoader, type WorldAssetLoader } from './game/world/assetLoader';
 import { createIslandCsm, type IslandCsmController } from './game/world/csm';
 import {
@@ -58,6 +59,7 @@ import {
   type GameConfig,
   type HudCallback,
   type NetworkPeer,
+  type LootChest,
   type Pickup,
 } from './game/types';
 export type { GameConfig, NetworkPeer, Playlist } from './game/types';
@@ -104,6 +106,7 @@ export class IslandGame {
   private readonly colliders: Collider[] = [];
   physics: PhysicsWorld | null = null;
   readonly pickups: Pickup[] = [];
+  readonly chests: LootChest[] = [];
   readonly keys = new Set<string>();
   readonly aim = new THREE.Vector3(0, 0, 1);
   readonly cameraLookTarget = new THREE.Vector3();
@@ -202,7 +205,7 @@ export class IslandGame {
       console.warn('[Lootopia] Post-processing unavailable, falling back to direct render.', err);
       this.renderer.toneMapping = THREE.AgXToneMapping;
     }
-    this.island = new IslandWorld(this.scene, this.colliders, this.pickups);
+    this.island = new IslandWorld(this.scene, this.colliders, this.pickups, this.chests);
     this.island.buildIsland();
     this.quality = new QualityGovernor(
       this.renderer,
@@ -732,6 +735,7 @@ export class IslandGame {
         pickup.mesh.rotation.y += dt * 0.7;
       }
     });
+    updateLootChests(this.chests, dt);
     if (this.mapOpen) drawMap(this);
     if (this.active) drawMinimap(this);
     updatePickupPrompt(this);
