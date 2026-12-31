@@ -41,7 +41,6 @@ const DOOR_OUT = 0.03; // door face offset from the wall surface
 // Wall thickness for interior surfaces and door-gapped colliders.
 const WALL_T = 0.12;
 
-
 /** Painted interior seen through the panes: curtains, lamp glow and a dark room. */
 /** Painted interior seen through the panes: curtains, lamp glow and a dark room. */
 function createWindowTexture() {
@@ -124,12 +123,24 @@ interface Wall {
   matrix: THREE.Matrix4;
   width: number;
   gable: boolean;
+  /** For a front panel beside the doorway: which local side (-1 left, +1 right) faces the door. */
+  doorSide?: -1 | 1;
 }
 
 function buildWalls(kit: MeshKit, spec: CottageSpec, body: THREE.Matrix4, rng: () => number) {
   const { w, h, d } = spec;
+  // The front wall is two panels either side of the doorway; a lintel closes the top.
+  const frontMatrix = place(0, BASE, d / 2, 0, 0, 0, body);
+  const panelW = (w - DOOR_W) / 2;
+  const panelX = DOOR_W / 2 + panelW / 2;
+  const frontPanels: Wall[] = [-1, 1].map((s) => ({
+    matrix: place(s * panelX, 0, 0, 0, 0, 0, frontMatrix),
+    width: panelW,
+    gable: false,
+    doorSide: s === -1 ? 1 : -1,
+  }));
   const walls: Wall[] = [
-    { matrix: place(0, BASE, d / 2, 0, 0, 0, body), width: w, gable: false },
+    ...frontPanels,
     { matrix: place(0, BASE, -d / 2, 0, Math.PI, 0, body), width: w, gable: false },
     { matrix: place(w / 2, BASE, 0, 0, Math.PI / 2, 0, body), width: d, gable: true },
     { matrix: place(-w / 2, BASE, 0, 0, -Math.PI / 2, 0, body), width: d, gable: true },
@@ -177,14 +188,17 @@ function buildWalls(kit: MeshKit, spec: CottageSpec, body: THREE.Matrix4, rng: (
         const half = halfAt(wall, y + r * 0.6);
         if (half < 0.3) break;
         const over = y < h ? 0.2 : 0;
+        // No overhang into the doorway: that side ends at the door jamb.
+        const overL = wall.doorSide === -1 ? 0 : over;
+        const overR = wall.doorSide === 1 ? 0 : over;
         const k = 0.86 + rng() * 0.24;
         kit.log(
           'wood',
           r,
           r * 0.95,
-          (half + over) * 2,
+          half * 2 + overL + overR,
           place(
-            -(half + over),
+            -(half + overL),
             y + (wall.gable ? r * 0.87 : 0),
             -0.05,
             0,
@@ -314,6 +328,17 @@ function buildWalls(kit: MeshKit, spec: CottageSpec, body: THREE.Matrix4, rng: (
       );
     }
   }
+  // Lintel: closes the wall above the doorway so the opening reads as a real doorway.
+  const lintelKey = spec.style === 'stone' ? 'stone' : spec.style === 'log' ? 'wood' : 'paint';
+  kit.box(
+    lintelKey,
+    w,
+    h - (DOOR_H - 0.02),
+    0.04,
+    place(0, DOOR_H - 0.02 + (h - (DOOR_H - 0.02)) / 2, 0.02, 0, 0, 0, frontMatrix),
+    { bevel: 0, color: spec.wall.clone() },
+  );
+
   if (spec.style !== 'log') {
     // Corner boards (or quoins), frieze and skirt tie the walls together
     for (const sx of [-1, 1]) {
@@ -1389,25 +1414,34 @@ export function buildCottage(kit: MeshKit, colliders: Collider[], spec: CottageS
   addBox(colliders, wx(0, -d / 2), wz(0, -d / 2), w / 2, WALL_T / 2, yaw, ground, wallTop);
   // Left / right walls
   for (const s of [-1, 1])
-    addBox(colliders, wx((s * w) / 2, 0), wz((s * w) / 2, 0), WALL_T / 2, d / 2, yaw, ground, wallTop);
+    addBox(
+      colliders,
+      wx((s * w) / 2, 0),
+      wz((s * w) / 2, 0),
+      WALL_T / 2,
+      d / 2,
+      yaw,
+      ground,
+      wallTop,
+    );
   // Front wall, split around the door opening. Each segment spans from the
   // door edge to the wall corner; its centre is the midpoint of that span.
   const segC = (w + DOOR_W) / 4;
   const segHalf = (w - DOOR_W) / 4;
   for (const s of [-1, 1])
-    addBox(colliders, wx(s * segC, d / 2), wz(s * segC, d / 2), segHalf, WALL_T / 2, yaw, ground, wallTop);
+    addBox(
+      colliders,
+      wx(s * segC, d / 2),
+      wz(s * segC, d / 2),
+      segHalf,
+      WALL_T / 2,
+      yaw,
+      ground,
+      wallTop,
+    );
   // Door collider fills the gap; the door system toggles it open/closed.
   const doorColliderIndex = colliders.length;
-  addBox(
-    colliders,
-    wx(0, d / 2),
-    wz(0, d / 2),
-    DOOR_W / 2,
-    WALL_T / 2,
-    yaw,
-    ground,
-    wallTop,
-  );
+  addBox(colliders, wx(0, d / 2), wz(0, d / 2), DOOR_W / 2, WALL_T / 2, yaw, ground, wallTop);
   // Roof volume
   addCylinder(
     colliders,
