@@ -1442,6 +1442,20 @@ export function buildCottage(kit: MeshKit, colliders: Collider[], spec: CottageS
   // Door collider fills the gap; the door system toggles it open/closed.
   const doorColliderIndex = colliders.length;
   addBox(colliders, wx(0, d / 2), wz(0, d / 2), DOOR_W / 2, WALL_T / 2, yaw, ground, wallTop);
+  // Porch: deck, the two front steps and the corner posts are solid, so characters
+  // stand on the boards and step up onto them instead of walking through them.
+  // Heights match buildPorch: deck top at BASE - 0.03, step treads at 0.165.
+  const porchDepth = 1.42;
+  const porchWidth = w * 0.66;
+  const porchFront = d / 2 + porchDepth;
+  const deckTop = BASE - 0.03;
+  const porchBox = (lx: number, lz: number, halfX: number, halfZ: number, top: number) =>
+    addBox(colliders, wx(lx, lz), wz(lx, lz), halfX, halfZ, yaw, ground, ground + top);
+  porchBox(0, d / 2 + porchDepth / 2, porchWidth / 2, porchDepth / 2, deckTop);
+  for (let i = 0; i < 2; i++) porchBox(0, porchFront + 0.1 + i * 0.165, 0.65, 0.0775, 0.165);
+  for (const s of [-1, 1])
+    porchBox(s * (porchWidth / 2 - 0.09), porchFront - 0.12, 0.065, 0.065, BASE + 2.1 + 0.02);
+
   // Roof volume
   addCylinder(
     colliders,
