@@ -9,12 +9,7 @@ import { IslandWorld } from './game/world';
 import { updateLootChests } from './game/chests';
 import { createWorldAssetLoader, type WorldAssetLoader } from './game/world/assetLoader';
 import { createIslandCsm, type IslandCsmController } from './game/world/csm';
-import {
-  buildSkyEnvironment,
-  HAZE_COLOR,
-  HAZE_DENSITY,
-  ISLAND_ENV_INTENSITY,
-} from './game/world/sky';
+import { buildSkyEnvironment, ISLAND_ENV_INTENSITY } from './game/world/sky';
 import { loadWorldTextures } from './game/world/surface/worldTextures';
 import { PhysicsWorld, type Collider } from './game/physics';
 import { buildLobbyStage } from './game/lobby-stage';
@@ -29,13 +24,18 @@ import {
   startMatchAsync,
   type MatchLoadProgress,
 } from './game/matchFlow';
-import { findEl, setHidden } from './engine/core/dom';
 import { weaponDef } from './game/weapons';
-import { ammoOf, reserveOf } from './game/weaponAmmo';
 import { yieldToUI } from './game/loadingScreen';
+import {
+  enterBenchmark as enterBenchmarkImpl,
+  faceBillboards as faceBillboardsImpl,
+  renderBenchmarkFrame as renderBenchmarkFrameImpl,
+  sweepViews as sweepViewsImpl,
+  syncBenchmarkView as syncBenchmarkViewImpl,
+} from './game/benchmarkMode';
 import { endSlide, movePlayer } from './game/movement';
 import { clamp } from './game/math';
-import { drawMap, drawMinimap, placeNameAt, setMapOpen as setMapOpenImpl } from './game/minimap';
+import { drawMap, drawMinimap, setMapOpen as setMapOpenImpl } from './game/minimap';
 import {
   collectPickup as collectPickupImpl,
   reload as reloadImpl,
@@ -53,6 +53,17 @@ import {
   tickPeers,
 } from './game/peers';
 import { stormDepth, updateStorm } from './game/storm';
+import {
+  finishMatch,
+  syncHUD as syncHUDImpl,
+  updateElimUI as updateElimUIImpl,
+} from './game/hudSync';
+import {
+  toggleNearestDoor as toggleNearestDoorImpl,
+  updateDoorPrompt as updateDoorPromptImpl,
+  updateShoulderBash as updateShoulderBashImpl,
+} from './game/doors';
+import { GameInput } from './game/input';
 import { STORM_HOLD, STORM_START_RADIUS } from './game/stormRules';
 import {
   START_HEALTH,
@@ -80,29 +91,23 @@ const FORTNITE_YAW_DEG_PER_COUNT = 0.5555;
 // Slider 1.0 ≡ Fortnite 28.9% — the value that preserves the legacy
 // 0.0028 rad/count feel exactly (0.289 × 0.5555° ≈ 0.1605°/count).
 const FORTNITE_BASE_SENS = 0.289;
-const FORTNITE_TARGETING_SENS = 0.55;
-const FORTNITE_BASE_FOV = 50.6; // 80° horizontal at 16:9, expressed as vertical FOV
-const FORTNITE_PITCH_LIMIT = 1.4; // rad — ≈ ±80°, Fortnite's gameplay pitch range
-/** Directions swept behind the loading screen (evenly spaced around the compass). */
-const SWEEP_YAW_STEPS = 8;
-/** Pitch offset (rad) for the extra up and down views swept at the spawn heading. */
-const SWEEP_PITCH = 0.42;
 
 export class IslandGame {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 1000);
   readonly renderer: THREE.WebGLRenderer;
-  private composer: EffectComposer | null = null;
-  private aoPass: N8AOPostPass | null = null;
-  private quality: QualityGovernor | null = null;
-  private benchmarkView: string | null = null;
-  private readonly billboards: THREE.Object3D[] = [];
+  composer: EffectComposer | null = null;
+  aoPass: N8AOPostPass | null = null;
+  quality: QualityGovernor | null = null;
+  benchmarkView: string | null = null;
+  readonly billboards: THREE.Object3D[] = [];
   private skyEnv: THREE.Texture | null = null;
-  private csm: IslandCsmController | null = null;
+  csm: IslandCsmController | null = null;
   private worldAssets: WorldAssetLoader | null = null;
   /** Resolves once textures and image-based lighting are in place. */
   worldReady: Promise<void> = Promise.resolve();
   private readonly clock = new THREE.Clock();
+  private readonly input = new GameInput(this);
   readonly characters: CharacterFactory;
   readonly actors: Actor[] = [];
   private readonly colliders: Collider[] = [];
@@ -123,13 +128,11 @@ export class IslandGame {
   active = false;
   lobby = true;
   private disposed = false;
-  /** Cached door prompt element (resolved on first use; updateDoorPrompt runs per frame). */
-  private doorHintEl: HTMLElement | null | undefined;
   fireHeld = false;
   yaw = 0;
   cameraPitch = 0.18;
   /** Fortnite look sensitivity in degrees per mouse count (yaw 0.5555°/count × slider). */
-  private lookSensitivity = FORTNITE_BASE_SENS * FORTNITE_YAW_DEG_PER_COUNT;
+  lookSensitivity = FORTNITE_BASE_SENS * FORTNITE_YAW_DEG_PER_COUNT;
   readonly cameraDistance = 3.4;
   aiming = false;
   /** Right mouse button held: ADS engages whenever the state allows it (see movement). */
@@ -159,7 +162,7 @@ export class IslandGame {
   moveVelocityX = 0;
   moveVelocityZ = 0;
   paused = false;
-  private loading = false;
+  loading = false;
   elapsed = 0;
   nextStorm = STORM_HOLD;
   stormRadius = STORM_START_RADIUS;
@@ -177,10 +180,10 @@ export class IslandGame {
   elims = 0;
   lastNetwork = 0;
   peerActors = new Map<string, Actor>();
-  private onHUD: HudCallback = () => {};
+  onHUD: HudCallback = () => {};
   onEvent: (kind: 'hit' | 'elim' | 'damage' | 'reload' | 'storm', message: string) => void =
     () => {};
-  private onFinish: (won: boolean) => void = () => {};
+  onFinish: (won: boolean) => void = () => {};
   networkSend: ((message: Record<string, unknown>) => void) | null = null;
   shield = START_SHIELD;
   health = START_HEALTH;
@@ -221,7 +224,7 @@ export class IslandGame {
       this.renderer,
       this.composer,
       this.island.vegetation,
-      this.onResize,
+      this.input.onResize,
     );
     try {
       this.csm = createIslandCsm(this.camera, this.island.group);
@@ -257,8 +260,8 @@ export class IslandGame {
     this.camera.position.set(0, 1.9, -4.6);
     this.camera.lookAt(0, 1.15, 0);
     this.characters.loadHero(this.actors, (message) => this.onEvent('damage', message));
-    this.bindEvents();
-    addEventListener('resize', this.onResize);
+    this.input.bind();
+    addEventListener('resize', this.input.onResize);
     this.animate();
   }
   setCallbacks(
@@ -344,7 +347,7 @@ export class IslandGame {
         this.csm?.update();
         this.scene.environmentIntensity = ISLAND_ENV_INTENSITY;
         this.island?.update(0, 0, this.player ? this.player.root.position : null, this.camera);
-        this.faceBillboards();
+        faceBillboardsImpl(this);
         drawMinimap(this); // surveys the island on first use, so do it before the drop
         try {
           if (typeof this.renderer.compileAsync === 'function') {
@@ -355,7 +358,7 @@ export class IslandGame {
         } catch {
           this.renderer.compile(this.scene, this.camera);
         }
-        await this.sweepViews(onProgress);
+        await sweepViewsImpl(this, onProgress);
         onProgress(86, 'Warming up lighting & shadows…');
         await yieldToUI();
         if (this.composer) {
@@ -370,94 +373,14 @@ export class IslandGame {
     }
   }
 
-  /**
-   * Vegetation is culled per view, so the first look in a new direction reveals
-   * instanced parts, grass tiles and shadow cascades that the spawn frame never drew.
-   * Their programs and GPU buffers were still cold, so each first look stalled the frame.
-   * Sweep the camera through the main view directions here, behind the loading screen,
-   * so everything reachable from the drop point is compiled and uploaded beforehand.
-   * The camera is restored afterwards; dt 0 leaves the follow smoothing untouched.
-   */
-  private async sweepViews(onProgress: MatchLoadProgress) {
-    const yaw = this.yaw;
-    const pitch = this.cameraPitch;
-    const views: Array<[number, number]> = [];
-    for (let i = 0; i < SWEEP_YAW_STEPS; i++) {
-      views.push([yaw + (i / SWEEP_YAW_STEPS) * Math.PI * 2, pitch]);
-    }
-    views.push([yaw, clamp(pitch + SWEEP_PITCH, -FORTNITE_PITCH_LIMIT, FORTNITE_PITCH_LIMIT)]);
-    views.push([yaw, clamp(pitch - SWEEP_PITCH, -FORTNITE_PITCH_LIMIT, FORTNITE_PITCH_LIMIT)]);
-    try {
-      for (let i = 0; i < views.length; i++) {
-        [this.yaw, this.cameraPitch] = views[i];
-        updateFollowCamera(this, 0);
-        this.island?.update(
-          0,
-          this.elapsed,
-          this.player ? this.player.root.position : null,
-          this.camera,
-        );
-        this.csm?.update();
-        if (this.composer) {
-          this.composer.render(0);
-        } else {
-          this.renderer.render(this.scene, this.camera);
-        }
-        onProgress(
-          80 + Math.round(((i + 1) / views.length) * 5),
-          'Scouting the island from every angle…',
-        );
-        await yieldToUI();
-      }
-    } finally {
-      this.yaw = yaw;
-      this.cameraPitch = pitch;
-      updateFollowCamera(this, 0);
-    }
-  }
-
-  /** Freezes gameplay and shows the island without actors for the graphics benchmark. */
   enterBenchmark(time: number, view: string | null = null) {
-    this.loading = true;
-    this.lobby = false;
-    this.elapsed = time;
-    if (this.lobbyStage) this.lobbyStage.visible = false;
-    if (this.island) this.island.group.visible = true;
-    this.actors.forEach((a) => (a.root.visible = false));
-    this.scene.background = new THREE.Color(HAZE_COLOR);
-    this.scene.fog = view ? null : new THREE.FogExp2(HAZE_COLOR, HAZE_DENSITY);
-    this.scene.environmentIntensity = ISLAND_ENV_INTENSITY;
-    if (view === 'wireframe') {
-      this.scene.traverse((o) => {
-        if (o instanceof THREE.Mesh && 'wireframe' in o.material) o.material.wireframe = true;
-      });
-    }
-    if (view === 'ao' && this.aoPass) this.aoPass.configuration.renderMode = 1;
-    this.benchmarkView = view;
-  }
-  /** Turns the location labels to the camera; the list is static once the island is built. */
-  private faceBillboards() {
-    if (!this.island) return;
-    if (!this.billboards.length) {
-      this.island.group.traverse((o) => {
-        if (o.userData.billboard) this.billboards.push(o);
-      });
-    }
-    for (const label of this.billboards) label.quaternion.copy(this.camera.quaternion);
+    enterBenchmarkImpl(this, time, view);
   }
   syncBenchmarkView() {
-    this.csm?.onResize();
-    this.csm?.update();
+    syncBenchmarkViewImpl(this);
   }
   renderBenchmarkFrame(time: number) {
-    this.island?.update(0, time, null, this.camera);
-    this.csm?.update();
-    this.faceBillboards();
-    if (this.composer && (!this.benchmarkView || this.benchmarkView === 'ao')) {
-      this.composer.render(0);
-    } else {
-      this.renderer.render(this.scene, this.camera);
-    }
+    renderBenchmarkFrameImpl(this, time);
   }
 
   getMode() {
@@ -471,8 +394,8 @@ export class IslandGame {
   }
   dispose() {
     this.disposed = true;
-    removeEventListener('resize', this.onResize);
-    removeEventListener('wheel', this.onWheel);
+    removeEventListener('resize', this.input.onResize);
+    removeEventListener('wheel', this.input.onWheel);
     this.csm?.dispose();
     this.csm = null;
     this.worldAssets?.dispose();
@@ -499,18 +422,9 @@ export class IslandGame {
     showLobbyImpl(this);
   }
 
-  private bindEvents() {
-    addEventListener('keydown', this.onKeyDown);
-    addEventListener('keyup', this.onKeyUp);
-    addEventListener('mousemove', this.onMouseMove);
-    this.renderer.domElement.addEventListener('mousedown', this.onMouseDown);
-    addEventListener('wheel', this.onWheel, { passive: false });
-    addEventListener('mouseup', this.onMouseUp);
-    this.renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
-  }
   /** F3 debug readout of the quality governor; null while hidden. */
-  private qualityReadout: HTMLElement | null = null;
-  private qualityReadoutClock = 0;
+  qualityReadout: HTMLElement | null = null;
+  qualityReadoutClock = 0;
   private updateQualityReadout(dt: number) {
     if (!this.qualityReadout) return;
     this.qualityReadoutClock += dt;
@@ -524,133 +438,6 @@ export class IslandGame {
       `msaa ${q.msaa}x  lod ${q.lod}\n` +
       `median frame ${q.medianMs.toFixed(1)} ms`;
   }
-  private onKeyDown = (e: KeyboardEvent) => {
-    if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code))
-      e.preventDefault();
-    if (this.paused) return;
-    this.keys.add(e.code);
-    if (e.repeat) return;
-    if (e.code === 'KeyR' && this.active) this.reload();
-    if (e.code === 'F3') {
-      if (this.qualityReadout) {
-        this.qualityReadout.remove();
-        this.qualityReadout = null;
-      } else {
-        const el = document.createElement('pre');
-        el.style.cssText =
-          'position:fixed;left:8px;top:8px;margin:0;padding:6px 8px;background:rgba(0,0,0,.6);color:#9f9;font:12px monospace;z-index:9999;pointer-events:none';
-        document.body.appendChild(el);
-        this.qualityReadout = el;
-        this.qualityReadoutClock = 1;
-      }
-      e.preventDefault();
-    }
-    if (e.code === 'Digit1') this.selectWeapon(0);
-    if (e.code === 'Digit2') this.selectWeapon(1);
-    if (e.code === 'Digit3') this.selectWeapon(2);
-    if (e.code === 'Digit4') this.selectWeapon(3);
-    if (e.code === 'Digit5') this.selectWeapon(4);
-    if (e.code === 'Space' && this.active && this.player && this.player.grounded) {
-      // Jumping cancels a slide and keeps the momentum (Fortnite's slide cancel).
-      if (this.slideActive) endSlide(this);
-      this.player.velY = 8.8;
-      this.player.grounded = false;
-    }
-    if (e.code === 'KeyE' && this.active) {
-      if (this.toggleNearestDoor()) return;
-      this.collectPickup();
-    }
-    if (e.code === 'KeyM' && this.active) this.setMapOpen(!this.mapOpen);
-    if (e.code === 'ControlLeft' || e.code === 'ControlRight') {
-      if (!this.active) return;
-      if (this.slideActive) {
-        // Pressing crouch during a slide springs back to your feet.
-        endSlide(this);
-      } else {
-        // Ctrl is resolved on release or after the hold time (see movement.ts):
-        // a quick tap toggles crouch, a hold while sprinting starts a slide.
-        this.crouchHeldTime = 0;
-      }
-    }
-  };
-  private onKeyUp = (e: KeyboardEvent) => {
-    this.keys.delete(e.code);
-    if (e.code === 'ControlLeft' || e.code === 'ControlRight') {
-      // Released before the hold time: a plain crouch tap.
-      if (this.crouchHeldTime >= 0) {
-        this.crouchHeldTime = -1;
-        this.crouchToggled = !this.crouchToggled;
-      }
-    }
-  };
-  private onMouseMove = (e: MouseEvent) => {
-    if (document.pointerLockElement === this.renderer.domElement && this.active) {
-      if (this.emoteWheelOpen) {
-        this.onEmoteWheelMove?.(e.movementX, e.movementY);
-        return;
-      }
-      // Guard against occasional pointer-lock spike events in Chromium.
-      const dx = clamp(e.movementX, -150, 150);
-      const dy = clamp(e.movementY, -150, 150);
-      // Fortnite model: raw counts → degrees through the 0.5555° yaw table,
-      // scaled by the Targeting Sensitivity multiplier while ADS and by the
-      // FOV ratio (sens scales with FOV — e.g. the sprint widen). ADS never
-      // changes FOV here, so its scale is purely the 0.55 multiplier.
-      const fovScale = this.camera.fov / FORTNITE_BASE_FOV;
-      const sensitivity =
-        this.lookSensitivity *
-        (1 + (FORTNITE_TARGETING_SENS - 1) * this.adsAmount) *
-        fovScale *
-        (Math.PI / 180);
-      // Mouse movement describes camera motion, opposite the direction the world moves.
-      this.yaw -= dx * sensitivity;
-      this.yaw = THREE.MathUtils.euclideanModulo(this.yaw + Math.PI, Math.PI * 2) - Math.PI;
-      this.cameraPitch = clamp(
-        this.cameraPitch - dy * sensitivity,
-        -FORTNITE_PITCH_LIMIT,
-        FORTNITE_PITCH_LIMIT,
-      );
-    }
-  };
-  private onMouseDown = (e: MouseEvent) => {
-    if (!this.active || this.paused || this.emoteWheelOpen) return;
-    if (e.button === 0) {
-      this.fireHeld = true;
-      if (document.pointerLockElement !== this.renderer.domElement) {
-        try {
-          const promise = this.renderer.domElement.requestPointerLock?.({
-            unadjustedMovement: true,
-          }) as unknown as Promise<void> | undefined;
-          promise?.catch?.(() => this.renderer.domElement.requestPointerLock?.());
-        } catch {
-          this.renderer.domElement.requestPointerLock?.();
-        }
-      }
-      this.shoot();
-    }
-    if (e.button === 2) {
-      if (this.weapon === 2) this.usePotion();
-      else if (this.weapon < 2) this.aimHeld = true;
-    }
-  };
-  private onMouseUp = (e: MouseEvent) => {
-    if (e.button === 0) this.fireHeld = false;
-    if (e.button === 2) this.aimHeld = false;
-  };
-  private onWheel = (e: WheelEvent) => {
-    if (!this.active || this.paused || this.emoteWheelOpen || e.deltaY === 0) return;
-    e.preventDefault();
-    const direction = e.deltaY > 0 ? 1 : -1;
-    this.selectWeapon((this.weapon + direction + 5) % 5);
-  };
-  private onResize = () => {
-    this.camera.aspect = innerWidth / innerHeight;
-    this.camera.updateProjectionMatrix();
-    this.renderer.setSize(innerWidth, innerHeight, false);
-    this.renderer.setPixelRatio(this.quality?.pixelRatio ?? Math.min(devicePixelRatio, 1.8));
-    this.composer?.setSize(innerWidth, innerHeight);
-    this.csm?.onResize();
-  };
   selectWeapon(slot: number) {
     selectWeaponImpl(this, slot);
   }
@@ -671,30 +458,6 @@ export class IslandGame {
     collectPickupImpl(this);
   }
 
-  /** Toggle the door nearest the player; returns true if a door was found and toggled. */
-  /** A sprinting or sliding player who runs into a closed door bursts it open. */
-  private updateShoulderBash() {
-    const player = this.player;
-    if (!player || !this.island) return;
-    if (!player.sprinting && !player.sliding) {
-      this.doorBashArmed = true;
-      return;
-    }
-    if (!this.doorBashArmed) return;
-    const speed = Math.hypot(this.moveVelocityX, this.moveVelocityZ);
-    if (speed < 4) return;
-    const at = player.root.position;
-    const door = this.island.buildings.nearestDoor(at);
-    if (!door || door.open) return;
-    const toDoorX = door.hingeWorld.x - at.x;
-    const toDoorZ = door.hingeWorld.z - at.z;
-    const toDoor = Math.hypot(toDoorX, toDoorZ) || 1;
-    const facing = (toDoorX * this.moveVelocityX + toDoorZ * this.moveVelocityZ) / (toDoor * speed);
-    if (facing < 0.5) return;
-    this.island.buildings.toggleDoor(door);
-    this.doorBashArmed = false;
-  }
-
   /** Remote knockback: the server says a slide kick hit this player. */
   applyRemoteKnockback(dx: number, dz: number) {
     if (!this.player) return;
@@ -704,55 +467,21 @@ export class IslandGame {
   }
 
   toggleNearestDoor(): boolean {
-    if (!this.player || !this.island) return false;
-    const door = this.island.buildings.nearestDoor(this.player.root.position);
-    if (!door) return false;
-    this.island.buildings.toggleDoor(door);
-    return true;
+    return toggleNearestDoorImpl(this);
   }
 
   updateDoorPrompt() {
-    if (this.doorHintEl === undefined) this.doorHintEl = findEl<HTMLElement>('#door-hint');
-    const hint = this.doorHintEl;
-    if (!hint) return;
-    const nearest =
-      this.active && this.player && this.island
-        ? this.island.buildings.nearestDoor(this.player.root.position)
-        : null;
-    setHidden(hint, !nearest);
-    if (nearest) hint.textContent = `E · ${nearest.open ? 'CLOSE' : 'OPEN'} DOOR`;
+    updateDoorPromptImpl(this);
   }
 
   syncHUD() {
-    const at = this.player?.root.position ?? { x: 0, z: 0 };
-    this.onHUD({
-      health: this.health,
-      shield: this.shield,
-      ammo: ammoOf(this, this.weapon),
-      reserve: reserveOf(this, this.weapon),
-      weapon: this.weapon,
-      remaining:
-        this.actors.filter((a) => a.bot && a.alive).length +
-        [...this.peerActors.values()].filter((a) => a.alive).length +
-        1,
-      elims: this.elims,
-      time: this.elapsed,
-      storm: this.nextStorm - this.elapsed,
-      stormRadius: this.stormRadius,
-      stormDepth: stormDepth(at, this.stormRadius),
-      place: placeNameAt(at.x, at.z, this.stormRadius),
-    });
+    syncHUDImpl(this);
   }
   updateElimUI() {
-    const el = document.getElementById('elim-count');
-    if (el) el.textContent = String(this.elims);
+    updateElimUIImpl(this);
   }
   finish(won: boolean) {
-    if (!this.active) return;
-    this.active = false;
-    this.fireHeld = false;
-    document.exitPointerLock?.();
-    this.onFinish(won);
+    finishMatch(this, won);
   }
   setMapOpen(open: boolean) {
     setMapOpenImpl(this, open);
@@ -793,7 +522,7 @@ export class IslandGame {
       this.elapsed += dt;
       movePlayer(this, dt);
       updateSlideKick(this);
-      this.updateShoulderBash();
+      updateShoulderBashImpl(this);
       updateBots(this, dt);
       this.actors.forEach((a) => {
         if (!a.remote) tickKnockback(a, dt);
@@ -825,7 +554,7 @@ export class IslandGame {
     const depth = at ? stormDepth(at, this.stormRadius) : 1e9;
     audio.updateAmbient(at, depth, dt, this.elapsed, this.active && !this.lobby);
     this.scene.environmentIntensity = this.lobby ? 0.0 : ISLAND_ENV_INTENSITY;
-    this.faceBillboards();
+    faceBillboardsImpl(this);
     if (this.composer) {
       this.composer.render(dt);
     } else {
