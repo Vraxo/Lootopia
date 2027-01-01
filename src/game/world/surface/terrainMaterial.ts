@@ -51,18 +51,70 @@ const TERRAIN_PARS = /* glsl */ `
   }
 
   vec3 tAlbedo, tNormalW; float tRough, tAO;
-  float tTop; vec4 tAccum; vec2 tNrm; vec2 tPbr;
+  float tTop; vec4 tAccum; vec3 tNrm; vec2 tPbr;
 
-  void addLayer(float id, float weight, vec2 uv, float scale, float pick, vec3 tint) {
-    if (weight < 0.012) return;
-    vec2 s = uv * scale;
-    Ground g = groundLayer(id, s, dFdx(uv) * scale, dFdy(uv) * scale, pick);
-    // Height-aware weights let gravel poke through soil and litter settle in the turf.
+  // Height-aware weights let gravel poke through soil and litter settle in the turf.
+  // nrmW is the normal-map perturbation already rotated into world space.
+  void accumulate(Ground g, float weight, vec3 tint, vec3 nrmW) {
     float w = weight * (0.12 + g.height * g.height * 1.6);
     w = w * w * weight;
     tAccum += vec4(g.albedo * tint, 1.0) * w;
-    tNrm += g.normal.xy * w;
+    tNrm += nrmW * w;
     tPbr += vec2(g.rough, g.ao) * w;
+  }
+
+  // Fold one projection-plane sample into a triplanar blend, height-weighted like accumulate.
+  void blendPlane(inout Ground m, inout vec3 nrmW, inout float tot, Ground g, float planeW, vec3 nrm) {
+    float w = planeW * (0.12 + g.height * g.height * 1.6);
+    tot += w;
+    m.albedo += g.albedo * w;
+    m.height += g.height * w;
+    m.rough += g.rough * w;
+    m.ao += g.ao * w;
+    nrmW += nrm * w;
+  }
+
+  // Triplanar layer: top (x,z) blended with the two side planes (z,-y) / (x,-y) by
+  // pow4(normal) weights. A single top fetch covers flat ground (the common case);
+  // on slopes every plane contributes in proportion, so no projection ever smears
+  // and no hard switch seam appears where two axes tie. (The old rock-only path
+  // picked one side plane by dominant axis and mixed its coordinates into (x,z)
+  // by slope, which streaked and chevroned diagonal faces near 45 degrees.)
+  void addLayer(float id, float weight, float scale, float pick, vec3 tint, vec3 N) {
+    if (weight < 0.012) return;
+    vec3 aw = pow(abs(N), vec3(4.0));
+    if (aw.x + aw.z < 0.02 * aw.y) {
+      vec2 uv = vWPos.xz * scale;
+      Ground g = groundLayer(id, uv, dFdx(uv), dFdy(uv), pick);
+      accumulate(g, weight, tint, vec3(g.normal.x, 0.0, g.normal.y));
+      return;
+    }
+    aw /= aw.x + aw.y + aw.z;
+    Ground m;
+    m.albedo = vec3(0.0); m.height = 0.0; m.normal = vec3(0.0); m.rough = 0.0; m.ao = 0.0;
+    vec3 nrmW = vec3(0.0);
+    float tot = 0.0;
+    if (aw.y > 0.015) {
+      vec2 uv = vWPos.xz * scale;
+      Ground g = groundLayer(id, uv, dFdx(uv), dFdy(uv), pick);
+      blendPlane(m, nrmW, tot, g, aw.y, vec3(g.normal.x, 0.0, g.normal.y));
+    }
+    if (aw.x > 0.015) {
+      // u along +z, v along -y: tangent offset (x -> +z, y -> -y).
+      vec2 uv = vec2(vWPos.z, -vWPos.y) * scale;
+      Ground g = groundLayer(id, uv, dFdx(uv), dFdy(uv), pick);
+      blendPlane(m, nrmW, tot, g, aw.x, vec3(0.0, -g.normal.y, g.normal.x));
+    }
+    if (aw.z > 0.015) {
+      // u along +x, v along -y: tangent offset (x -> +x, y -> -y).
+      vec2 uv = vec2(vWPos.x, -vWPos.y) * scale;
+      Ground g = groundLayer(id, uv, dFdx(uv), dFdy(uv), pick);
+      blendPlane(m, nrmW, tot, g, aw.z, vec3(g.normal.x, -g.normal.y, 0.0));
+    }
+    if (tot <= 0.0) return;
+    float inv = 1.0 / tot;
+    m.albedo *= inv; m.height *= inv; m.rough *= inv; m.ao *= inv; nrmW *= inv;
+    accumulate(m, weight, tint, nrmW);
   }
 
   void shadeTerrain(float viewDist) {
@@ -96,40 +148,36 @@ const TERRAIN_PARS = /* glsl */ `
     float wLitter = litter * left; left -= wLitter;
     float wGrass = left;
 
-    tAccum = vec4(0.0); tNrm = vec2(0.0); tPbr = vec2(0.0);
+    tAccum = vec4(0.0); tNrm = vec3(0.0); tPbr = vec2(0.0);
     vec3 soil = vec3(0.98, 1.04, 1.04) * (0.88 + 0.30 * macro);
     vec3 turf = meadowTint(p) * mix(0.82, 1.06, smoothstep(6.0, 46.0, viewDist));
-    addLayer(0.0, wGrass, p, 0.30, pick, turf);
-    addLayer(1.0, wLitter, p, 0.34, pick, vec3(0.92 + 0.2 * macro));
-    addLayer(2.0, wDirt, p, 0.36, pick, soil * mix(vec3(1.0), vec3(0.86, 0.84, 0.82), litter));
-    addLayer(3.0, wGravel, p, 0.92, pick, vec3(0.94 + 0.2 * macro));
-    if (wRock > 0.012) {
-      vec2 q = abs(N.x) > abs(N.z) ? vec2(vWPos.z, -vWPos.y) : vec2(vWPos.x, -vWPos.y);
-      q = mix(q, p, smoothstep(0.62, 0.80, N.y));
-      vec3 moss = mix(vec3(1.0), vec3(0.72, 0.86, 0.48), smoothstep(0.45, 0.65, patchN) * 0.5);
-      addLayer(4.0, wRock, q, 0.17, pick, moss);
-    }
-    addLayer(5.0, wSand, p, 0.24, pick, vec3(1.0) - vec3(0.34, 0.32, 0.26) * smoothstep(${(SEA_LEVEL + 0.8).toFixed(2)}, ${(SEA_LEVEL - 0.1).toFixed(2)}, vWPos.y));
-    addLayer(6.0, wSnow, p, 0.22, pick, vec3(1.0));
+    addLayer(0.0, wGrass, 0.30, pick, turf, N);
+    addLayer(1.0, wLitter, 0.34, pick, vec3(0.92 + 0.2 * macro), N);
+    addLayer(2.0, wDirt, 0.36, pick, soil * mix(vec3(1.0), vec3(0.86, 0.84, 0.82), litter), N);
+    addLayer(3.0, wGravel, 0.92, pick, vec3(0.94 + 0.2 * macro), N);
+    vec3 moss = mix(vec3(1.0), vec3(0.72, 0.86, 0.48), smoothstep(0.45, 0.65, patchN) * 0.5);
+    addLayer(4.0, wRock, 0.17, pick, moss, N);
+    addLayer(5.0, wSand, 0.24, pick, vec3(1.0) - vec3(0.34, 0.32, 0.26) * smoothstep(${(SEA_LEVEL + 0.8).toFixed(2)}, ${(SEA_LEVEL - 0.1).toFixed(2)}, vWPos.y), N);
+    addLayer(6.0, wSnow, 0.22, pick, vec3(1.0), N);
 
     float inv = 1.0 / max(tAccum.a, 1e-5);
     tAlbedo = tAccum.rgb * inv;
-    vec2 d = tNrm * inv * mix(1.15, 0.55, smoothstep(14.0, 70.0, viewDist));
+    vec3 d = tNrm * inv * mix(1.15, 0.55, smoothstep(14.0, 70.0, viewDist));
     tRough = clamp(tPbr.x * inv, 0.3, 1.0);
     tAO = tPbr.y * inv;
     // Broad light/dark drift reads as moisture and wear from a distance.
     tAlbedo *= 0.90 + 0.22 * macro;
-    tNormalW = normalize(N + vec3(d.x, 0.0, d.y));
+    tNormalW = normalize(N + d);
   }
 `;
 
-/** Seven-layer height-blended PBR ground driven by the baked control map. */
+/** Seven-layer height-blended, triplanar PBR ground driven by the baked control map. */
 export function createTerrainMaterial() {
   const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
   material.name = 'terrain';
   const control = { value: getGroundMaps().control };
   patchMaterial(material, {
-    cacheKey: 'terrain-v4',
+    cacheKey: 'terrain-v5',
     uniforms: { ...terrainArrayUniforms, uControl: control },
     vertex: [
       afterChunk('common', 'varying vec3 vWPos;\nvarying vec3 vWNormal;'),
