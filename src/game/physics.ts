@@ -19,6 +19,7 @@
 
 import RAPIER from '@dimforge/rapier3d-compat';
 import { SEA_LEVEL, terrainHeightAt, WADE_DEPTH, walkHeightAt } from './world/terrainHeight';
+import { AnalyticColliders } from './analyticColliders';
 
 import type { Collider, Vec3Like } from '../engine/world/collider';
 
@@ -75,6 +76,7 @@ export class PhysicsWorld {
   private world!: RAPIER.World;
   private controller!: RAPIER.KinematicCharacterController;
   private readonly colliders: Collider[];
+  private readonly analytic: AnalyticColliders;
   private readonly bodies = new WeakMap<BodyState, CharacterBody>();
   private readonly characterHandles = new Set<number>();
   /** Rapier colliders created for each entry in `colliders`, kept for toggling. */
@@ -91,6 +93,7 @@ export class PhysicsWorld {
     // Kept for the analytic fallback grounding used until (or unless)
     // Rapier's WASM world exists; see analyticSupport.
     this.colliders = colliders;
+    this.analytic = new AnalyticColliders(colliders);
     this.ready = RAPIER.init()
       .then(() => {
         this.world = new RAPIER.World({ x: 0, y: -DEFAULT_GRAVITY, z: 0 });
@@ -250,7 +253,7 @@ export class PhysicsWorld {
    * downward raycast. (Movement itself is handled by the controller.)
    */
   groundHeightAt(x: number, z: number, maxTop: number): number {
-    if (!this.world) return this.analyticSupport(x, z, maxTop);
+    if (!this.world) return this.analytic.analyticSupport(x, z, maxTop);
     const hit = this.world.castRay(
       new RAPIER.Ray({ x, y: maxTop, z }, { x: 0, y: -1, z: 0 }),
       Math.max(0, maxTop - SEA_LEVEL + WADE_DEPTH + 1),
@@ -264,12 +267,12 @@ export class PhysicsWorld {
     );
     return hit
       ? Math.max(maxTop - hit.timeOfImpact, walkHeightAt(x, z))
-      : this.analyticSupport(x, z, maxTop);
+      : this.analytic.analyticSupport(x, z, maxTop);
   }
 
   /** Distance to the nearest ceiling above (x, z), or null within maxDist. */
   private castUp(x: number, z: number, fromY: number, maxDist: number): number | null {
-    if (!this.world) return this.analyticCeiling(x, z, fromY, maxDist);
+    if (!this.world) return this.analytic.analyticCeiling(x, z, fromY, maxDist);
     const hit = this.world.castRay(
       new RAPIER.Ray({ x, y: fromY, z }, { x: 0, y: 1, z: 0 }),
       maxDist,
@@ -282,85 +285,6 @@ export class PhysicsWorld {
       (c) => !this.characterHandles.has(c.handle) && c.isEnabled(),
     );
     return hit ? hit.timeOfImpact : null;
-  }
-
-  /** Bottom and top of a collider on the vertical line through (x, z), or null off its side. */
-  private spanAt(c: Collider, x: number, z: number): readonly [number, number] | null {
-    const dx = x - c.x,
-      dz = z - c.z;
-    if (c.kind === 'box') {
-      // World → box-local for a Y rotation by c.yaw (the same convention
-      // the Rapier colliders are built with, three.js style).
-      const cos = Math.cos(c.yaw),
-        sin = Math.sin(c.yaw);
-      const lx = cos * dx - sin * dz,
-        lz = sin * dx + cos * dz;
-      return Math.abs(lx) <= c.halfX && Math.abs(lz) <= c.halfZ ? [c.minY, c.maxY] : null;
-    }
-    if (dx * dx + dz * dz > c.r * c.r) return null;
-    if (c.kind === 'cylinder') return [c.minY, c.maxY];
-    // Clip the line against every face of the hull.
-    let low = c.minY,
-      high = c.maxY;
-    for (let i = 0; i < c.planes.length; i += 4) {
-      const ny = c.planes[i + 1];
-      const side = c.planes[i] * dx + c.planes[i + 2] * dz + c.planes[i + 3];
-      if (ny > 1e-6) high = Math.min(high, -side / ny);
-      else if (ny < -1e-6) low = Math.max(low, -side / ny);
-      else if (side > 0) return null;
-      if (low > high) return null;
-    }
-    return [low, high];
-  }
-
-  /**
-   * Analytic equivalent of the groundHeightAt raycast, used before
-   * (or without) the Rapier world: highest collider top or terrain
-   * height at (x, z) that is not above maxTop.
-   */
-  private analyticSupport(x: number, z: number, maxTop: number): number {
-    const terrain = walkHeightAt(x, z);
-    let best = terrain <= maxTop ? terrain : -Infinity;
-    for (const c of this.colliders) {
-      if (c.enabled === false) continue;
-      if (c.maxY <= best || c.minY > maxTop) continue;
-      const top = this.spanAt(c, x, z)?.[1] ?? -Infinity;
-      if (top > best && top <= maxTop) best = top;
-    }
-    return best === -Infinity ? terrain : best;
-  }
-
-  /**
-   * Top of the highest collider containing the point (x, y, z), or
-   * the terrain surface when the point is below it.
-   * Used to eject capsules whose support cast starts inside
-   * geometry. Null when nothing contains the point.
-   */
-  private ejectHeight(x: number, z: number, y: number): number | null {
-    const terrain = walkHeightAt(x, z);
-    let top: number | null = y < terrain ? terrain : null;
-    for (const c of this.colliders) {
-      if (c.enabled === false) continue;
-      if (y < c.minY || y > c.maxY) continue;
-      const span = this.spanAt(c, x, z);
-      if (span && y >= span[0] && y <= span[1] && (top === null || span[1] > top)) top = span[1];
-    }
-    return top;
-  }
-
-  /** True when the point (x, y, z) is below the terrain or inside a collider. */
-  private pointInAnySolid(x: number, y: number, z: number): boolean {
-    return y < walkHeightAt(x, z) || this.pointInCollider(x, y, z);
-  }
-
-  private pointInCollider(x: number, y: number, z: number): boolean {
-    for (const c of this.colliders) {
-      if (c.enabled === false) continue;
-      if (y < c.minY || y > c.maxY) continue;
-      const span = this.spanAt(c, x, z);
-      if (span && y >= span[0] && y <= span[1]) return true;
-    }
-    return false;
   }
 
   /** True when a body standing here is well inside a collider above the height it can step over. */
@@ -380,20 +304,6 @@ export class PhysicsWorld {
       (c) => !this.characterHandles.has(c.handle) && c.isEnabled(),
     );
     return hit !== null;
-  }
-
-  /** Analytic equivalent of castUp for the no-Rapier fallback. */
-  private analyticCeiling(x: number, z: number, fromY: number, maxDist: number): number | null {
-    let room: number | null = null;
-    for (const c of this.colliders) {
-      if (c.enabled === false) continue;
-      if (c.maxY < fromY || c.minY > fromY + maxDist) continue;
-      const span = this.spanAt(c, x, z);
-      if (!span) continue;
-      const gap = span[0] - fromY;
-      if (gap >= 0 && gap <= maxDist && (room === null || gap < room)) room = gap;
-    }
-    return room;
   }
 
   /**
@@ -487,8 +397,8 @@ export class PhysicsWorld {
     const raised = soles > feetBefore + 0.02;
     const wedged =
       ((raised || rawSupport >= lookahead - 1e-9) &&
-        this.pointInCollider(nx, soles, nz) &&
-        !this.pointInCollider(startX, feetBefore, startZ)) ||
+        this.analytic.pointInCollider(nx, soles, nz) &&
+        !this.analytic.pointInCollider(startX, feetBefore, startZ)) ||
       (raised &&
         this.torsoOverlaps(nx, soles, nz, opts.height, radius) &&
         !this.torsoOverlaps(startX, feetBefore, startZ, opts.height, radius));
@@ -519,9 +429,9 @@ export class PhysicsWorld {
     const supportSaturated = rawSupport >= lookahead - 1e-9;
     let support = rawSupport;
     if (supportSaturated) {
-      support = this.pointInAnySolid(nx, feetBefore, nz)
-        ? (this.ejectHeight(nx, nz, feetBefore) ?? feetBefore)
-        : this.analyticSupport(nx, nz, lookahead);
+      support = this.analytic.pointInAnySolid(nx, feetBefore, nz)
+        ? (this.analytic.ejectHeight(nx, nz, feetBefore) ?? feetBefore)
+        : this.analytic.analyticSupport(nx, nz, lookahead);
     }
     const stepUp = support > feetBefore + 1e-9;
     const gentleStepDown =

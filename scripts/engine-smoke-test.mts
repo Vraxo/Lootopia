@@ -23,16 +23,15 @@ import {
   boxCollider,
   cylinderCollider,
 } from '../src/engine/world/collider.ts';
+import { WEAPON_DEFS, weaponDef } from '../src/game/weapons.ts';
 import {
-  WEAPON_DEFS,
   ammoOf,
   reserveOf,
   resetAmmo,
   setAmmo,
   setReserve,
-  weaponDef,
   type AmmoState,
-} from '../src/game/weapons.ts';
+} from '../src/game/weaponAmmo.ts';
 
 let failures = 0;
 const check = (name: string, cond: boolean, extra = '') => {

@@ -30,7 +30,8 @@ import {
   type MatchLoadProgress,
 } from './game/matchFlow';
 import { findEl, setHidden } from './engine/core/dom';
-import { ammoOf, reserveOf, weaponDef } from './game/weapons';
+import { weaponDef } from './game/weapons';
+import { ammoOf, reserveOf } from './game/weaponAmmo';
 import { yieldToUI } from './game/loadingScreen';
 import { endSlide, movePlayer } from './game/movement';
 import { clamp } from './game/math';

@@ -24,7 +24,8 @@ import {
   type FieldLevel,
   type VegetationDirector,
 } from './instanceField';
-import { SPECIES, type SpeciesId, type TreeModel } from './treeSpecies';
+import { SPECIES, type SpeciesId } from './speciesData';
+import type { TreeModel } from './treeSpecies';
 
 /** Horizontal spacing each species claims (crown-limited). */
 const SPACING: Record<SpeciesId, number> = {
