@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { CharacterFactory } from './characters';
-import { makeMuzzle } from './combat';
+import { makeMuzzle } from './muzzleFx';
 import { expDamp, euclideanModulo, smoothDampAngle } from './math';
 import type { PlayerStateMessage } from '../shared/wire';
 import type { Actor, NetworkPeer } from './types';

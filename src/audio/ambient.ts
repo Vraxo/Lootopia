@@ -17,6 +17,7 @@ import { exposureAt, surfaceAt } from './surface';
 import { woodlandFactor } from '../game/world/biomes';
 import { clamp01, smoothstep } from '../engine/core/math';
 import { snowFactor } from '../game/world/terrainHeight';
+import { AmbientOneShots } from './ambientOneShots';
 
 export interface AmbientHost {
   readonly ctx: AudioContext | null;
@@ -77,7 +78,25 @@ export class AmbientEngine {
   private exposure = 1;
   private surface: Surface = 'grass';
 
-  constructor(private readonly host: AmbientHost) {}
+  private readonly oneShots: AmbientOneShots;
+
+  constructor(private readonly host: AmbientHost) {
+    // Live view of the engine's graph nodes for the one-shot voices: getters
+    // so they always see the current ctx/out/reverbGain after start/dispose.
+    const engine = this;
+    this.oneShots = new AmbientOneShots({
+      get ctx() {
+        return engine.ctx;
+      },
+      get out() {
+        return engine.out;
+      },
+      get reverbGain() {
+        return engine.reverbGain;
+      },
+      rand: () => this.rand(),
+    });
+  }
 
   /** Build the graph. Call once after the audio context is unlocked. */
   start() {
@@ -272,21 +291,21 @@ export class AmbientEngine {
     if (this.birdTimer <= 0 && life > 0.12 && snow < 0.5) {
       const density = clamp01(woodland * 0.6 + this.exposure * 0.8);
       this.birdTimer = (4.5 - 3.5 * density) * (1 + this.rand() * 0.8);
-      if (this.rand() < density * life) this.bird();
+      if (this.rand() < density * life) this.oneShots.bird();
     }
 
     // Insects buzz in warm meadows and woodland edge; cold and snow silence them.
     this.insectTimer -= dt;
     if (this.insectTimer <= 0 && life > 0.1 && snow < 0.4) {
       this.insectTimer = 0.12 + this.rand() * 0.18;
-      if (this.rand() < life * 0.5) this.insect();
+      if (this.rand() < life * 0.5) this.oneShots.insect();
     }
 
     // Thunder: only deep in the storm, on a slow random schedule.
     this.thunderTimer -= dt;
     if (this.thunderTimer <= 0 && this.storm > 0.45) {
       this.thunderTimer = 6 + this.rand() * 14;
-      if (this.rand() < (this.storm - 0.4) * 0.7) this.thunder();
+      if (this.rand() < (this.storm - 0.4) * 0.7) this.oneShots.thunder();
     }
   }
 
@@ -297,103 +316,6 @@ export class AmbientEngine {
 
   private fadeBed(bed: Bed | null, value: number, t: number, ramp: number) {
     this.setGain(bed, value, t, ramp);
-  }
-
-  // --- Discrete voices -------------------------------------------------
-
-  /** A short, pitched bird chirp through the reverb for distance. */
-  private bird() {
-    const ctx = this.ctx;
-    if (!ctx || !this.out || !this.reverbGain) return;
-    const t = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'triangle';
-    const base = 2200 + this.rand() * 1400;
-    osc.frequency.setValueAtTime(base, t);
-    osc.frequency.exponentialRampToValueAtTime(base * (0.82 + this.rand() * 0.35), t + 0.08);
-    osc.frequency.exponentialRampToValueAtTime(base * 1.1, t + 0.16);
-    const level = 0.05 + this.rand() * 0.04;
-    gain.gain.setValueAtTime(0, t);
-    gain.gain.linearRampToValueAtTime(level, t + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
-    const pan = ctx.createStereoPanner();
-    pan.pan.value = (this.rand() - 0.5) * 0.9;
-    osc.connect(gain);
-    gain.connect(pan);
-    pan.connect(this.reverbGain);
-    osc.start(t);
-    osc.stop(t + 0.2);
-  }
-
-  /** A soft insect buzz: a fast tremolo on a high oscillator. */
-  private insect() {
-    const ctx = this.ctx;
-    if (!ctx || !this.out) return;
-    const t = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const tremolo = ctx.createOscillator();
-    const tremoloGain = ctx.createGain();
-    const gain = ctx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.value = 4200 + this.rand() * 1800;
-    tremolo.type = 'sine';
-    tremolo.frequency.value = 38 + this.rand() * 22;
-    tremoloGain.gain.value = 0.5;
-    tremolo.connect(tremoloGain);
-    tremoloGain.connect(osc.frequency);
-    const level = 0.018 + this.rand() * 0.014;
-    gain.gain.setValueAtTime(0, t);
-    gain.gain.linearRampToValueAtTime(level, t + 0.02);
-    gain.gain.linearRampToValueAtTime(0, t + 0.14);
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.value = 7000;
-    const pan = ctx.createStereoPanner();
-    pan.pan.value = (this.rand() - 0.5) * 0.9;
-    // Tremolo modulates the oscillator's frequency (a vibrato-like buzz); the
-    // audio path is osc -> lowpass -> gain -> pan.
-    osc.connect(lp);
-    lp.connect(gain);
-    gain.connect(pan);
-    pan.connect(this.out);
-    tremolo.start(t);
-    osc.start(t);
-    osc.stop(t + 0.16);
-    tremolo.stop(t + 0.16);
-  }
-
-  /** A distant thunder rumble: a long noise burst through a low filter. */
-  private thunder() {
-    const ctx = this.ctx;
-    if (!ctx || !this.out || !this.reverbGain) return;
-    const t = ctx.currentTime;
-    const frames = Math.floor(ctx.sampleRate * 1.8);
-    const buffer = ctx.createBuffer(1, frames, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < frames; i++) {
-      const u = i / frames;
-      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - u, 2.2);
-    }
-    const src = ctx.createBufferSource();
-    src.buffer = buffer;
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(240, t);
-    lp.frequency.exponentialRampToValueAtTime(70, t + 1.6);
-    const gain = ctx.createGain();
-    const level = 0.25 + this.rand() * 0.2;
-    gain.gain.setValueAtTime(0, t);
-    gain.gain.linearRampToValueAtTime(level, t + 0.06);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 1.7);
-    const pan = ctx.createStereoPanner();
-    pan.pan.value = (this.rand() - 0.5) * 0.8;
-    src.connect(lp);
-    lp.connect(gain);
-    gain.connect(pan);
-    pan.connect(this.out);
-    pan.connect(this.reverbGain);
-    src.start(t);
   }
 
   /** Release every node. Called when the audio context is torn down. */

@@ -14,7 +14,7 @@ import {
   type Pickup,
 } from './types';
 import { resetChests } from './chests';
-import { resetAmmo, type AmmoState } from './weapons';
+import { resetAmmo, type AmmoState } from './weaponAmmo';
 import type { IslandWorld } from './world';
 import { HAZE_COLOR, HAZE_DENSITY, ISLAND_ENV_INTENSITY } from './world/sky';
 import { terrainHeightAt } from './world/terrainHeight';
